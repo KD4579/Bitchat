@@ -182,6 +182,23 @@ if ($f == 'register') {
         if ($config['reCaptcha'] == 1) {
             if (!isset($_POST['g-recaptcha-response']) || empty($_POST['g-recaptcha-response'])) {
                 $errors = $error_icon . $wo['lang']['reCaptcha_error'];
+            } elseif (!empty($config['recaptcha_secret_key']) && function_exists('Check_Recaptcha')) {
+                // Verify the token with Google (previously only its presence was checked, so any text passed)
+                $bc_rc = Check_Recaptcha(array(
+                    'secret'   => $config['recaptcha_secret_key'],
+                    'response' => $_POST['g-recaptcha-response'],
+                    'remoteip' => get_ip_address()
+                ));
+                if (is_object($bc_rc) && empty($bc_rc->success)) {
+                    $bc_rc_codes = isset($bc_rc->{'error-codes'}) ? (array) $bc_rc->{'error-codes'} : array();
+                    if (in_array('invalid-input-secret', $bc_rc_codes) || in_array('missing-input-secret', $bc_rc_codes)) {
+                        // Misconfigured secret: don't lock everyone out, but make it visible
+                        error_log('Bitchat reCAPTCHA: Google rejected the secret key (' . implode(',', $bc_rc_codes) . '); sign-up allowed');
+                    } else {
+                        $errors = $error_icon . $wo['lang']['reCaptcha_error'];
+                    }
+                }
+                // Google unreachable ($bc_rc not an object): allow, as before
             }
         }
         $gender = 'male';
