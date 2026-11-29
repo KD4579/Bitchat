@@ -81,6 +81,12 @@ if ($f == 'register') {
     $fields = Wo_GetWelcomeFileds();
     $signup_method = isset($_POST['signup_method']) ? Wo_Secure($_POST['signup_method']) : 'email';
     if (!in_array($signup_method, ['email', 'phone'])) $signup_method = 'email';
+    if ($signup_method === 'phone' && (empty($wo['config']['phone_signup_enabled']) || $wo['config']['phone_signup_enabled'] != '1')) {
+        // SMS sending is not set up yet: refuse instead of creating an account that can never be confirmed
+        header("Content-type: application/json");
+        echo json_encode(array('errors' => ($error_icon ?? '') . 'Phone sign-up is temporarily unavailable. Please sign up with your email or Google.'));
+        exit();
+    }
 
     // Prepend country code to phone number if provided separately
     if (!empty($_POST['phone_num']) && !empty($_POST['country_code'])) {

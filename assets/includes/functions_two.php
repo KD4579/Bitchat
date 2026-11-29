@@ -5348,7 +5348,8 @@ function Wo_SendSMSMessage($to, $message) {
         curl_setopt($ch, CURLOPT_URL, "https://api.twilio.com/2010-04-01/Accounts/".$account_sid."/Messages");
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, 1);
         curl_setopt($ch, CURLOPT_POST, 1);
-        curl_setopt($ch, CURLOPT_POSTFIELDS, "Body=".$message."&From=".$wo["config"]["sms_t_phone_number"]."&To=".$to);
+        // URL-encode: a raw "+" in To/From would be read as a space and Twilio rejects the number
+        curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query(array("Body" => $message, "From" => $wo["config"]["sms_t_phone_number"], "To" => $to)));
         curl_setopt($ch, CURLOPT_USERPWD, $account_sid . ':' . $auth_token);
 
         $headers = array();
