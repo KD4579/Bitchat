@@ -10293,10 +10293,15 @@ function requestOpenAi($url , $js = '')
 
     curl_setopt($ch, CURLOPT_URL, $url);
     curl_setopt($ch, CURLOPT_RETURNTRANSFER, 1);
+    if (is_array($js)) {
+        $js = json_encode($js, JSON_UNESCAPED_UNICODE);
+    }
     if (!empty($js)) {
         curl_setopt($ch, CURLOPT_POST, 1);
         curl_setopt($ch, CURLOPT_POSTFIELDS, $js);
     }
+    curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 15);
+    curl_setopt($ch, CURLOPT_TIMEOUT, 120);
 
     $headers = array();
     $headers[] = 'Authorization: Bearer ' . $wo['config']['openai_token'];
@@ -10305,11 +10310,29 @@ function requestOpenAi($url , $js = '')
 
     $result = curl_exec($ch);
     if (curl_errno($ch)) {
-        throw new Exception(curl_error($ch));
+        error_log('[Bitchat AI] curl error: ' . curl_error($ch));
+        curl_close($ch);
+        throw new Exception($wo['lang']['something_wrong']);
     }
+    $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
     curl_close($ch);
 
     $result = json_decode($result);
+    if (!empty($result->error)) {
+        // Never show the provider's raw message: it can include part of the API key.
+        $code = isset($result->error->code) ? (string) $result->error->code : '';
+        $type = isset($result->error->type) ? (string) $result->error->type : '';
+        $msg  = isset($result->error->message) ? (string) $result->error->message : '';
+        $msg  = preg_replace('/sk-[A-Za-z0-9_\-\*]+/', 'sk-[redacted]', $msg);
+        error_log('[Bitchat AI] OpenAI HTTP ' . $httpCode . ' ' . $type . '/' . $code . ': ' . $msg);
+        if ($httpCode == 401 || $code == 'invalid_api_key') {
+            throw new Exception('AI writing is temporarily unavailable. Please try again later.');
+        }
+        if ($httpCode == 429 || $code == 'insufficient_quota' || $code == 'rate_limit_exceeded') {
+            throw new Exception('AI is busy right now. Please try again in a few minutes.');
+        }
+        throw new Exception($wo['lang']['something_wrong']);
+    }
     return $result;
 }
 
@@ -10319,7 +10342,7 @@ function getOpenAiImage($text,$size = '',$num_outputs = 1)
 
     $url = 'https://api.openai.com/v1/images/generations';
 
-    $js = '{"prompt": "'.$text.'","n": '.$num_outputs.',"size":"'.$size.'"}';
+    $js = ['prompt' => (string) $text, 'n' => (int) $num_outputs, 'size' => (string) $size];
 
     $result = requestOpenAi($url,$js);
 
@@ -10478,7 +10501,11 @@ function getOpenAiText($text,$count)
     $url = 'https://api.openai.com/v1/chat/completions';
 
 
-    $js = '{"model": "'.$wo['config']['openai_text_model'].'","messages": [{"role": "user", "content": "'.$text.'"}],"max_tokens": '.$count.'}';
+    $js = [
+        'model'      => $wo['config']['openai_text_model'],
+        'messages'   => [['role' => 'user', 'content' => (string) $text]],
+        'max_tokens' => (int) $count,
+    ];
 
     $result = requestOpenAi($url,$js);
     if (!empty($result->choices)) {
@@ -10671,19 +10698,19 @@ function getOpenAiBlog($text,$count,$thumbnail = false)
     $url = 'https://api.openai.com/v1/chat/completions';
 
     $titleText = 'write a title for this article ('.$text.')';
-    $titleJs = '{"model": "'.$wo['config']['openai_text_model'].'","messages": [{"role": "user", "content": "'.$titleText.'"}]}';
+    $titleJs = ['model' => $wo['config']['openai_text_model'], 'messages' => [['role' => 'user', 'content' => $titleText]]];
     $titleResult = requestOpenAi($url,$titleJs);
 
     $desText = 'write a description for this article ('.$text.')';
-    $desJs = '{"model": "'.$wo['config']['openai_text_model'].'","messages": [{"role": "user", "content": "'.$desText.'"}],"max_tokens": 50}';
+    $desJs = ['model' => $wo['config']['openai_text_model'], 'messages' => [['role' => 'user', 'content' => $desText]], 'max_tokens' => 50];
     $desResult = requestOpenAi($url,$desJs);
 
     $tagsText = 'write 10 tags seperated by # for this article ('.$text.')';
-    $tagsJs = '{"model": "'.$wo['config']['openai_text_model'].'","messages": [{"role": "user", "content": "'.$tagsText.'"}]}';
+    $tagsJs = ['model' => $wo['config']['openai_text_model'], 'messages' => [['role' => 'user', 'content' => $tagsText]]];
     $tagsResult = requestOpenAi($url,$tagsJs);
 
     $contentText = 'write a content for this article ('.$text.') in '.$count.' word max and put it in html';
-    $contentJs = '{"model": "'.$wo['config']['openai_text_model'].'","messages": [{"role": "user", "content": "'.$contentText.'"}]}';
+    $contentJs = ['model' => $wo['config']['openai_text_model'], 'messages' => [['role' => 'user', 'content' => $contentText]]];
     $contentResult = requestOpenAi($url,$contentJs);
 
     if (!empty($titleResult->choices) && !empty($desResult->choices)) {

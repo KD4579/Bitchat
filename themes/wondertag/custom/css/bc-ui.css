@@ -184,6 +184,60 @@ html.bcx:not(#_bcx1):not(#_bcx2) textarea:focus {
 }
 html.bcx:not(#_bcx1):not(#_bcx2) ::placeholder { color: var(--bcx-text-3) !important; opacity: 1; }
 
+/* Floating-label fields (.tag_field, ~450 fields site-wide).
+   style.css reserves the label band with a 21px transparent border-top; the
+   input rule above replaces every border with 1.5px, so typed text slid up
+   under the label. Reserve the band with padding instead. */
+html.bcx:not(#_bcx1):not(#_bcx2) .tag_field > input,
+html.bcx:not(#_bcx1):not(#_bcx2) .tag_field > select {
+  height: 56px !important;
+  min-height: 56px !important;
+  padding: 22px 15px 6px !important;
+  line-height: 1.4 !important;
+}
+html.bcx:not(#_bcx1):not(#_bcx2) .tag_field > textarea {
+  height: auto !important;
+  min-height: 112px !important;
+  padding: 26px 15px 10px !important;
+  line-height: 1.45 !important;
+}
+html.bcx:not(#_bcx1):not(#_bcx2) .tag_field > input + span,
+html.bcx:not(#_bcx1):not(#_bcx2) .tag_field > select + span,
+html.bcx:not(#_bcx1):not(#_bcx2) .tag_field > textarea + span {
+  color: var(--bcx-text-3) !important;
+  padding: 6px 16px 0 !important;
+  border-radius: var(--bcx-r-md) var(--bcx-r-md) 0 0;
+}
+/* Textarea label: a solid strip over the band, so scrolled text never shows through it */
+html.bcx:not(#_bcx1):not(#_bcx2) .tag_field > textarea + span {
+  top: 1.5px !important;
+  left: 1.5px !important;
+  right: 1.5px !important;
+  bottom: auto !important;
+  height: 24px;
+  background: var(--bcx-sunken);
+}
+html.bcx:not(#_bcx1):not(#_bcx2) .tag_field > textarea:focus + span { background: var(--bcx-card); }
+html.bcx:not(#_bcx1):not(#_bcx2) .tag_field > input:not(:focus):placeholder-shown + span,
+html.bcx:not(#_bcx1):not(#_bcx2) .tag_field > textarea:not(:focus):placeholder-shown + span {
+  padding: 17px 16px 0 !important;
+  height: auto;
+  background: transparent;
+}
+html.bcx:not(#_bcx1):not(#_bcx2) .tag_field > input:focus + span,
+html.bcx:not(#_bcx1):not(#_bcx2) .tag_field > select:focus + span,
+html.bcx:not(#_bcx1):not(#_bcx2) .tag_field > textarea:focus + span { color: var(--bcx-accent) !important; }
+/* the old underline bar sat on the bottom edge; the bcx focus ring replaces it */
+html.bcx:not(#_bcx1):not(#_bcx2) .tag_field > input + span::after,
+html.bcx:not(#_bcx1):not(#_bcx2) .tag_field > select + span::after,
+html.bcx:not(#_bcx1):not(#_bcx2) .tag_field > textarea + span::after { display: none !important; }
+html.bcx:not(#_bcx1):not(#_bcx2) .tag_field.border_class > input,
+html.bcx:not(#_bcx1):not(#_bcx2) .tag_field.border_class > textarea,
+html.bcx:not(#_bcx1):not(#_bcx2) .tag_field.border_class > select { border-color: #e81000 !important; }
+html.bcx:not(#_bcx1):not(#_bcx2) .tag_field.border_class > input + span,
+html.bcx:not(#_bcx1):not(#_bcx2) .tag_field.border_class > textarea + span,
+html.bcx:not(#_bcx1):not(#_bcx2) .tag_field.border_class > select + span { color: #e81000 !important; }
+
 /* Cards: one surface, no double outlines */
 html.bcx:not(#_bcx1):not(#_bcx2) .wow_content,
 html.bcx:not(#_bcx1):not(#_bcx2) .post .panel,
@@ -453,11 +507,7 @@ html.bcx:not(#_bcx1):not(#_bcx2) .tag_welcome .tag_auth_box .title {
 }
 html.bcx:not(#_bcx1):not(#_bcx2) .tag_welcome .tag_field { margin-bottom: 14px !important; }
 html.bcx:not(#_bcx1):not(#_bcx2) .tag_welcome .tag_field input,
-html.bcx:not(#_bcx1):not(#_bcx2) .tag_welcome .tag_field select {
-  height: 54px !important;
-  padding: 22px 14px 6px !important;
-}
-html.bcx:not(#_bcx1):not(#_bcx2) .tag_welcome .tag_field span { color: var(--bcx-text-3) !important; }
+html.bcx:not(#_bcx1):not(#_bcx2) .tag_welcome .tag_field select { height: 56px !important; }
 html.bcx:not(#_bcx1):not(#_bcx2) .tag_welcome .tag_wel_btn,
 html.bcx:not(#_bcx1):not(#_bcx2) .tag_welcome form .btn-main {
   width: 100% !important;
@@ -1199,3 +1249,60 @@ html.bcx:not(#_bcx1):not(#_bcx2) .bc-otp-via { color: var(--bcx-text-2) !importa
 html.bcx:not(#_bcx1):not(#_bcx2) .bc-otp-resend { color: var(--bcx-text-2); font-size: 14px; margin: 8px 0 12px; }
 html.bcx:not(#_bcx1):not(#_bcx2) .bc-otp-resend-btns { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 8px; }
 html.bcx:not(#_bcx1):not(#_bcx2) .bc-otp-resend-msg { margin-top: 8px; font-weight: 600; color: var(--bcx-accent); }
+
+/* ===== Overlap audit fixes (2026-11-29) ===== */
+/* Floating-label fields: input types the generic input rule doesn't match keep style.css's 26px top border */
+html.bcx:not(#_bcx1):not(#_bcx2) .tag_field > input[type="file"],
+html.bcx:not(#_bcx1):not(#_bcx2) .tag_field > input[type="date"],
+html.bcx:not(#_bcx1):not(#_bcx2) .tag_field > input[type="time"],
+html.bcx:not(#_bcx1):not(#_bcx2) .tag_field > input[type="datetime-local"],
+html.bcx:not(#_bcx1):not(#_bcx2) .tag_field > input[type="month"],
+html.bcx:not(#_bcx1):not(#_bcx2) .tag_field > input[type="color"] { border: 1.5px solid transparent !important; }
+html.bcx:not(#_bcx1):not(#_bcx2) .tag_field > input:focus { border-color: var(--bcx-accent) !important; }
+/* Bootstrap-select and tags-input inside floating-label fields */
+html.bcx:not(#_bcx1):not(#_bcx2) .tag_field > .dropdown.bootstrap-select > .dropdown-toggle {
+  background: transparent !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; height: 32px !important;
+}
+html.bcx:not(#_bcx1):not(#_bcx2) .tag_field > .dropdown.bootstrap-select,
+html.bcx:not(#_bcx1):not(#_bcx2) .tag_field > .bootstrap-tagsinput {
+  background-color: var(--bcx-sunken) !important; border-radius: var(--bcx-r-md) !important; border-bottom-color: transparent !important;
+}
+html.bcx:not(#_bcx1):not(#_bcx2) .tag_field > .bootstrap-tagsinput input { background: transparent !important; border: 0 !important; box-shadow: none !important; }
+/* Password show/hide eye: keep text clear of it (RTL-aware) and visible in dark mode */
+html.bcx:not(#_bcx1):not(#_bcx2) .tag_field:has(.bc-pw-toggle) > input { padding-inline-end: 48px !important; }
+html.bcx:not(#_bcx1):not(#_bcx2) .tag_field .bc-pw-toggle { right: auto !important; inset-inline-end: 10px !important; color: var(--bcx-text-3) !important; z-index: 2; }
+/* Phone sign-up row: country code and number the same height */
+html.bcx:not(#_bcx1):not(#_bcx2) .tag_welcome #signup-phone-field .tag_field { margin-bottom: 0 !important; }
+/* Login: "Remember this device" and "Forgot password" wrap instead of touching */
+html.bcx:not(#_bcx1):not(#_bcx2) .tag_welcome .remember-forgot-wrap { flex-wrap: wrap; gap: 6px 12px; }
+
+/* Post card must not clip its own menus and pickers (media keeps its own radius) */
+html.bcx:not(#_bcx1):not(#_bcx2) .post .panel { overflow: visible !important; }
+/* Profile cover options menu */
+html.bcx:not(#_bcx1):not(#_bcx2) .user-cover,
+html.bcx:not(#_bcx1):not(#_bcx2) .cardheader.user-cover { overflow: visible !important; }
+html.bcx:not(#_bcx1):not(#_bcx2) .user-cover .tag_usr_prof_covr { border-radius: inherit; }
+/* Story strip: author avatar or "+" hangs 15px below the card */
+html.bcx:not(#_bcx1):not(#_bcx2) .tag_stories_mobi .status-list li a,
+html.bcx:not(#_bcx1):not(#_bcx2) .tag_stories_mobi .status-list li > div { overflow: visible !important; }
+/* Header count badge: the 2px border pushed the digit down */
+html.bcx:not(#_bcx1):not(#_bcx2) .new-update-alert { line-height: 14px !important; }
+/* Chat sidebar search stays inside its pill */
+html.bcx:not(#_bcx1):not(#_bcx2) .chat-container .wow_chat_search .dropdown-menu { padding: 0 15px !important; border-radius: 2em 0 0 2em !important; box-shadow: none !important; }
+html.bcx:not(#_bcx1):not(#_bcx2) .chat-container .wow_chat_search input { background: transparent !important; border: 0 !important; box-shadow: none !important; }
+/* Me panel: long names truncate instead of pushing the close button off-screen */
+html.bcx:not(#_bcx1):not(#_bcx2) .bc-mob-profile-header h3 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Bottom sheets: the mobile nav must not cover Cancel or Submit; the handle sits at the top edge */
+@media (max-width: 768px) {
+  html.bcx:not(#_bcx1):not(#_bcx2) body.modal-open #bc-mobile-nav { display: none !important; }
+}
+@media (max-width: 540px) {
+  html.bcx:not(#_bcx1):not(#_bcx2) .modal:not(#tagPostBox) .modal-dialog.wow_mat_mdl .modal-content {
+    padding-top: 30px !important;
+    padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+  html.bcx:not(#_bcx1):not(#_bcx2) .modal:not(#tagPostBox) .modal-dialog.wow_mat_mdl .modal-content::before {
+    position: absolute; top: 8px; left: 50%; margin: 0 0 0 -20px;
+  }
+}

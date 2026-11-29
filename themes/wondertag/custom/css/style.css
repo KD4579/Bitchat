@@ -1852,15 +1852,20 @@ body.night_mode #bc-market-strip {
   display: inline-flex;
   align-items: center;
   gap: 0;
-  animation: bc-ticker-scroll 17.5s linear infinite;
+  animation: bc-ticker-scroll 40s linear infinite; /* footer.js sets the real duration from content width */
   white-space: nowrap;
-  padding: 0 20px;
+  padding: 0;
 }
 .bc-ticker-wrapper[aria-hidden="true"] {
   padding-left: 0;
 }
-#bc-market-strip:hover .bc-ticker-wrapper {
+#bc-market-strip:hover .bc-ticker-wrapper,
+#bc-market-strip.bc-ticker-paused .bc-ticker-wrapper {
   animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bc-ticker-wrapper { animation: none !important; }
+  #bc-market-strip { overflow-x: auto !important; }
 }
 @keyframes bc-ticker-scroll {
   0% { transform: translateX(0); }
@@ -1894,16 +1899,8 @@ body.night_mode #bc-market-strip {
   line-height: 1;
 }
 .bc-ticker-loading { display: none; }
-@media (max-width: 768px) {
-  .bc-ticker-wrapper {
-    animation-duration: 30s;
-  }
-}
 @media (max-width: 500px) {
   #bc-market-strip { font-size: 14px; height: 36px; }
-  .bc-ticker-wrapper {
-    animation-duration: 35s;
-  }
   .bc-ticker-sep { margin-right: 12px; font-size: 16px; }
   .bc-ticker-change { margin-right: 12px; font-size: 13px; }
   .bc-ticker-label { font-size: 12px; }
@@ -9565,7 +9562,6 @@ html:not(.night-mode) {
 /* --- iPhone SE / Small phones (320px) --- */
 @media (max-width: 360px) {
   #bc-market-strip { font-size: 12px !important; height: 32px !important; }
-  .bc-ticker-wrapper { animation-duration: 45s !important; }
   .bc-hero-headline { font-size: 14px !important; }
   .bc-hero-sub { font-size: 10px !important; }
   .tag_pub_box_btns {
@@ -9734,9 +9730,6 @@ html.bc-native-app #bc-mobile-nav {
 @media (max-width: 380px) {
   html.bc-native-app .tag_header .search-input {
     font-size: 13px !important;
-  }
-  html.bc-native-app .bc-ticker-wrapper {
-    animation-duration: 45s !important;
   }
   html.bc-native-app #bc-market-strip {
     height: 32px !important;

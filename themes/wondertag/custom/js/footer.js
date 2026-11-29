@@ -179,7 +179,51 @@ function updateTicker(el, label, price, change, isUp) {
     var cloneId = el.id + '-clone';
     var cloneEl = document.getElementById(cloneId);
     if (cloneEl) cloneEl.innerHTML = html;
+    scheduleTickerSync();
 }
+
+/* Seamless, constant-speed marquee. The keyframe moves the wrapper by -50%,
+   so the wrapper holds the items twice; the duration comes from the width of
+   one set so every screen scrolls at the same pace (px per second). */
+var _tickerSyncTimer = null;
+function scheduleTickerSync() {
+    clearTimeout(_tickerSyncTimer);
+    _tickerSyncTimer = setTimeout(syncTicker, 250);
+}
+function syncTicker() {
+    var strip = document.getElementById('bc-market-strip');
+    var wrap = strip && strip.querySelector('.bc-ticker-wrapper');
+    if (!wrap) return;
+    var old = wrap.querySelectorAll('[data-bc-clone]');
+    for (var i = 0; i < old.length; i++) old[i].parentNode.removeChild(old[i]);
+    var items = Array.prototype.slice.call(wrap.children);
+    var gapA = document.createElement('span');
+    gapA.className = 'bc-ticker-sep';
+    gapA.setAttribute('data-bc-clone', '1');
+    gapA.textContent = '|';
+    wrap.appendChild(gapA);
+    items.forEach(function(n) {
+        var c = n.cloneNode(true);
+        if (c.id) c.id = c.id + '-clone';
+        c.setAttribute('data-bc-clone', '1');
+        c.setAttribute('aria-hidden', 'true');
+        wrap.appendChild(c);
+    });
+    var gapB = gapA.cloneNode(true);
+    gapB.setAttribute('aria-hidden', 'true');
+    wrap.appendChild(gapB);
+    var setWidth = wrap.scrollWidth / 2;
+    if (!setWidth) return;
+    var speed = window.innerWidth <= 768 ? 30 : 40; // px per second
+    var secs = Math.max(12, Math.round(setWidth / speed));
+    var cur = parseFloat(wrap.style.animationDuration) || 0;
+    if (Math.abs(cur - secs) >= 2) wrap.style.animationDuration = secs + 's';
+}
+window.addEventListener('resize', scheduleTickerSync);
+document.addEventListener('click', function(e) {
+    var strip = e.target.closest && e.target.closest('#bc-market-strip');
+    if (strip) strip.classList.toggle('bc-ticker-paused');
+});
 
 function fetchCrypto() {
     var strip = document.getElementById('bc-market-strip');
@@ -324,6 +368,7 @@ function fetchIndices() {
             }
         }
     });
+    scheduleTickerSync();
 }
 
 var marketStrip = document.getElementById('bc-market-strip');
