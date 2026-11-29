@@ -81,12 +81,6 @@ if ($f == 'register') {
     $fields = Wo_GetWelcomeFileds();
     $signup_method = isset($_POST['signup_method']) ? Wo_Secure($_POST['signup_method']) : 'email';
     if (!in_array($signup_method, ['email', 'phone'])) $signup_method = 'email';
-    if ($signup_method === 'phone' && (empty($wo['config']['phone_signup_enabled']) || $wo['config']['phone_signup_enabled'] != '1')) {
-        // SMS sending is not set up yet: refuse instead of creating an account that can never be confirmed
-        header("Content-type: application/json");
-        echo json_encode(array('errors' => ($error_icon ?? '') . 'Phone sign-up is temporarily unavailable. Please sign up with your email or Google.'));
-        exit();
-    }
 
     // Prepend country code to phone number if provided separately
     if (!empty($_POST['phone_num']) && !empty($_POST['country_code'])) {
@@ -99,6 +93,12 @@ if ($f == 'register') {
 
     // For phone signup: email is not required at signup (will be collected later)
     // For email signup: phone is not required at signup (will be collected later)
+    if ($signup_method === 'phone' && function_exists('bc_phone_signup_allowed') && !bc_phone_signup_allowed($_POST['phone_num'] ?? '')) {
+        // Phone codes are not set up yet: refuse instead of creating an account that can never be confirmed
+        header("Content-type: application/json");
+        echo json_encode(array('errors' => ($error_icon ?? '') . 'Phone sign-up is temporarily unavailable. Please sign up with your email or Google.'));
+        exit();
+    }
     if ($signup_method === 'phone') {
         // Phone signup: require phone, generate placeholder email
         if (empty($_POST['phone_num'])) {
@@ -441,12 +441,13 @@ if ($f == 'register') {
                 $plain_activation  = Wo_Secure($random_activation); // Store plain — Wo_ConfirmSMSUser compares raw input
                 $message = "Your Bitchat confirmation code is: {$random_activation}";
                 if (Wo_SendSMSMessage($_POST['phone_num'], $message) === true) {
+                    $bc_via = !empty($GLOBALS['bc_otp_last_channel']) ? $GLOBALS['bc_otp_last_channel'] : 'sms';
                     $user_id = Wo_UserIdFromUsername($_POST['username']);
                     mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET `sms_code` = '{$plain_activation}', `active` = '0' WHERE `user_id` = {$user_id}");
                     cache($user_id, 'users', 'delete');
                     $data = array(
                         'status' => 300,
-                        'location' => Wo_SeoLink('index.php?link1=confirm-sms&code=' . $code)
+                        'location' => Wo_SeoLink('index.php?link1=confirm-sms&code=' . $code) . (strpos(Wo_SeoLink('index.php?link1=confirm-sms&code=' . $code), '?') === false ? '?' : '&') . 'via=' . urlencode($bc_via)
                     );
                 } else {
                     $errors = $error_icon . ($wo['lang']['failed_to_send_code_email'] ?? 'Failed to send SMS code. Please try again.');

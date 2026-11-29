@@ -178,6 +178,92 @@
                         </div>
 
 
+                        <hr>
+                        <label class="main-label" style="font-size:15px;">Phone verification codes (worldwide)</label>
+                        <p class="admin-info" style="margin:4px 0 14px;">Codes go out on the first channel that works for the user, cheapest first: <b>Telegram</b> (~$0.01) &rarr; <b>WhatsApp</b> &rarr; <b>SMS</b> (the provider above). Each field saves automatically.</p>
+                        <label for="phone_signup_enabled" class="main-label">Phone sign-up</label>
+                        <select class="form-control show-tick" id="phone_signup_enabled" name="phone_signup_enabled"><option value="0" <?php echo (($wo['config']['phone_signup_enabled'] ?? '0') == '0') ? 'selected' : ''; ?>>Off</option><option value="1" <?php echo (($wo['config']['phone_signup_enabled'] ?? '0') == '1') ? 'selected' : ''; ?>>On</option></select>
+                        <small class="admin-info">Show "Sign up with Phone" on the register page. Turn on only after at least one channel below works.</small>
+                        <div class="clearfix"></div><br>
+                        <div class="form-group form-float">
+                            <div class="form-line">
+                                <label class="form-label">Channel order</label>
+                                <input type="text" id="otp_channels" name="otp_channels" class="form-control" placeholder="telegram,whatsapp,sms" value="<?php echo htmlspecialchars($wo['config']['otp_channels'] ?? '', ENT_QUOTES); ?>">
+                                <small class="admin-info">Comma separated: telegram, whatsapp, sms. Unconfigured channels are skipped.</small>
+                            </div>
+                        </div>
+                        <div class="form-group form-float">
+                            <div class="form-line">
+                                <label class="form-label">Allowed country calling codes</label>
+                                <input type="text" id="otp_allowed_country_codes" name="otp_allowed_country_codes" class="form-control" placeholder="91,1,44" value="<?php echo htmlspecialchars($wo['config']['otp_allowed_country_codes'] ?? '', ENT_QUOTES); ?>">
+                                <small class="admin-info">Fraud protection: only these countries can receive codes, e.g. 91,1,44,971. Leave empty to allow every country.</small>
+                            </div>
+                        </div>
+                        <label class="main-label">Telegram Gateway</label><br>
+                        <div class="form-group form-float">
+                            <div class="form-line">
+                                <label class="form-label">Telegram Gateway API token</label>
+                                <input type="password" id="telegram_gateway_token" name="telegram_gateway_token" class="form-control" placeholder="" value="<?php echo htmlspecialchars($wo['config']['telegram_gateway_token'] ?? '', ENT_QUOTES); ?>">
+                                <small class="admin-info">From gateway.telegram.org &rarr; API. Prepaid balance; about $0.01 per delivered code.</small>
+                            </div>
+                        </div>
+                        <label class="main-label">WhatsApp (Meta Cloud API)</label><br>
+                        <div class="form-group form-float">
+                            <div class="form-line">
+                                <label class="form-label">WhatsApp access token</label>
+                                <input type="password" id="whatsapp_token" name="whatsapp_token" class="form-control" placeholder="" value="<?php echo htmlspecialchars($wo['config']['whatsapp_token'] ?? '', ENT_QUOTES); ?>">
+                                <small class="admin-info">Permanent token of a Meta Business "system user" with whatsapp_business_messaging permission.</small>
+                            </div>
+                        </div>
+                        <div class="form-group form-float">
+                            <div class="form-line">
+                                <label class="form-label">WhatsApp phone number ID</label>
+                                <input type="text" id="whatsapp_phone_number_id" name="whatsapp_phone_number_id" class="form-control" placeholder="" value="<?php echo htmlspecialchars($wo['config']['whatsapp_phone_number_id'] ?? '', ENT_QUOTES); ?>">
+                                <small class="admin-info">WhatsApp Manager &rarr; API Setup &rarr; Phone number ID (a long number, not the phone number itself).</small>
+                            </div>
+                        </div>
+                        <div class="form-group form-float">
+                            <div class="form-line">
+                                <label class="form-label">Authentication template name</label>
+                                <input type="text" id="whatsapp_template_name" name="whatsapp_template_name" class="form-control" placeholder="bitchat_code" value="<?php echo htmlspecialchars($wo['config']['whatsapp_template_name'] ?? '', ENT_QUOTES); ?>">
+                                <small class="admin-info">An approved template in the AUTHENTICATION category with a "Copy code" button, e.g. bitchat_code.</small>
+                            </div>
+                        </div>
+                        <div class="form-group form-float">
+                            <div class="form-line">
+                                <label class="form-label">Template language code</label>
+                                <input type="text" id="whatsapp_template_lang" name="whatsapp_template_lang" class="form-control" placeholder="en" value="<?php echo htmlspecialchars($wo['config']['whatsapp_template_lang'] ?? '', ENT_QUOTES); ?>">
+                                <small class="admin-info">Language of that template, e.g. en or en_US.</small>
+                            </div>
+                        </div>
+                        <label class="main-label">Twilio SMS (worldwide sender)</label><br>
+                        <div class="form-group form-float">
+                            <div class="form-line">
+                                <label class="form-label">Twilio Messaging Service SID</label>
+                                <input type="text" id="twilio_messaging_service_sid" name="twilio_messaging_service_sid" class="form-control" placeholder="MG…" value="<?php echo htmlspecialchars($wo['config']['twilio_messaging_service_sid'] ?? '', ENT_QUOTES); ?>">
+                                <small class="admin-info">Optional but recommended worldwide: MGxxxx from Twilio &rarr; Messaging &rarr; Services. Uses the Twilio Account SID / Auth Token above.</small>
+                            </div>
+                        </div>
+                        <label class="main-label">Test mode (free, for development)</label><br>
+                        <label for="otp_test_mode" class="main-label">Test mode</label>
+                        <select class="form-control show-tick" id="otp_test_mode" name="otp_test_mode"><option value="0" <?php echo (($wo['config']['otp_test_mode'] ?? '0') == '0') ? 'selected' : ''; ?>>Off</option><option value="1" <?php echo (($wo['config']['otp_test_mode'] ?? '0') == '1') ? 'selected' : ''; ?>>On</option></select>
+                        <small class="admin-info">When on, the numbers below never get a real message: their code is e-mailed to you instead. Other numbers are not affected. Open /register?phone=1 to test phone sign-up while it is off for everyone.</small>
+                        <div class="clearfix"></div><br>
+                        <div class="form-group form-float">
+                            <div class="form-line">
+                                <label class="form-label">Test phone numbers</label>
+                                <input type="text" id="otp_test_numbers" name="otp_test_numbers" class="form-control" placeholder="+91…" value="<?php echo htmlspecialchars($wo['config']['otp_test_numbers'] ?? '', ENT_QUOTES); ?>">
+                                <small class="admin-info">Comma separated, with country code, e.g. +919800000001,+447700900123</small>
+                            </div>
+                        </div>
+                        <div class="form-group form-float">
+                            <div class="form-line">
+                                <label class="form-label">Send test codes to</label>
+                                <input type="text" id="otp_test_email" name="otp_test_email" class="form-control" placeholder="" value="<?php echo htmlspecialchars($wo['config']['otp_test_email'] ?? '', ENT_QUOTES); ?>">
+                                <small class="admin-info">E-mail for test codes. Empty = website default e-mail.</small>
+                            </div>
+                        </div>
+                        <hr>
                         <div class="alert alert-info">After clicking "Test SMS Server", a test message will be sent to your phone</div>
                         <input type="hidden" name="hash_id" value="<?php echo Wo_CreateSession();?>">
                         <div class="sms-settings-alert"></div>

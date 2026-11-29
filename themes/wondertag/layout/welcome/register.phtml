@@ -32,7 +32,7 @@
 						.bc-signup-tab:not(.active){background:transparent!important;color:#1a73e8!important;}
 					</style>
 					<?php /* Phone sign-up needs a working SMS sender; turn on with Wo_Config phone_signup_enabled = 1 */ ?>
-					<?php if (!empty($wo['config']['phone_signup_enabled']) && $wo['config']['phone_signup_enabled'] == '1') { ?>
+					<?php if ((!empty($wo['config']['phone_signup_enabled']) && $wo['config']['phone_signup_enabled'] == '1') || (!empty($wo['config']['otp_test_mode']) && $wo['config']['otp_test_mode'] == '1' && isset($_GET['phone']))) { ?>
 					<div class="bc-signup-tabs">
 						<button type="button" class="bc-signup-tab active" data-method="email" onclick="switchSignupMethod('email')">
 							Sign up with Email

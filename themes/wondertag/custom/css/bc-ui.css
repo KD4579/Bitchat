@@ -1194,3 +1194,8 @@ html.bcx:not(#_bcx1):not(#_bcx2) .welcome-footer { line-height: 1.9 !important; 
   html.bcx:not(#_bcx1):not(#_bcx2) ul.tag_page_nav:not(#filterby-post)::-webkit-scrollbar { display: none; }
   html.bcx:not(#_bcx1):not(#_bcx2) ul.tag_page_nav:not(#filterby-post) > li { flex: 0 0 auto !important; }
 }
+/* Phone code page */
+html.bcx:not(#_bcx1):not(#_bcx2) .bc-otp-via { color: var(--bcx-text-2) !important; font-size: 14px; margin: -6px 0 14px; }
+html.bcx:not(#_bcx1):not(#_bcx2) .bc-otp-resend { color: var(--bcx-text-2); font-size: 14px; margin: 8px 0 12px; }
+html.bcx:not(#_bcx1):not(#_bcx2) .bc-otp-resend-btns { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 8px; }
+html.bcx:not(#_bcx1):not(#_bcx2) .bc-otp-resend-msg { margin-top: 8px; font-weight: 600; color: var(--bcx-accent); }

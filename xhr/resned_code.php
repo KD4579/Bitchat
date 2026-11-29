@@ -24,16 +24,22 @@ if ($f == 'resned_code') {
 
         if (empty($errors)) {
             $random_activation = random_int(100000, 999999); // 6-digit, cryptographically secure
-            $hashed_code       = Wo_Secure(md5($random_activation)); // Hash before storing
-            $message           = "Your confirmation code is: {$random_activation}";
+            // Stored plain like at sign-up: Wo_ConfirmSMSUser compares the typed code directly
+            // (the old md5 here meant a resent code could never be confirmed)
+            $plain_code        = Wo_Secure($random_activation);
+            $message           = "Your Bitchat confirmation code is: {$random_activation}";
             $user_id           = intval($_POST['user_id']);
-            $query             = mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET `sms_code` = '{$hashed_code}' WHERE `user_id` = {$user_id}");
+            $query             = mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET `sms_code` = '{$plain_code}', `time_code_sent` = " . time() . " WHERE `user_id` = {$user_id}");
             if ($query) {
                 cache($user_id, 'users', 'delete');
-                if (Wo_SendSMSMessage($user['phone_number'], $message) === true) {
+                $bc_prefer = (isset($_POST['channel']) && in_array($_POST['channel'], array('sms', 'whatsapp', 'telegram'), true)) ? $_POST['channel'] : '';
+                $bc_res    = function_exists('bc_otp_send') ? bc_otp_send($user['phone_number'], $message, $bc_prefer) : array('ok' => Wo_SendSMSMessage($user['phone_number'], $message) === true, 'channel' => 'sms');
+                if (!empty($bc_res['ok'])) {
+                    $bc_label = function_exists('bc_otp_channel_label') ? bc_otp_channel_label($bc_res['channel']) : '';
                     $data = array(
                         'status' => 200,
-                        'message' => $success_icon . $wo['lang']['sms_has_been_sent']
+                        'channel' => $bc_res['channel'],
+                        'message' => $success_icon . ($bc_label !== '' ? 'Code sent via ' . $bc_label : $wo['lang']['sms_has_been_sent'])
                     );
                 } else {
                     $errors = $wo['lang']['error_while_sending_sms'];

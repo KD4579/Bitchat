@@ -43,6 +43,7 @@ require_once('includes/functions_general.php');
 require_once('includes/tabels.php');
 require_once('includes/functions_one.php');
 require_once('includes/functions_two.php');
+require_once('includes/functions_otp.php'); // phone verification router: Telegram / WhatsApp / SMS
 require_once('includes/functions_three.php');
 require_once('includes/functions_feed.php');
 require_once('includes/functions_spam.php');

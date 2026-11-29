@@ -5333,7 +5333,8 @@ function Wo_CheckBirthdays($user_id = 0) {
     return $data;
 }
 
-function Wo_SendSMSMessage($to, $message) {
+/* Direct send through the SMS provider set in the admin panel. Wo_SendSMSMessage() (functions_otp.php) routes codes via Telegram / WhatsApp / SMS. */
+function Wo_SendSMSDirect($to, $message) {
     global $wo, $sqlConnect;
     if (empty($to)) {
         return false;

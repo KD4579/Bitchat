@@ -8,14 +8,18 @@
 			<div class="wow_content tag_auth_box tag_auth_box_auto">
 				<div class="valign tag_auth_animation d-none"><svg version="1.1" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 367.805 367.805" xml:space="preserve"> <g> <path style="fill:#3BB54A;" d="M183.903,0.001c101.566,0,183.902,82.336,183.902,183.902s-82.336,183.902-183.902,183.902 S0.001,285.469,0.001,183.903l0,0C-0.288,82.625,81.579,0.29,182.856,0.001C183.205,0,183.554,0,183.903,0.001z"/> <polygon style="fill:#fff;" points="285.78,133.225 155.168,263.837 82.025,191.217 111.805,161.96 155.168,204.801 256.001,103.968"/> </g></svg><?php echo $wo['lang']['welcome_'] ?></div>
 				<form id="confirm-form" method="post">
-					<p class="title">Confrim your phone</p>
+					<p class="title">Confirm your phone</p>
+					<?php $bc_via = isset($_GET['via']) && in_array($_GET['via'], array('sms', 'whatsapp', 'telegram', 'test'), true) ? $_GET['via'] : ''; ?>
+					<?php if ($bc_via !== '') { ?>
+						<p class="bc-otp-via">We sent your 6-digit code via <b><?php echo function_exists('bc_otp_channel_label') ? bc_otp_channel_label($bc_via) : 'SMS'; ?></b>.<?php if ($bc_via === 'telegram') { ?> Open the Telegram app to see it.<?php } elseif ($bc_via === 'whatsapp') { ?> Check your WhatsApp messages.<?php } ?></p>
+					<?php } ?>
 					<div class="errors"></div>
 					<label class="tag_field">
 						<input name="phone_num" type="tel" autocomplete="off" placeholder=" " value="<?php echo $wo['confirm_user']['phone_number'];?>" required>
 						<span><?php echo $wo['lang']['phone_number']?></span>
 					</label>
 					<label class="tag_field">
-						<input name="confirm_code" type="text" autocomplete="off" placeholder=" " autofocus required>
+						<input name="confirm_code" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="one-time-code" placeholder=" " autofocus required>
 						<span><?php echo $wo['lang']['confirmation_code']?></span>
 					</label>
 					<input type="hidden" name="user_id" id="confirm-user-id" value="<?php echo $wo['confirm_user']['user_id'];?>"/>
@@ -23,7 +27,15 @@
 						<h2><span>60</span></h2>
 					</div>
 					<div class="form-group" id="re-send" style="display:none">
-						<div class="text-center"><?php echo $wo['lang']['activation_get_code_again'];?> <a href="javascript:void(0);" onclick="Wo_ResendCode();"><?php echo $wo['lang']['activation_resend'];?></a></div>
+						<div class="text-center bc-otp-resend">
+							<div>Didn't get the code? Send it again via:</div>
+							<div class="bc-otp-resend-btns">
+								<button type="button" class="btn btn-default btn-sm" onclick="bcResendCode('sms')">SMS</button>
+								<button type="button" class="btn btn-default btn-sm" onclick="bcResendCode('whatsapp')">WhatsApp</button>
+								<button type="button" class="btn btn-default btn-sm" onclick="bcResendCode('telegram')">Telegram</button>
+							</div>
+							<div class="bc-otp-resend-msg"></div>
+						</div>
 					</div>
 					<button type="submit" class="btn btn-main btn-mat tag_wel_btn"><?php echo $wo['lang']['confirm']?></button>
 				</form>
@@ -36,6 +48,21 @@
 </div>
 
 <script>
+function bcResendCode(channel) {
+	var $msg = $('.bc-otp-resend-msg');
+	$('#re-send').find('button').attr('disabled', true);
+	$msg.text('Sending…');
+	$.post(Wo_Ajax_Requests_File() + '?f=resned_code', {user_id: $('#confirm-user-id').val(), channel: channel}, function (d) {
+		$('#re-send').find('button').attr('disabled', false);
+		if (d.status == 200) {
+			$msg.html(d.message);
+			$('#re-send').hide();
+			Wo_SetTimer();
+		} else {
+			$msg.text(d.errors || 'Could not send the code. Please try another option.');
+		}
+	});
+}
 var working = false;
 var $this = $('#confirm-form');
 var $state = $this.find('.errors');
