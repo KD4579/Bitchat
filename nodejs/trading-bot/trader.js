@@ -4,6 +4,10 @@ const { ethers } = require('ethers');
 const log = require('./logger');
 const { CONTRACTS, saveTrade } = require('./config');
 const { getPoolPrice, getBalances, estimatePoolTVL, getBnbPriceUsd } = require('./prices');
+const { fastCheck, sendContractTx, receivedInReceipt, alignEmptyPool } = require('./fastarb');
+
+// Empty-pool price fixes done today (capped by bot_align_max_per_day)
+let alignsToday = 0;
 
 const erc20Abi   = require('./abis/erc20.json');
 const routerAbi  = require('./abis/routerV3.json');
@@ -101,6 +105,7 @@ function resetDailyPnlIfNeeded() {
         log.info(`Daily P&L reset. Yesterday: $${dailyPnl.toFixed(4)}`);
         dailyPnl = 0;
         dailyPnlDate = today;
+        alignsToday = 0;
         lastTradeDirection = null;
         recentDirections = [];
     }
@@ -400,12 +405,39 @@ async function runArbitrage(wallet, provider, cfg, gasPriceWei) {
     const maxTrdc      = parseFloat(cfg.bot_arb_max_size);
     const maxTradePct  = parseFloat(cfg.bot_max_trade_percent) / 100;
     const maxSlippage  = parseFloat(cfg.bot_max_slippage);
+    const useContract  = /^0x[0-9a-fA-F]{40}$/.test((cfg.bot_arb_contract || '').trim());
 
     const [priceUsdt, priceWbnb, bnbPriceUsd] = await Promise.all([
         getPoolPrice(provider, usdtPool, DEC, DEC),
         getPoolPrice(provider, wbnbPool, DEC, DEC),
         getBnbPriceUsd(provider),
     ]);
+    // Empty WBNB pool (e.g. liquidity being re-added): keep its price at fair so the next
+    // deposit doesn't open a gap that outside bots take. Needs the arb contract.
+    // Runs before the price check: an empty pool's price can be pushed to ~0 for free.
+    if (useContract && priceUsdt > 0 && bnbPriceUsd > 0) {
+        const tick = await fastCheck(provider, cfg);
+        if (tick.wbnbLiquidity === 0n) {
+            const balances = await getBalances(provider, wallet.address, { WBNB: CONTRACTS.WBNB, TRDC: CONTRACTS.TRDC });
+            const r = await withTxLock(() => alignEmptyPool(wallet, cfg, tick, balances, alignsToday, gasPriceWei));
+            if (r.gasUsed) {
+                const gasUsd = parseFloat(ethers.formatEther(r.gasUsed * r.gasPrice)) * bnbPriceUsd;
+                dailyPnl -= gasUsd;
+                if (r.status === 'aligned') {
+                    alignsToday++;
+                    await saveTrade({
+                        strategy: 'arbitrage', direction: 'align_empty_pool', tokenIn: '-', tokenOut: '-',
+                        amountIn: '0', amountOut: '0', priceUsd: priceUsdt.toFixed(10), tradeValueUsd: '0',
+                        gasUsed: r.gasUsed.toString(), gasCostBnb: ethers.formatEther(r.gasUsed * r.gasPrice),
+                        txHash: r.txHash, pnlUsd: (-gasUsd).toFixed(6), dailyPnlUsd: dailyPnl.toFixed(6), poolTvl: '0',
+                    });
+                }
+            }
+            r.detail.min_pool_usd = minPoolUsd;
+            return r;
+        }
+    }
+
     if (!(priceUsdt > 0) || !(priceWbnb > 0) || !(bnbPriceUsd > 0)) {
         return { status: 'no_price', detail: { message: 'Could not read TRDC or BNB price; skipping.' } };
     }
@@ -452,39 +484,75 @@ async function runArbitrage(wallet, provider, cfg, gasPriceWei) {
             tokenOut: CONTRACTS.USDT, outSym: 'USDT', outPrice: 1, fee2: usdtFee,
             direction: 'buy_wbnb_sell_usdt' };
 
-    // Size from pool depth: ~ (combined depth) x (net spread) / 4 is the size that
-    // closes the gap. Cap by max % of the smaller pool, max TRDC size and wallet balance.
-    const combinedDepth = usdtTvl * wbnbTvl / (usdtTvl + wbnbTvl);
-    let sizeUsd = combinedDepth * netSpread / 4;
-    sizeUsd = Math.min(sizeUsd, smallerPool * maxTradePct);
-    if (maxTrdc > 0) sizeUsd = Math.min(sizeUsd, maxTrdc * priceUsdt);
-
     const balances = await getBalances(provider, wallet.address, { [leg.inSym]: leg.tokenIn });
     const walletUsd = parseFloat(balances[leg.inSym]) * leg.inPrice;
-    sizeUsd = Math.min(sizeUsd, walletUsd * 0.98);
     detail.direction = leg.direction;
-    if (sizeUsd < 0.05) {
-        detail.message = walletUsd < 0.05
-            ? `Bot wallet has no ${leg.inSym} to start this arb (needs ${leg.inSym}).`
-            : `Best trade size is only $${sizeUsd.toFixed(3)}; too small to bother.`;
-        return { status: walletUsd < 0.05 ? 'no_balance' : 'too_small', detail };
-    }
+    // One contract tx ~225k gas; two separate router swaps ~280k
+    const gasUsd = parseFloat(ethers.formatEther(gasPriceWei * (useContract ? 240000n : 300000n))) * bnbPriceUsd;
 
-    // Quote the full round trip at a few sizes; keep the best net result
-    const gasUsd = parseFloat(ethers.formatEther(gasPriceWei * 300000n)) * bnbPriceUsd; // 2 swaps ~280k gas
-    let best = null;
-    for (const m of [0.5, 1, 1.5]) {
-        const usd = sizeUsd * m;
-        if (usd > walletUsd * 0.98) continue;
+    // Quote the full round trip; returns null if a pool can't fill it.
+    const quoteRoundTrip = async (usd) => {
         const amountIn = ethers.parseUnits((usd / leg.inPrice).toFixed(DEC), DEC);
-        if (amountIn === 0n) continue;
+        if (amountIn === 0n) return null;
         const trdcOut = await quoteExactIn(provider, leg.tokenIn, CONTRACTS.TRDC, leg.fee1, amountIn);
-        if (trdcOut === null) continue;
+        if (trdcOut === null) return null;
         const finalOut = await quoteExactIn(provider, CONTRACTS.TRDC, leg.tokenOut, leg.fee2, trdcOut);
-        if (finalOut === null) continue;
+        if (finalOut === null) return null;
         const outUsd = parseFloat(ethers.formatUnits(finalOut, DEC)) * leg.outPrice;
-        const net = outUsd - usd - gasUsd;
-        if (!best || net > best.net) best = { amountIn, usd, net, outUsd };
+        return { amountIn, usd, net: outUsd - usd - gasUsd, outUsd };
+    };
+    let best = null;
+
+    if (useContract) {
+        // One-tx mode can't be left half-done and reverts below the minimum profit, so size by
+        // quoting: walk up from $0.05 (x1.5 each step) until the result stops improving.
+        // Capped by wallet balance and max TRDC size. (TVL-based sizing badly undersizes
+        // concentrated-range pools, where the depth near the price is many times the TVL.)
+        let capUsd = walletUsd * 0.98;
+        if (maxTrdc > 0) capUsd = Math.min(capUsd, maxTrdc * priceUsdt);
+        if (capUsd < 0.05) {
+            detail.message = walletUsd < 0.05
+                ? `Bot wallet has no ${leg.inSym} to start this arb (needs ${leg.inSym}).`
+                : `Largest allowed trade is only $${capUsd.toFixed(3)}; too small to bother.`;
+            return { status: walletUsd < 0.05 ? 'no_balance' : 'too_small', detail };
+        }
+        const sizes = [];
+        for (let usd = 0.05; usd < capUsd; usd *= 1.5) sizes.push(usd);
+        sizes.push(capUsd);
+        let worse = 0;
+        for (const usd of sizes) {
+            const q = await quoteRoundTrip(usd);
+            if (!q) break;
+            if (!best || q.net > best.net) { best = q; worse = 0; } else if (++worse >= 2) break;
+        }
+        if (best) {
+            for (const m of [0.8, 1.2]) {
+                const usd = best.usd * m;
+                if (usd > capUsd || usd < 0.05) continue;
+                const q = await quoteRoundTrip(usd);
+                if (q && q.net > best.net) best = q;
+            }
+        }
+    } else {
+        // Two-swap mode: size from pool depth ~ (combined depth) x (net spread) / 4, capped by
+        // max % of the smaller pool, max TRDC size and wallet balance.
+        const combinedDepth = usdtTvl * wbnbTvl / (usdtTvl + wbnbTvl);
+        let sizeUsd = combinedDepth * netSpread / 4;
+        sizeUsd = Math.min(sizeUsd, smallerPool * maxTradePct);
+        if (maxTrdc > 0) sizeUsd = Math.min(sizeUsd, maxTrdc * priceUsdt);
+        sizeUsd = Math.min(sizeUsd, walletUsd * 0.98);
+        if (sizeUsd < 0.05) {
+            detail.message = walletUsd < 0.05
+                ? `Bot wallet has no ${leg.inSym} to start this arb (needs ${leg.inSym}).`
+                : `Best trade size is only $${sizeUsd.toFixed(3)}; too small to bother.`;
+            return { status: walletUsd < 0.05 ? 'no_balance' : 'too_small', detail };
+        }
+        for (const m of [0.5, 1, 1.5]) {
+            const usd = sizeUsd * m;
+            if (usd > walletUsd * 0.98) continue;
+            const q = await quoteRoundTrip(usd);
+            if (q && (!best || q.net > best.net)) best = q;
+        }
     }
 
     if (!best) {
@@ -497,6 +565,14 @@ async function runArbitrage(wallet, provider, cfg, gasPriceWei) {
     if (best.net < minProfitUsd) {
         detail.message = `Best round trip nets $${best.net.toFixed(4)} after gas ($${gasUsd.toFixed(4)}), below the $${minProfitUsd} minimum.`;
         return { status: 'not_profitable', detail };
+    }
+
+    if (useContract) {
+        return withTxLock(() => executeContractArb({
+            wallet, cfg, leg, best, detail, bnbPriceUsd, priceUsdt, minProfitUsd, gasUsd, gasPriceWei, smallerPool,
+            poolIn:  leg.inSym === 'WBNB' ? wbnbPool : usdtPool,
+            poolOut: leg.inSym === 'WBNB' ? usdtPool : wbnbPool,
+        }));
     }
 
     // Execute both legs under the tx lock so the grid loop cannot interleave
@@ -547,6 +623,58 @@ async function runArbitrage(wallet, provider, cfg, gasPriceWei) {
         });
         return { status: 'executed', detail };
     });
+}
+
+/**
+ * Both legs in ONE transaction through the TrdcArb contract. The contract reverts unless the
+ * wallet gets back at least (amount in + gas + minimum profit), so a trade is never half-done
+ * and never knowingly unprofitable. It is simulated first, so a gap that closed meanwhile
+ * costs nothing.
+ */
+async function executeContractArb({ wallet, cfg, leg, best, detail, bnbPriceUsd, priceUsdt, minProfitUsd, gasUsd, gasPriceWei, smallerPool, poolIn, poolOut }) {
+    const minOutUsd = best.usd + gasUsd + minProfitUsd;
+    const minOut = ethers.parseUnits((minOutUsd / leg.outPrice).toFixed(DEC), DEC);
+    log.trade(`Arb (contract): ${leg.direction} size $${best.usd.toFixed(4)}, expected net $${best.net.toFixed(4)}, min out $${minOutUsd.toFixed(4)}`);
+
+    const r = await sendContractTx(wallet, cfg, 'arb', [poolIn, poolOut, leg.tokenIn, best.amountIn, minOut], gasPriceWei);
+    if (r.simFailed) {
+        detail.message = `Gap closed before sending (simulation: ${r.reason}); nothing sent, no gas spent.`;
+        return { status: 'gap_closed', detail };
+    }
+    if (r.pending) {
+        detail.message = `Transaction ${r.txHash} not mined within 45s${r.viaPrivate ? ' (private RPC)' : ''}; will check again later.`;
+        return { status: 'pending', detail };
+    }
+    const gasBnb = r.gasUsed * r.gasPrice;
+    const gasCostUsd = parseFloat(ethers.formatEther(gasBnb)) * bnbPriceUsd;
+    if (!r.ok) {
+        dailyPnl -= gasCostUsd;
+        detail.message = `Arb transaction reverted on-chain (price moved); nothing traded, gas $${gasCostUsd.toFixed(4)} lost.`;
+        await saveTrade({
+            strategy: 'arbitrage', direction: `${leg.direction}_reverted`, tokenIn: leg.inSym, tokenOut: leg.outSym,
+            amountIn: '0', amountOut: '0', priceUsd: priceUsdt.toFixed(10), tradeValueUsd: '0',
+            gasUsed: r.gasUsed.toString(), gasCostBnb: ethers.formatEther(gasBnb),
+            txHash: r.txHash, pnlUsd: (-gasCostUsd).toFixed(6), dailyPnlUsd: dailyPnl.toFixed(6), poolTvl: smallerPool.toFixed(2),
+        });
+        return { status: 'reverted', detail };
+    }
+
+    const out = receivedInReceipt(r.receipt, leg.tokenOut, wallet.address);
+    const outUsd = parseFloat(ethers.formatUnits(out, DEC)) * leg.outPrice;
+    const pnl = outUsd - best.usd - gasCostUsd;
+    dailyPnl += pnl;
+    detail.actual_net_usd = +pnl.toFixed(5);
+    detail.tx = r.txHash;
+    detail.message = `Arb done in one tx${r.viaPrivate ? ' (private)' : ''}: in $${best.usd.toFixed(4)} ${leg.inSym}, out $${outUsd.toFixed(4)} ${leg.outSym}, gas $${gasCostUsd.toFixed(4)}, net $${pnl.toFixed(4)}.`;
+    log.trade(`[Arb] ${detail.message} (daily: $${dailyPnl.toFixed(4)})`);
+    await saveTrade({
+        strategy: 'arbitrage', direction: leg.direction, tokenIn: leg.inSym, tokenOut: leg.outSym,
+        amountIn: ethers.formatUnits(best.amountIn, DEC), amountOut: ethers.formatUnits(out, DEC),
+        priceUsd: priceUsdt.toFixed(10), tradeValueUsd: best.usd.toFixed(6),
+        gasUsed: r.gasUsed.toString(), gasCostBnb: ethers.formatEther(gasBnb),
+        txHash: r.txHash, pnlUsd: pnl.toFixed(6), dailyPnlUsd: dailyPnl.toFixed(6), poolTvl: smallerPool.toFixed(2),
+    });
+    return { status: 'executed', detail };
 }
 
 module.exports = {

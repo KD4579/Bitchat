@@ -8,6 +8,9 @@ const { loadBotConfig, saveBotStat, closeDb, CONTRACTS } = require('./config');
 const { runGridTrading, runArbitrage, restoreDailyPnl, dailyPnl, dailyPnlDate, nextDirection, resetDailyPnlIfNeeded } = require('./trader');
 const { checkPoolHealth } = require('./monitor');
 const { getPoolPrice } = require('./prices');
+const { fastCheck, ensureContractApprovals } = require('./fastarb');
+
+const hasArbContract = c => /^0x[0-9a-fA-F]{40}$/.test((c.bot_arb_contract || '').trim());
 
 let heartbeatTimer = null;
 let shuttingDown = false;
@@ -232,6 +235,14 @@ async function startArbMonitor(wallet, provider, cfg) {
 
     let lastCfgLoad = Date.now();
 
+    // Fast mode (arb contract deployed): a one-call price check every ~1s; the full
+    // evaluation (quotes, balances, TVL) runs only when the spread is over the trigger
+    // and prices changed since the last look, or once a minute to refresh the dashboard.
+    let approvalsDone = false;
+    let lastFullAt = 0;
+    let lastFullKey = '';
+    const QUIET = new Set(['no_spread', 'not_profitable', 'too_small', 'pool_too_thin', 'no_balance', 'gap_closed', 'pool_empty']);
+
     while (arbShared.running) {
         // Pick up admin-panel changes within a minute (the grid loop only reloads every few hours)
         if (Date.now() - lastCfgLoad >= 60000) {
@@ -243,7 +254,10 @@ async function startArbMonitor(wallet, provider, cfg) {
             lastCfgLoad = Date.now();
         }
         const c = arbShared.cfg;
-        const pollInterval = Math.max(5, parseInt(c.bot_arb_poll_seconds || 15)) * 1000;
+        const fast = hasArbContract(c);
+        const pollInterval = fast
+            ? Math.max(500, parseInt(c.bot_arb_fast_poll_ms || 1000))
+            : Math.max(5, parseInt(c.bot_arb_poll_seconds || 15)) * 1000;
         const minCooldown = parseInt(c.bot_arb_cooldown || 60) * 1000;
 
         try {
@@ -255,6 +269,26 @@ async function startArbMonitor(wallet, provider, cfg) {
                 log.info('Arb monitor stopping — mode changed to market_making only.');
                 await saveArbStatus('stopped', { message: 'Arbitrage is off (mode is market making only).' });
                 break;
+            }
+
+            if (fast) {
+                if (!approvalsDone) {
+                    await ensureContractApprovals(wallet, c.bot_arb_contract.trim());
+                    approvalsDone = true;
+                    log.info(`[ArbMon] Fast mode: contract ${c.bot_arb_contract.trim()}, checking every ${pollInterval}ms${(c.bot_private_rpc_url || '').trim() ? ', sending privately' : ''}.`);
+                }
+                const tick = await fastCheck(provider, c);
+                const key = `${tick.priceUsdt.toPrecision(10)}|${tick.priceWbnb.toPrecision(10)}|${tick.wbnbLiquidity}`;
+                const minSpread = parseFloat(c.bot_min_arb_profit) / 100;
+                const changed = key !== lastFullKey;
+                const due = Date.now() - lastFullAt >= 60000;
+                const wantTrade = tick.spread >= minSpread && (changed || !QUIET.has(lastStatus));
+                if (!wantTrade && !due) {
+                    await sleep(pollInterval);
+                    continue;
+                }
+                lastFullAt = Date.now();
+                lastFullKey = key;
             }
 
             arbShared.pollCount++;
@@ -288,7 +322,14 @@ async function startArbMonitor(wallet, provider, cfg) {
                 await saveBotStat('bot_arb_count', arbShared.arbCount);
                 await persistDailyPnl();
                 log.info(`[ArbMon] Arb #${arbShared.arbCount} executed. ${detail.message}`);
-            } else if (status === 'leg1_failed' || status === 'leg2_failed') {
+            } else if (status === 'aligned') {
+                arbShared.lastArbTime = Date.now();
+                await persistDailyPnl();
+                log.info(`[ArbMon] ${detail.message}`);
+            } else if (status === 'pending') {
+                arbShared.lastArbTime = Date.now(); // wait out the cooldown before trying again
+                log.warn(`[ArbMon] ${detail.message}`);
+            } else if (status === 'leg1_failed' || status === 'leg2_failed' || status === 'reverted' || status === 'align_failed') {
                 arbShared.failCount++;
                 arbShared.lastArbTime = Date.now(); // back off before retrying
                 await saveBotStat('bot_arb_fail_count', arbShared.failCount);

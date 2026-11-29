@@ -150,6 +150,8 @@ if ($f == 'trading_bot') {
         'bot_arb_cooldown'      => 'int',
         'bot_arb_min_pool_usd'  => 'float',
         'bot_arb_min_profit_usd'=> 'float',
+        'bot_arb_contract'      => 'address_opt',
+        'bot_private_rpc_url'   => 'url_opt',
     );
 
     $validModes = array('both', 'market_making', 'arbitrage');
@@ -166,6 +168,16 @@ if ($f == 'trading_bot') {
                 break;
             case 'mode':
                 if (!in_array($value, $validModes)) $value = 'both';
+                break;
+            case 'address_opt':
+                // Empty turns the feature off; otherwise must be a valid address
+                $value = trim($value);
+                if ($value !== '' && !preg_match('/^0x[0-9a-fA-F]{40}$/', $value)) continue 2;
+                $value = strtolower($value);
+                break;
+            case 'url_opt':
+                $value = trim($value);
+                if ($value !== '' && !preg_match('#^https://[A-Za-z0-9.\-]+(:[0-9]+)?(/[A-Za-z0-9._~/\-]*)?$#', $value)) continue 2;
                 break;
             case 'url':
                 $value = filter_var($value, FILTER_SANITIZE_URL);

@@ -41,6 +41,11 @@ const DEFAULTS = {
     bot_arb_cooldown:      '60',     // Min seconds between arb trades
     bot_arb_min_pool_usd:  '300',    // Skip arb if either pool holds less than this (USD)
     bot_arb_min_profit_usd: '0.005', // Trade only if quoted round trip nets at least this after gas
+    bot_arb_contract:      '',       // TrdcArb contract (contracts/TrdcArb.sol); set = one-tx arb + fast checks
+    bot_private_rpc_url:   '',       // Send arb txs here (e.g. https://rpc-bsc.48.club) so they aren't seen publicly
+    bot_arb_fast_poll_ms:  '1000',   // Price check interval when the contract is set (one RPC call per check)
+    bot_align_max_usd:     '0.5',    // Max spend per empty-pool price fix
+    bot_align_max_per_day: '20',     // Max empty-pool price fixes per day
 };
 
 let pool = null;
