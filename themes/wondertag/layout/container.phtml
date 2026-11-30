@@ -2399,9 +2399,10 @@ if (mysqli_query($wo['sqlConnect'], "DESCRIBE `wondertage_settings`" )) {
 						<div class="bc-race-bid">
 							<label for="bc-race-extra">Extra</label>
 							<div class="bc-race-input"><span>$</span><input type="number" id="bc-race-extra" min="0" step="0.001" placeholder="0.00" inputmode="decimal"></div>
+							<button type="button" class="bc-race-chip" data-add="0.001">+$0.001</button>
+							<button type="button" class="bc-race-chip" data-add="0.005">+$0.005</button>
 							<button type="button" class="bc-race-chip" data-add="0.01">+$0.01</button>
-							<button type="button" class="bc-race-chip" data-add="0.05">+$0.05</button>
-							<button type="button" class="bc-race-chip" data-add="0.1">+$0.10</button>
+							<button type="button" class="bc-race-chip" id="bc-race-max">Max</button>
 							<button type="button" class="bc-race-chip bc-race-take" id="bc-race-take">Take #1</button>
 						</div>
 						<div class="bc-race-proj" id="bc-race-proj"></div>
@@ -2420,7 +2421,8 @@ if (mysqli_query($wo['sqlConnect'], "DESCRIBE `wondertage_settings`" )) {
 	var bcBoostPostId = 0, bcBoostQuote = null, bcBoostPick = null, bcBoostMode = 'new';
 	function bcBoostSetError(msg) { $('#bc-boost-error').text(msg || '').toggle(!!msg); }
 	function bcBoostFmt(n) { return parseFloat(n).toLocaleString('en-US', { maximumFractionDigits: 2 }); }
-	function bcBoostUsd(n) { n = parseFloat(n) || 0; return '$' + (n >= 0.1 ? n.toFixed(2) : n < 0.001 && n > 0 ? n.toPrecision(2) : n.toFixed(3).replace(/0+$/, '').replace(/\.$/, '')); }
+	/* 3 significant digits below $0.10 so close bids stay distinguishable ($0.0011 vs $0.001) */
+	function bcBoostUsd(n) { n = parseFloat(n) || 0; return '$' + (n >= 0.1 ? n.toFixed(2) : n > 0 ? String(parseFloat(n.toPrecision(3))) : '0'); }
 	function bcBoostLeft(sec) { sec = parseInt(sec, 10) || 0; return sec >= 86400 ? Math.floor(sec / 86400) + 'd ' + Math.floor(sec % 86400 / 3600) + 'h' : sec >= 3600 ? Math.floor(sec / 3600) + 'h ' + Math.floor(sec % 3600 / 60) + 'm' : Math.max(1, Math.floor(sec / 60)) + 'm'; }
 	function bcBoostToTrdc(usd) { var p = bcBoostQuote ? parseFloat(bcBoostQuote.price) : 0; return p > 0 ? Math.ceil(usd / p * 100) / 100 : 0; }
 	function bcRaceExtra() { var v = parseFloat($('#bc-race-extra').val()) || 0, mx = bcBoostQuote ? parseFloat(bcBoostQuote.max_extra) : 0; return Math.max(0, Math.min(v, mx)); }
@@ -2432,6 +2434,13 @@ if (mysqli_query($wo['sqlConnect'], "DESCRIBE `wondertage_settings`" )) {
 		if (bcBoostPick) { return { usd: parseFloat(bcBoostPick.usd), hours: parseFloat(bcBoostPick.hours) }; }
 		return null;
 	}
+	/* Largest extra (USD) the wallet can still pay on top of the chosen length */
+	function bcRaceMaxAffordable() {
+		var q = bcBoostQuote, b = bcRaceBase(); if (!q || !b) { return 0; }
+		var budget = parseFloat(q.balance) * parseFloat(q.price) - (bcBoostMode === 'topup' ? 0 : b.usd);
+		return Math.max(0, Math.min(parseFloat(q.max_extra), Math.floor(budget * 0.995 * 10000) / 10000));
+	}
+	function bcRaceShortText(trdc, bal) { return 'Need ' + bcBoostFmt(trdc) + ' TRDC · you have ' + bcBoostFmt(bal); }
 	function bcRaceUpdate() {
 		var q = bcBoostQuote; if (!q) { return; }
 		var b = bcRaceBase(), extra = bcRaceExtra(), btn = $('#bc-boost-confirm');
@@ -2444,16 +2453,21 @@ if (mysqli_query($wo['sqlConnect'], "DESCRIBE `wondertage_settings`" )) {
 		});
 		var top = others.length ? parseFloat(others[0].power) : 0;
 		$('#bc-race-take').toggle(!!b && top > 0);
-		if (!b) { $('#bc-race-proj').text('Pick a length to see where you would rank.'); return; }
+		if (!b) { $('#bc-race-proj').text('Pick a length to see where you would rank.'); $('.bc-race-chip').prop('disabled', true); return; }
+		var maxAff = bcRaceMaxAffordable();
+		$('.bc-race-chip[data-add]').each(function () { $(this).prop('disabled', extra + parseFloat($(this).data('add')) > maxAff + 1e-9); });
+		$('#bc-race-max').prop('disabled', maxAff <= 0);
+		var needTop = top > 0 ? Math.max(0, Math.ceil((top * b.hours - b.usd + 0.0001) * 10000) / 10000) : 0;
+		$('#bc-race-take').prop('disabled', needTop > maxAff).attr('title', needTop > maxAff ? 'Not enough TRDC to take #1' : 'Adds $' + needTop);
 		var power = (b.usd + extra) / b.hours, rk = bcRaceRank(power);
 		$('#bc-race-proj').html('Your power <b>' + bcBoostUsd(power) + '/h</b> &rarr; <b>#' + rk.rank + '</b> of ' + rk.of);
 		var totalUsd = (bcBoostMode === 'topup' ? 0 : b.usd) + extra, trdc = bcBoostToTrdc(totalUsd);
 		var bal = parseFloat(q.balance);
 		if (bcBoostMode === 'topup') {
 			if (extra < parseFloat(q.min_topup)) { btn.attr('disabled', true).text('Add at least ' + bcBoostUsd(q.min_topup)); return; }
-			btn.prop('disabled', bal < trdc).text(bal < trdc ? 'Not enough TRDC' : 'Top up ' + bcBoostUsd(extra) + ' · ' + bcBoostFmt(trdc) + ' TRDC');
+			btn.prop('disabled', bal < trdc).text(bal < trdc ? bcRaceShortText(trdc, bal) : 'Top up ' + bcBoostUsd(extra) + ' · ' + bcBoostFmt(trdc) + ' TRDC');
 		} else {
-			btn.prop('disabled', bal < trdc).text(bal < trdc ? 'Not enough TRDC' : 'Boost ' + bcBoostPick.label + ' · ' + bcBoostFmt(trdc) + ' TRDC');
+			btn.prop('disabled', bal < trdc).text(bal < trdc ? bcRaceShortText(trdc, bal) : 'Boost ' + bcBoostPick.label + ' · ' + bcBoostFmt(trdc) + ' TRDC');
 		}
 	}
 	function bcBoostRenderTiers() {
@@ -2486,6 +2500,9 @@ if (mysqli_query($wo['sqlConnect'], "DESCRIBE `wondertage_settings`" )) {
 	$(document).on('click', '.bc-race-chip[data-add]', function () {
 		var v = (parseFloat($('#bc-race-extra').val()) || 0) + parseFloat($(this).data('add'));
 		$('#bc-race-extra').val(Math.min(v, parseFloat(bcBoostQuote.max_extra)).toFixed(3).replace(/0+$/, '').replace(/\.$/, '')); bcRaceUpdate();
+	});
+	$(document).on('click', '#bc-race-max', function () {
+		var m = bcRaceMaxAffordable(); $('#bc-race-extra').val(m > 0 ? m : ''); bcRaceUpdate();
 	});
 	$(document).on('click', '#bc-race-take', function () {
 		var b = bcRaceBase(), o = bcRaceOthers(); if (!b || !o.length) { return; }
