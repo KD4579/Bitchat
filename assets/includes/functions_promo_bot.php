@@ -335,6 +335,14 @@ function pb_banner($o, $outRel = null) {
         list($s, $l) = pb_fit(ucfirst($o['title']), $fSemi, $boxW - 60, 2, 40, 26);
         $blocks[] = array($l, $s, $fSemi, $white, $shadow, 1.25, 14);
         $chip = $o['sub'];
+    } elseif ($o['kind'] === 'offer') {
+        // Paid feature offer: kicker, big headline (no '+', nothing is earned), detail line, detail chip
+        $blocks[] = array(array(strtoupper(isset($o['kicker']) ? $o['kicker'] : 'Limited offer')), 24, $fSemi, $soft, null, 1.2, 0);
+        list($s, $l) = pb_fit($o['amount'], $fBlack, $boxW, 1, 104, 56);
+        $blocks[] = array($l, $s, $fBlack, $white, $shadow, 1.08, 4);
+        list($s, $l) = pb_fit($o['title'], $fSemi, $boxW - 60, 2, 38, 26);
+        $blocks[] = array($l, $s, $fSemi, $white, $shadow, 1.25, 14);
+        $chip = $o['sub'];
     } else {
         list($s, $l) = pb_fit($o['title'], $fBlack, $boxW, 2, 84, 48);
         $blocks[] = array($l, $s, $fBlack, $white, $shadow, 1.08, 0);
