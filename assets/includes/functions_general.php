@@ -2389,16 +2389,82 @@ function Bc_GetTrdcUsdPrice() {
     $info = Bc_GetTrdcPriceInfo();
     return floatval($info['price']);
 }
-/** TRDC needed to boost a post for the configured USD amount; 0 if no live price. */
-function Bc_TrdcBoostQuote() {
+/** Default boost tiers (USD). The admin edits these in TRDC Rewards; stored as JSON in trdc_boost_tiers. */
+function Bc_TrdcBoostDefaultTiers() {
+    return array(
+        array('hours' => 1,   'usd' => 0.001, 'on' => 1),
+        array('hours' => 6,   'usd' => 0.005, 'on' => 1),
+        array('hours' => 12,  'usd' => 0.01,  'on' => 1),
+        array('hours' => 24,  'usd' => 0.018, 'on' => 1),
+        array('hours' => 48,  'usd' => 0.03,  'on' => 1),
+        array('hours' => 72,  'usd' => 0.04,  'on' => 1),
+        array('hours' => 168, 'usd' => 0.08,  'on' => 1),
+        array('hours' => 336, 'usd' => 0.14,  'on' => 1),
+        array('hours' => 504, 'usd' => 0.19,  'on' => 1),
+        array('hours' => 720, 'usd' => 0.24,  'on' => 1),
+    );
+}
+/** Human label for a boost length: 1h, 3 days, 2 weeks, 1 month, 6 months, 1 year. */
+function Bc_TrdcBoostLabel($hours) {
+    $h = intval($hours);
+    if ($h >= 8760 && $h % 8760 === 0) { $n = $h / 8760; return $n . ($n == 1 ? ' year' : ' years'); }
+    if ($h >= 720 && $h % 720 === 0)   { $n = $h / 720;  return $n . ($n == 1 ? ' month' : ' months'); }
+    if ($h >= 168 && $h % 168 === 0)   { $n = $h / 168;  return $n . ($n == 1 ? ' week' : ' weeks'); }
+    if ($h >= 48 && $h % 24 === 0)     { return ($h / 24) . ' days'; }
+    return $h . 'h';
+}
+/** All tiers (including disabled ones when $all), cleaned and sorted by hours. */
+function Bc_TrdcBoostTiers($all = false) {
     global $wo;
-    $usd   = floatval(isset($wo['config']['trdc_boost_cost_usd']) && $wo['config']['trdc_boost_cost_usd'] !== '' ? $wo['config']['trdc_boost_cost_usd'] : 0.01);
-    $floor = floatval(isset($wo['config']['trdc_boost_cost']) ? $wo['config']['trdc_boost_cost'] : 0);
-    $hours = max(1, intval(isset($wo['config']['trdc_boost_duration_hours']) ? $wo['config']['trdc_boost_duration_hours'] : 12));
-    $price = Bc_GetTrdcUsdPrice();
-    $trdc  = 0;
-    if ($price > 0 && $usd > 0) {
-        $trdc = max($floor, ceil(($usd / $price) * 100) / 100);
+    $raw = isset($wo['config']['trdc_boost_tiers']) ? json_decode($wo['config']['trdc_boost_tiers'], true) : null;
+    if (!is_array($raw) || empty($raw)) {
+        $raw = Bc_TrdcBoostDefaultTiers();
     }
-    return array('trdc_cost' => $trdc, 'usd_cost' => $usd, 'price' => $price, 'hours' => $hours);
+    $tiers = array();
+    foreach ($raw as $t) {
+        $h = intval(isset($t['hours']) ? $t['hours'] : 0);
+        $u = floatval(isset($t['usd']) ? $t['usd'] : 0);
+        $on = !isset($t['on']) || intval($t['on']) === 1;
+        if ($h < 1 || $h > 8760 || $u <= 0 || isset($tiers[$h])) {
+            continue;
+        }
+        if ($on || $all) {
+            $tiers[$h] = array('hours' => $h, 'usd' => $u, 'on' => $on ? 1 : 0, 'label' => Bc_TrdcBoostLabel($h));
+        }
+    }
+    ksort($tiers);
+    return array_values($tiers);
+}
+/** Launch-offer badge text, or '' once trdc_boost_promo_ends (Y-m-d) has passed. */
+function Bc_TrdcBoostPromoLabel() {
+    global $wo;
+    $label = trim(isset($wo['config']['trdc_boost_promo_label']) ? $wo['config']['trdc_boost_promo_label'] : '');
+    $ends  = trim(isset($wo['config']['trdc_boost_promo_ends']) ? $wo['config']['trdc_boost_promo_ends'] : '');
+    if ($label !== '' && $ends !== '' && strtotime($ends . ' 23:59:59') !== false && strtotime($ends . ' 23:59:59') < time()) {
+        return '';
+    }
+    return $label;
+}
+/**
+ * TRDC price of one tier (or of every enabled tier when $hours is null), at the live TRDC price.
+ * trdc_cost is 0 when no live price is known: callers must refuse to charge.
+ */
+function Bc_TrdcBoostQuote($hours = null) {
+    global $wo;
+    $floor = floatval(isset($wo['config']['trdc_boost_cost']) ? $wo['config']['trdc_boost_cost'] : 0);
+    $price = Bc_GetTrdcUsdPrice();
+    $out = array();
+    foreach (Bc_TrdcBoostTiers() as $t) {
+        if ($hours !== null && intval($hours) !== $t['hours']) {
+            continue;
+        }
+        $t['trdc_cost'] = ($price > 0) ? max($floor, ceil(($t['usd'] / $price) * 100) / 100) : 0;
+        $t['usd_cost']  = $t['usd'];
+        $t['price']     = $price;
+        $out[] = $t;
+    }
+    if ($hours !== null) {
+        return !empty($out) ? $out[0] : null;
+    }
+    return array('price' => $price, 'tiers' => $out);
 }

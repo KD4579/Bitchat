@@ -13,7 +13,80 @@
  * @param array $data  Keys: limit (int), page (int), publisher_id, group_id, page_id, event_id
  * @return array       Array of post data arrays (same format as Wo_GetPosts)
  */
+/**
+ * Ranked home feed + TRDC Promoted slots. Boosted posts (any age, while the boost runs) are
+ * injected at positions 2 and 7 of each page, rotated randomly, at most 3 views per viewer
+ * per day. Slots are added after the page cache, so rotation and caps stay fresh.
+ */
 function Wo_GetRankedPosts($data = array()) {
+    global $wo;
+    $results = Wo_GetRankedPostsCore($data);
+    $isHome = $wo['loggedin'] && empty($data['publisher_id']) && empty($data['group_id'])
+        && empty($data['page_id']) && empty($data['event_id']);
+    if (!$isHome || !is_array($results) || (isset($wo['config']['trdc_boost_enabled']) && $wo['config']['trdc_boost_enabled'] === '0')) {
+        return $results;
+    }
+    $onPage = array();
+    foreach ($results as $p) {
+        $onPage[] = intval(isset($p['id']) ? $p['id'] : 0);
+    }
+    $promo = Wo_GetTrdcPromotedPosts(intval($wo['user']['user_id']), 2, $onPage);
+    if (empty($promo)) {
+        return $results;
+    }
+    // drop organic copies of the promoted posts, then insert at 2 and 7 (1-based)
+    $promoIds = array_map(function ($p) { return intval($p['id']); }, $promo);
+    $results = array_values(array_filter($results, function ($p) use ($promoIds) {
+        return !in_array(intval(isset($p['id']) ? $p['id'] : 0), $promoIds, true);
+    }));
+    foreach (array(1, 6) as $i => $pos) {
+        if (!isset($promo[$i])) {
+            break;
+        }
+        array_splice($results, min($pos, count($results)), 0, array($promo[$i]));
+    }
+    return $results;
+}
+
+/** Up to $n active TRDC-boosted public posts for this viewer, skipping $excludeIds and capped ones. */
+function Wo_GetTrdcPromotedPosts($viewerId, $n = 2, $excludeIds = array()) {
+    global $sqlConnect;
+    $viewerId = intval($viewerId);
+    $now = time();
+    $skip = array_filter(array_map('intval', (array) $excludeIds));
+    $skipSql = $skip ? ' AND p.id NOT IN (' . implode(',', $skip) . ')' : '';
+    $q = mysqli_query($sqlConnect, "SELECT p.id FROM " . T_POSTS . " p JOIN " . T_USERS . " u ON u.user_id = p.user_id
+        WHERE p.trdc_boosted = 1 AND p.trdc_boost_expires > {$now} AND p.active = '1' AND p.postPrivacy = '0'
+          AND u.active = '1' AND u.banned = '0'{$skipSql}
+          AND p.user_id NOT IN (SELECT blocked FROM " . T_BLOCKS . " WHERE blocker = {$viewerId})
+          AND p.user_id NOT IN (SELECT blocker FROM " . T_BLOCKS . " WHERE blocked = {$viewerId})
+        ORDER BY RAND() LIMIT 20");
+    if (!$q) {
+        return array();
+    }
+    $useCap = class_exists('BitchatCache') && BitchatCache::isEnabled();
+    $day = gmdate('Ymd');
+    $out = array();
+    while (count($out) < $n && ($row = mysqli_fetch_assoc($q))) {
+        $pid = intval($row['id']);
+        $capKey = "boostseen:{$viewerId}:{$pid}:{$day}";
+        if ($useCap && intval(BitchatCache::get($capKey)) >= 3) {
+            continue;
+        }
+        $post = Wo_PostData($pid);
+        if (!is_array($post)) {
+            continue;
+        }
+        if ($useCap) {
+            BitchatCache::increment($capKey, 86400);
+        }
+        $post['post_is_promoted'] = 1;
+        $out[] = $post;
+    }
+    return $out;
+}
+
+function Wo_GetRankedPostsCore($data = array()) {
     global $wo, $sqlConnect;
 
     $limit = isset($data['limit']) ? max(1, intval($data['limit'])) : 10;
@@ -183,7 +256,7 @@ function Wo_BuildRankedFeedIds($userId, $poolSize = 50) {
             (CASE WHEN (SELECT COUNT(*) FROM {$postsTable} fp2 WHERE fp2.user_id = p.user_id AND fp2.id < p.id) < 3 THEN {$wFirstPosts} ELSE 0 END) AS first_posts_boost,
 
             -- TRDC boost (paid boost, +10 score while active)
-            (CASE WHEN p.trdc_boosted = 1 AND p.trdc_boost_expires > {$now} THEN 10.0 ELSE 0 END) AS trdc_boost,
+            0 AS trdc_boost, -- TRDC boosts now use the Promoted slots (Wo_GetTrdcPromotedPosts)
 
             -- News bot boost (ensures bot posts appear in feed)
             (CASE WHEN p.user_id IN (SELECT user_id FROM {$botTable} WHERE enabled = 1) THEN 2.0 ELSE 0 END) AS news_bot_boost,
@@ -253,8 +326,6 @@ function Wo_BuildRankedFeedIds($userId, $poolSize = 50) {
             + (CASE WHEN u.joined > {$sevenDaysAgo} THEN {$wNewCreator} ELSE 0 END)
             -- First posts boost (first 3 posts)
             + (CASE WHEN (SELECT COUNT(*) FROM {$postsTable} fp2 WHERE fp2.user_id = p.user_id AND fp2.id < p.id) < 3 THEN {$wFirstPosts} ELSE 0 END)
-            -- TRDC boost
-            + (CASE WHEN p.trdc_boosted = 1 AND p.trdc_boost_expires > {$now} THEN 10.0 ELSE 0 END)
             -- News bot boost
             + (CASE WHEN p.user_id IN (SELECT user_id FROM {$botTable} WHERE enabled = 1) THEN 2.0 ELSE 0 END)
             -- Real user boost

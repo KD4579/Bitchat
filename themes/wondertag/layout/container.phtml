@@ -2376,71 +2376,94 @@ if (mysqli_query($wo['sqlConnect'], "DESCRIBE `wondertage_settings`" )) {
 	<?php } ?>
 
 	<?php if ($wo['loggedin'] && (!isset($wo['config']['trdc_boost_enabled']) || $wo['config']['trdc_boost_enabled'] !== '0')) { ?>
-	<!-- TRDC Boost confirm (price is quoted and charged server-side at the live TRDC price) -->
+	<!-- TRDC Boost: pick a length; prices are quoted and charged server-side at the live TRDC price -->
 	<div class="modal fade" id="bc-boost-modal" role="dialog" aria-hidden="true">
-		<div class="modal-dialog modal-sm wow_mat_mdl">
+		<div class="modal-dialog wow_mat_mdl">
 			<div class="modal-content">
 				<div class="modal-header">
-					<h4 class="modal-title">Boost with TRDC</h4>
+					<h4 class="modal-title">Boost with TRDC <span class="bc-boost-promo" id="bc-boost-promo" style="display:none"></span></h4>
 					<button type="button" class="close" data-dismiss="modal" aria-label="Close"><span>&times;</span></button>
 				</div>
 				<div class="modal-body">
-					<div class="bc-boost-quote">
-						<div class="bc-boost-cost"><span id="bc-boost-trdc">&hellip;</span> <small>TRDC</small></div>
-						<div class="bc-boost-sub">= $<span id="bc-boost-usd">&hellip;</span> &middot; <span id="bc-boost-hours">&hellip;</span> hours at the top of feeds</div>
-						<div class="bc-boost-meta">1 TRDC = $<span id="bc-boost-price">&hellip;</span> &middot; Your balance: <b id="bc-boost-balance">&hellip;</b> TRDC</div>
-					</div>
+					<p class="bc-boost-intro">Show your post in the Promoted spots of people's feeds. Choose how long:</p>
+					<div class="bc-boost-tiers" id="bc-boost-tiers" role="radiogroup" aria-label="Boost length"><div class="bc-boost-loading">Loading prices&hellip;</div></div>
+					<div class="bc-boost-meta">1 TRDC = $<span id="bc-boost-price">&hellip;</span> &middot; Your balance: <b id="bc-boost-balance">&hellip;</b> TRDC</div>
 					<div class="alert alert-danger" id="bc-boost-error" style="display:none;margin:12px 0 0;"></div>
 				</div>
 				<div class="modal-footer">
 					<button type="button" class="btn btn-default btn-mat" data-dismiss="modal">Cancel</button>
-					<button type="button" class="btn btn-main btn-mat" id="bc-boost-confirm" onclick="bcConfirmBoost()" disabled>Boost now</button>
+					<button type="button" class="btn btn-main btn-mat" id="bc-boost-confirm" onclick="bcConfirmBoost()" disabled>Choose a length</button>
 				</div>
 			</div>
 		</div>
 	</div>
 	<script>
-	var bcBoostPostId = 0;
-	function bcBoostSetError(msg) { $('#bc-boost-error').text(msg).toggle(!!msg); }
+	var bcBoostPostId = 0, bcBoostQuote = null, bcBoostPick = null;
+	function bcBoostSetError(msg) { $('#bc-boost-error').text(msg || '').toggle(!!msg); }
+	function bcBoostFmt(n) { return parseFloat(n).toLocaleString('en-US', { maximumFractionDigits: 2 }); }
+	function bcBoostRenderTiers() {
+		var q = bcBoostQuote, box = $('#bc-boost-tiers').empty();
+		var full = q.active >= q.max_active;
+		$.each(q.tiers, function (i, t) {
+			var poor = parseFloat(q.balance) < parseFloat(t.trdc);
+			var b = $('<button type="button" class="bc-boost-tier" role="radio" aria-checked="false"></button>')
+				.attr('data-hours', t.hours).prop('disabled', poor || full)
+				.append($('<span class="bc-bt-len"></span>').text(t.label))
+				.append($('<span class="bc-bt-usd"></span>').text('$' + t.usd))
+				.append($('<span class="bc-bt-trdc"></span>').text('≈' + bcBoostFmt(t.trdc) + ' TRDC'));
+			if (t.hours == 168) { b.append('<span class="bc-bt-tag">Best value</span>'); }
+			b.on('click', function () {
+				if ($(this).prop('disabled')) { return; }
+				$('.bc-boost-tier').removeClass('active').attr('aria-checked', 'false');
+				$(this).addClass('active').attr('aria-checked', 'true');
+				bcBoostPick = t;
+				$('#bc-boost-confirm').removeAttr('disabled').text('Boost ' + t.label + ' · ' + bcBoostFmt(t.trdc) + ' TRDC');
+			});
+			box.append(b);
+		});
+		if (full) {
+			bcBoostSetError('You already have ' + q.active + ' boosted posts (limit ' + q.max_active + '). You can boost again when one ends.');
+		} else if (q.tiers.length && parseFloat(q.balance) < parseFloat(q.tiers[0].trdc)) {
+			bcBoostSetError('Not enough TRDC in your wallet for a boost.');
+		}
+	}
 	function bcOpenBoostModal(postId) {
-		bcBoostPostId = postId;
+		bcBoostPostId = postId; bcBoostPick = null; bcBoostQuote = null;
 		bcBoostSetError('');
-		$('#bc-boost-trdc, #bc-boost-usd, #bc-boost-hours, #bc-boost-price, #bc-boost-balance').html('&hellip;');
-		$('#bc-boost-confirm').attr('disabled', true).text('Boost now');
+		$('#bc-boost-tiers').html('<div class="bc-boost-loading">Loading prices&hellip;</div>');
+		$('#bc-boost-price, #bc-boost-balance').html('&hellip;');
+		$('#bc-boost-promo').hide();
+		$('#bc-boost-confirm').attr('disabled', true).text('Choose a length');
 		$('.tag_post_hdr_menu.open, .dropdown.open').removeClass('open');
 		$('#bc-boost-modal').modal('show');
 		$.get(Wo_Ajax_Requests_File(), { f: 'trdc_boost_post', s: 'quote', hash: $('.main_session').val() }, function (q) {
-			if (!q || q.status != 200) { bcBoostSetError((q && q.message) || 'Could not get the TRDC price. Try again.'); return; }
-			$('#bc-boost-trdc').text(parseFloat(q.trdc_cost).toLocaleString('en-US', { maximumFractionDigits: 2 }));
-			$('#bc-boost-usd').text(q.usd_cost);
-			$('#bc-boost-hours').text(q.hours);
+			if (!q || q.status != 200) { $('#bc-boost-tiers').empty(); bcBoostSetError((q && q.message) || 'Could not get the TRDC price. Try again.'); return; }
+			bcBoostQuote = q;
 			$('#bc-boost-price').text(parseFloat(q.price).toPrecision(4));
-			$('#bc-boost-balance').text(parseFloat(q.balance).toLocaleString('en-US', { maximumFractionDigits: 2 }));
-			if (parseFloat(q.balance) < parseFloat(q.trdc_cost)) {
-				bcBoostSetError('Not enough TRDC in your wallet for this boost.');
-			} else {
-				$('#bc-boost-confirm').removeAttr('disabled');
-			}
+			$('#bc-boost-balance').text(bcBoostFmt(q.balance));
+			if (q.promo) { $('#bc-boost-promo').text(q.promo).show(); }
+			bcBoostRenderTiers();
 		}, 'json').fail(function () { bcBoostSetError('Network error. Try again.'); });
 	}
 	function bcConfirmBoost() {
-		if (!bcBoostPostId) return;
+		if (!bcBoostPostId || !bcBoostPick) return;
+		var t = bcBoostPick;
 		$('#bc-boost-confirm').attr('disabled', true).text('Boosting…');
 		bcBoostSetError('');
-		$.post(Wo_Ajax_Requests_File() + '?f=trdc_boost_post', { post_id: bcBoostPostId, hash: $('.main_session').val() }, function (data) {
+		$.post(Wo_Ajax_Requests_File() + '?f=trdc_boost_post', { post_id: bcBoostPostId, hours: t.hours, hash: $('.main_session').val() }, function (data) {
 			if (data && data.status == 200) {
 				$('#bc-boost-modal').modal('hide');
 				var item = $('#post-' + bcBoostPostId).find('.bc-trdc-boost');
 				item.removeAttr('onclick').addClass('bc-trdc-boost-on').attr('aria-disabled', 'true')
-					.find('b').text('TRDC boost active').end().find('p').text('Ends in ' + data.hours + 'h');
+					.find('b').text('TRDC boost active').end().find('p').text('Ends in ' + data.label);
 				if ($.fn.snackbar) { $('body').snackbar({ message: data.message }); }
 			} else {
 				bcBoostSetError((data && data.message) || 'Boost failed. Try again.');
-				$('#bc-boost-confirm').removeAttr('disabled').text('Boost now');
+				$('#bc-boost-confirm').removeAttr('disabled').text('Boost ' + t.label + ' · ' + bcBoostFmt(t.trdc) + ' TRDC');
 			}
 		}, 'json').fail(function () {
 			bcBoostSetError('Network error. Try again.');
-			$('#bc-boost-confirm').removeAttr('disabled').text('Boost now');
+			$('#bc-boost-confirm').removeAttr('disabled').text('Boost ' + t.label + ' · ' + bcBoostFmt(t.trdc) + ' TRDC');
 		});
 	}
 	</script>

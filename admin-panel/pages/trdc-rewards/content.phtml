@@ -17,40 +17,100 @@
 
                 <hr>
                 <h4>Post Boost Settings</h4>
+                <?php
+                $bcTiersAll = function_exists('Bc_TrdcBoostTiers') ? Bc_TrdcBoostTiers(true) : array();
+                $bcPrice    = function_exists('Bc_GetTrdcUsdPrice') ? Bc_GetTrdcUsdPrice() : 0;
+                ?>
+                <p class="text-muted" style="margin-top:-4px;">Prices are in USD and charged in TRDC at the live price
+                    (<?php echo $bcPrice > 0 ? '1 TRDC = $' . rtrim(rtrim(number_format($bcPrice, 10, '.', ''), '0'), '.') : 'price unavailable &mdash; boosts are refused until it returns'; ?>).
+                    Boosted posts show in the feed's Promoted spots for the whole length, whatever the post's age.</p>
                 <div class="row">
-                    <?php $bcBoostQuote = function_exists('Bc_TrdcBoostQuote') ? Bc_TrdcBoostQuote() : array('price' => 0, 'trdc_cost' => 0); ?>
-                    <div class="col-md-3">
-                        <div class="form-group">
-                            <label>Boost Cost (USD)</label>
-                            <input type="number" step="0.001" min="0.001" name="trdc_boost_cost_usd" class="form-control" value="<?php echo htmlspecialchars($wo['config']['trdc_boost_cost_usd'] ?? '0.01'); ?>">
-                            <small class="text-muted">Charged in TRDC at the live price. Now:
-                                <?php if ($bcBoostQuote['price'] > 0) { ?>1 TRDC = $<?php echo rtrim(rtrim(number_format($bcBoostQuote['price'], 10, '.', ''), '0'), '.'); ?> &rarr; <?php echo $bcBoostQuote['trdc_cost']; ?> TRDC per boost
-                                <?php } else { ?>price unavailable (boosts are refused until it returns)<?php } ?></small>
-                        </div>
-                    </div>
-                    <div class="col-md-3">
-                        <div class="form-group">
-                            <label>Minimum Charge (TRDC)</label>
-                            <input type="number" step="0.01" min="0" name="trdc_boost_cost" class="form-control" value="<?php echo htmlspecialchars($wo['config']['trdc_boost_cost'] ?? '0'); ?>">
-                            <small class="text-muted">Optional floor if TRDC spikes; 0 = none</small>
-                        </div>
-                    </div>
-                    <div class="col-md-3">
-                        <div class="form-group">
-                            <label>Boost Duration (hours)</label>
-                            <input type="number" step="1" min="1" name="trdc_boost_duration_hours" class="form-control" value="<?php echo htmlspecialchars($wo['config']['trdc_boost_duration_hours'] ?? '12'); ?>">
-                        </div>
-                    </div>
-                    <div class="col-md-3">
-                        <div class="form-group">
-                            <label>TRDC Boost</label>
-                            <select name="trdc_boost_enabled" class="form-control">
-                                <option value="1" <?php echo (($wo['config']['trdc_boost_enabled'] ?? '1') != '0') ? 'selected' : ''; ?>>Enabled</option>
-                                <option value="0" <?php echo (($wo['config']['trdc_boost_enabled'] ?? '1') == '0') ? 'selected' : ''; ?>>Disabled</option>
-                            </select>
-                        </div>
-                    </div>
+                    <div class="col-md-3"><div class="form-group">
+                        <label>TRDC Boost</label>
+                        <select name="trdc_boost_enabled" class="form-control">
+                            <option value="1" <?php echo (($wo['config']['trdc_boost_enabled'] ?? '1') != '0') ? 'selected' : ''; ?>>Enabled</option>
+                            <option value="0" <?php echo (($wo['config']['trdc_boost_enabled'] ?? '1') == '0') ? 'selected' : ''; ?>>Disabled</option>
+                        </select>
+                    </div></div>
+                    <div class="col-md-3"><div class="form-group">
+                        <label>Max active boosts per user</label>
+                        <input type="number" step="1" min="1" max="100" name="trdc_boost_max_active" class="form-control" value="<?php echo htmlspecialchars($wo['config']['trdc_boost_max_active'] ?? '3'); ?>">
+                    </div></div>
+                    <div class="col-md-3"><div class="form-group">
+                        <label>Offer badge</label>
+                        <input type="text" maxlength="40" name="trdc_boost_promo_label" class="form-control" placeholder="e.g. Launch offer" value="<?php echo htmlspecialchars($wo['config']['trdc_boost_promo_label'] ?? ''); ?>">
+                        <small class="text-muted">Shown on the boost window; empty = none</small>
+                    </div></div>
+                    <div class="col-md-3"><div class="form-group">
+                        <label>Offer badge ends</label>
+                        <input type="date" name="trdc_boost_promo_ends" class="form-control" value="<?php echo htmlspecialchars($wo['config']['trdc_boost_promo_ends'] ?? ''); ?>">
+                        <small class="text-muted">Badge hides after this day; prices stay</small>
+                    </div></div>
                 </div>
+                <div class="table-responsive">
+                    <table class="table table-condensed" id="bc-boost-tiers-table">
+                        <thead><tr><th>Length (hours)</th><th>Shown as</th><th>Price (USD)</th><th>&asymp; TRDC now</th><th>On</th><th></th></tr></thead>
+                        <tbody>
+                        <?php foreach ($bcTiersAll as $t) { ?>
+                            <tr>
+                                <td><input type="number" class="form-control input-sm bc-tier-hours" min="1" max="8760" step="1" value="<?php echo intval($t['hours']); ?>"></td>
+                                <td class="bc-tier-label"><?php echo htmlspecialchars($t['label']); ?></td>
+                                <td><input type="number" class="form-control input-sm bc-tier-usd" min="0.0001" max="100" step="0.0001" value="<?php echo rtrim(rtrim(number_format($t['usd'], 4, '.', ''), '0'), '.'); ?>"></td>
+                                <td class="bc-tier-trdc"></td>
+                                <td><input type="checkbox" class="bc-tier-on" <?php echo $t['on'] ? 'checked' : ''; ?>></td>
+                                <td><button type="button" class="btn btn-xs btn-danger bc-tier-del">Remove</button></td>
+                            </tr>
+                        <?php } ?>
+                        </tbody>
+                    </table>
+                </div>
+                <div style="margin-bottom:10px;">
+                    <button type="button" class="btn btn-sm btn-default" onclick="bcTierAdd(24, 0.02)">+ Add tier</button>
+                    <button type="button" class="btn btn-sm btn-default" onclick="bcTierAdd(4320, 1.2)">+ 6 months</button>
+                    <button type="button" class="btn btn-sm btn-default" onclick="bcTierAdd(8760, 2)">+ 1 year</button>
+                    <span class="text-muted" style="margin-left:8px;">Up to 20 tiers, 1&ndash;8760 hours, $0.0001&ndash;$100.</span>
+                </div>
+                <div class="row">
+                    <div class="col-md-3"><div class="form-group">
+                        <label>Minimum Charge (TRDC)</label>
+                        <input type="number" step="0.01" min="0" name="trdc_boost_cost" class="form-control" value="<?php echo htmlspecialchars($wo['config']['trdc_boost_cost'] ?? '0'); ?>">
+                        <small class="text-muted">Optional floor per boost if TRDC spikes; 0 = none</small>
+                    </div></div>
+                </div>
+                <script>
+                var bcTrdcPrice = <?php echo json_encode(floatval($bcPrice)); ?>;
+                function bcTierLabel(h) {
+                    h = parseInt(h, 10) || 0;
+                    if (h >= 8760 && h % 8760 === 0) { var y = h / 8760; return y + (y == 1 ? ' year' : ' years'); }
+                    if (h >= 720 && h % 720 === 0) { var m = h / 720; return m + (m == 1 ? ' month' : ' months'); }
+                    if (h >= 168 && h % 168 === 0) { var w = h / 168; return w + (w == 1 ? ' week' : ' weeks'); }
+                    if (h >= 48 && h % 24 === 0) { return (h / 24) + ' days'; }
+                    return h + 'h';
+                }
+                function bcTierRefresh() {
+                    $('#bc-boost-tiers-table tbody tr').each(function () {
+                        var h = $(this).find('.bc-tier-hours').val(), u = parseFloat($(this).find('.bc-tier-usd').val()) || 0;
+                        $(this).find('.bc-tier-label').text(bcTierLabel(h));
+                        $(this).find('.bc-tier-trdc').text(bcTrdcPrice > 0 && u > 0 ? (Math.ceil(u / bcTrdcPrice * 100) / 100).toLocaleString('en-US') : '—');
+                    });
+                }
+                function bcTierAdd(h, u) {
+                    var row = $('#bc-boost-tiers-table tbody tr:first').clone();
+                    if (!row.length) { return; }
+                    row.find('.bc-tier-hours').val(h); row.find('.bc-tier-usd').val(u); row.find('.bc-tier-on').prop('checked', true);
+                    $('#bc-boost-tiers-table tbody').append(row); bcTierRefresh();
+                }
+                function bcTierCollect() {
+                    var out = [];
+                    $('#bc-boost-tiers-table tbody tr').each(function () {
+                        out.push({ hours: parseInt($(this).find('.bc-tier-hours').val(), 10) || 0, usd: parseFloat($(this).find('.bc-tier-usd').val()) || 0, on: $(this).find('.bc-tier-on').is(':checked') ? 1 : 0 });
+                    });
+                    return JSON.stringify(out);
+                }
+                $(document).on('input change', '#bc-boost-tiers-table input', bcTierRefresh);
+                $(document).on('click', '.bc-tier-del', function () { if ($('#bc-boost-tiers-table tbody tr').length > 1) { $(this).closest('tr').remove(); } });
+                $(bcTierRefresh);
+                </script>
 
                 <hr>
                 <h4>Tipping Settings</h4>
@@ -410,9 +470,11 @@ $(document).ready(function() {
         var postData = {
             trdc_creator_rewards_enabled: form.find('[name=trdc_creator_rewards_enabled]').val(),
             trdc_boost_cost: form.find('[name=trdc_boost_cost]').val(),
-            trdc_boost_cost_usd: form.find('[name=trdc_boost_cost_usd]').val(),
             trdc_boost_enabled: form.find('[name=trdc_boost_enabled]').val(),
-            trdc_boost_duration_hours: form.find('[name=trdc_boost_duration_hours]').val(),
+            trdc_boost_tiers: bcTierCollect(),
+            trdc_boost_max_active: form.find('[name=trdc_boost_max_active]').val(),
+            trdc_boost_promo_label: form.find('[name=trdc_boost_promo_label]').val(),
+            trdc_boost_promo_ends: form.find('[name=trdc_boost_promo_ends]').val(),
             trdc_tip_enabled: form.find('[name=trdc_tip_enabled]').val(),
             trdc_tip_amounts: form.find('[name=trdc_tip_amounts]').val(),
             trdc_tip_custom_enabled: form.find('[name=trdc_tip_custom_enabled]').val(),

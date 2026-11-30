@@ -1307,11 +1307,42 @@ html.bcx:not(#_bcx1):not(#_bcx2) .bc-mob-profile-header h3 { min-width: 0; overf
   }
 }
 
-/* TRDC boost confirm + menu state */
-html.bcx:not(#_bcx1):not(#_bcx2) #bc-boost-modal .bc-boost-quote { text-align: center; padding: 6px 0 2px; }
-html.bcx:not(#_bcx1):not(#_bcx2) #bc-boost-modal .bc-boost-cost { font-size: 34px; font-weight: 800; letter-spacing: -.02em; color: var(--bcx-text); line-height: 1.1; }
-html.bcx:not(#_bcx1):not(#_bcx2) #bc-boost-modal .bc-boost-cost small { font-size: 15px; font-weight: 700; color: var(--bcx-accent); }
-html.bcx:not(#_bcx1):not(#_bcx2) #bc-boost-modal .bc-boost-sub { margin-top: 6px; color: var(--bcx-text-2); font-size: 14px; }
-html.bcx:not(#_bcx1):not(#_bcx2) #bc-boost-modal .bc-boost-meta { margin-top: 12px; padding: 10px 12px; border-radius: var(--bcx-r-md); background: var(--bcx-sunken); color: var(--bcx-text-3); font-size: 12.5px; }
+/* TRDC boost: tier picker, menu state, Promoted slots in the feed */
+html.bcx:not(#_bcx1):not(#_bcx2) #bc-boost-modal .modal-dialog { max-width: 640px; }
+html.bcx:not(#_bcx1):not(#_bcx2) #bc-boost-modal .bc-boost-promo {
+  display: inline-block; vertical-align: middle; margin-left: 6px; padding: 2px 9px; border-radius: var(--bcx-r-pill);
+  background: var(--bcx-grad); color: #fff; font-size: 11px; font-weight: 700; letter-spacing: .02em;
+}
+html.bcx:not(#_bcx1):not(#_bcx2) #bc-boost-modal .bc-boost-intro { color: var(--bcx-text-2); font-size: 14px; margin: 0 0 12px; }
+html.bcx:not(#_bcx1):not(#_bcx2) #bc-boost-modal .bc-boost-tiers { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+html.bcx:not(#_bcx1):not(#_bcx2) #bc-boost-modal .bc-boost-loading { grid-column: 1 / -1; text-align: center; color: var(--bcx-text-3); padding: 18px 0; }
+html.bcx:not(#_bcx1):not(#_bcx2) #bc-boost-modal .bc-boost-tier {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0;
+  padding: 12px 6px 10px; border-radius: var(--bcx-r-md); border: 1.5px solid var(--bcx-line) !important;
+  background: var(--bcx-sunken) !important; color: var(--bcx-text) !important; cursor: pointer; transition: border-color .15s, background-color .15s;
+}
+html.bcx:not(#_bcx1):not(#_bcx2) #bc-boost-modal .bc-boost-tier:hover:not(:disabled) { border-color: var(--bcx-accent) !important; }
+html.bcx:not(#_bcx1):not(#_bcx2) #bc-boost-modal .bc-boost-tier.active { border-color: var(--bcx-accent) !important; background: var(--bcx-accent-soft) !important; box-shadow: var(--bcx-ring); }
+html.bcx:not(#_bcx1):not(#_bcx2) #bc-boost-modal .bc-boost-tier:disabled { opacity: .45; cursor: not-allowed; }
+html.bcx:not(#_bcx1):not(#_bcx2) #bc-boost-modal .bc-bt-len { font-weight: 800; font-size: 15px; white-space: nowrap; }
+html.bcx:not(#_bcx1):not(#_bcx2) #bc-boost-modal .bc-bt-usd { font-weight: 700; color: var(--bcx-accent); font-size: 13px; }
+html.bcx:not(#_bcx1):not(#_bcx2) #bc-boost-modal .bc-bt-trdc { color: var(--bcx-text-3); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+html.bcx:not(#_bcx1):not(#_bcx2) #bc-boost-modal .bc-bt-tag {
+  position: absolute; top: -8px; left: 50%; transform: translateX(-50%); white-space: nowrap;
+  padding: 1px 7px; border-radius: var(--bcx-r-pill); background: var(--bcx-grad); color: #fff; font-size: 9.5px; font-weight: 700;
+}
+html.bcx:not(#_bcx1):not(#_bcx2) #bc-boost-modal .bc-boost-meta { margin-top: 14px; padding: 10px 12px; border-radius: var(--bcx-r-md); background: var(--bcx-sunken); color: var(--bcx-text-3); font-size: 12.5px; text-align: center; }
+@media (max-width: 540px) {
+  html.bcx:not(#_bcx1):not(#_bcx2) #bc-boost-modal .bc-boost-tiers { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 12px; }
+  html.bcx:not(#_bcx1):not(#_bcx2) #bc-boost-modal .bc-boost-tier { flex-direction: row; justify-content: space-between; flex-wrap: wrap; padding: 11px 12px; }
+  html.bcx:not(#_bcx1):not(#_bcx2) #bc-boost-modal .bc-bt-trdc { flex-basis: 100%; text-align: left; }
+}
 html.bcx:not(#_bcx1):not(#_bcx2) .bc-trdc-boost-on { cursor: default; opacity: .85; }
 html.bcx:not(#_bcx1):not(#_bcx2) .bc-trdc-boost-on svg { color: var(--bcx-accent); }
+/* Promoted slot label (Pro slot keeps its .promoted-post wrapper; TRDC slots don't have one) */
+html.bcx:not(#_bcx1):not(#_bcx2) .post.boosted { position: relative; }
+html.bcx:not(#_bcx1):not(#_bcx2) .post.boosted > .promoted-icon {
+  position: absolute; top: 12px; right: 52px; left: auto; z-index: 3; padding: 0 9px; line-height: 20px;
+  border-radius: var(--bcx-r-pill); background: var(--bcx-accent-soft); color: var(--bcx-accent);
+  font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
+}

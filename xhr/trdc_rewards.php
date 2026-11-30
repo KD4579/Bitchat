@@ -18,6 +18,37 @@ if ($f == 'trdc_rewards') {
     if (isset($_POST['trdc_boost_cost_usd'])) {
         Wo_SaveConfig('trdc_boost_cost_usd', max(0.001, floatval($_POST['trdc_boost_cost_usd'])));
     }
+    // Boost tiers: [{hours, usd, on}], validated and de-duplicated by hours
+    if (isset($_POST['trdc_boost_tiers'])) {
+        $in = json_decode($_POST['trdc_boost_tiers'], true);
+        $clean = array();
+        if (is_array($in)) {
+            foreach ($in as $t) {
+                $h = intval(isset($t['hours']) ? $t['hours'] : 0);
+                $u = round(floatval(isset($t['usd']) ? $t['usd'] : 0), 4);
+                if ($h >= 1 && $h <= 8760 && $u >= 0.0001 && $u <= 100 && !isset($clean[$h])) {
+                    $clean[$h] = array('hours' => $h, 'usd' => $u, 'on' => !empty($t['on']) ? 1 : 0);
+                }
+            }
+        }
+        ksort($clean);
+        $clean = array_slice(array_values($clean), 0, 20);
+        if (!empty($clean)) {
+            Wo_SaveConfig('trdc_boost_tiers', json_encode($clean));
+        } else {
+            $data = array('status' => 400, 'message' => 'Add at least one valid boost tier (1-8760 hours, $0.0001-$100).');
+        }
+    }
+    if (isset($_POST['trdc_boost_max_active'])) {
+        Wo_SaveConfig('trdc_boost_max_active', max(1, min(100, intval($_POST['trdc_boost_max_active']))));
+    }
+    if (isset($_POST['trdc_boost_promo_label'])) {
+        Wo_SaveConfig('trdc_boost_promo_label', mb_substr(trim(strip_tags($_POST['trdc_boost_promo_label'])), 0, 40));
+    }
+    if (isset($_POST['trdc_boost_promo_ends'])) {
+        $d = trim($_POST['trdc_boost_promo_ends']);
+        Wo_SaveConfig('trdc_boost_promo_ends', preg_match('/^\d{4}-\d{2}-\d{2}$/', $d) ? $d : '');
+    }
     if (isset($_POST['trdc_boost_enabled'])) {
         Wo_SaveConfig('trdc_boost_enabled', ($_POST['trdc_boost_enabled'] == '0') ? '0' : '1');
     }

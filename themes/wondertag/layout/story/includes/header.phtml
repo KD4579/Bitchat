@@ -903,8 +903,9 @@
 						&& !empty($wo['user']['user_id']) && $wo['story']['user_id'] == $wo['user']['user_id']
 						&& empty($wo['story']['shared_from']) && empty($wo['story']['product_id']) && empty($wo['story']['job_id']) && empty($wo['story']['ad_id'])) {
 						$bcBoostLeft  = (!empty($wo['story']['trdc_boosted']) && intval($wo['story']['trdc_boost_expires']) > time()) ? intval($wo['story']['trdc_boost_expires']) - time() : 0;
-						$bcBoostHours = max(1, intval($wo['config']['trdc_boost_duration_hours'] ?? 12));
-						$bcBoostUsd   = rtrim(rtrim(number_format(floatval($wo['config']['trdc_boost_cost_usd'] ?? 0.01), 3, '.', ''), '0'), '.');
+						$bcBoostTiers = function_exists('Bc_TrdcBoostTiers') ? Bc_TrdcBoostTiers() : array();
+						$bcBoostFrom  = !empty($bcBoostTiers) ? rtrim(rtrim(number_format($bcBoostTiers[0]['usd'], 4, '.', ''), '0'), '.') : '0.001';
+						$bcBoostSpan  = !empty($bcBoostTiers) ? $bcBoostTiers[0]['label'] . ' to ' . $bcBoostTiers[count($bcBoostTiers) - 1]['label'] : '';
 					?>
 						<li>
 							<?php if ($bcBoostLeft > 0) { ?>
@@ -912,7 +913,7 @@
 									<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M13 9h8L11 24v-9H4l9-15v9z"></path></svg>
 									<div>
 										<b>TRDC boost active</b>
-										<p>Ends in <?php echo $bcBoostLeft >= 3600 ? floor($bcBoostLeft / 3600) . 'h ' . floor(($bcBoostLeft % 3600) / 60) . 'm' : max(1, floor($bcBoostLeft / 60)) . 'm'; ?></p>
+										<p>Ends in <?php echo $bcBoostLeft >= 86400 ? floor($bcBoostLeft / 86400) . 'd ' . floor(($bcBoostLeft % 86400) / 3600) . 'h' : ($bcBoostLeft >= 3600 ? floor($bcBoostLeft / 3600) . 'h ' . floor(($bcBoostLeft % 3600) / 60) . 'm' : max(1, floor($bcBoostLeft / 60)) . 'm'); ?></p>
 									</div>
 								</a>
 							<?php } else { ?>
@@ -920,7 +921,7 @@
 									<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" class="hover_path" d="M13 10h7l-9 13v-9H4l9-13z"></path><path fill="currentColor" d="M13 9h8L11 24v-9H4l9-15v9zm-2 2V7.22L7.532 13H13v4.394L17.263 11H11z"></path></svg>
 									<div>
 										<b>Boost with TRDC</b>
-										<p>$<?php echo $bcBoostUsd; ?> in TRDC &middot; <?php echo $bcBoostHours; ?> hours at the top of feeds</p>
+										<p>From $<?php echo $bcBoostFrom; ?> in TRDC<?php echo $bcBoostSpan ? ' &middot; ' . $bcBoostSpan : ''; ?></p>
 									</div>
 								</a>
 							<?php } ?>
