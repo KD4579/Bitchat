@@ -45,16 +45,16 @@ if (isset($_GET['u'])) {
             $name                = $wo['group_profile']['name'];
         }
     } else {
-        header("Location: " . Wo_SeoLink('index.php?link1=404'));
-        exit();
+        include __DIR__ . '/404.php';
+        return;
     }
 } else {
     header("Location: " . $wo['config']['site_url']);
     exit();
 }
 if (empty($type)) {
-    header("Location: " . Wo_SeoLink('index.php?link1=404'));
-    exit();
+    include __DIR__ . '/404.php';
+    return;
 }
 if ($wo['config']['pages'] == 0 && $type == 'page') {
     header("Location: " . $wo['config']['site_url']);

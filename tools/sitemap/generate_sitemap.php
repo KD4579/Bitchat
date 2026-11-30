@@ -51,6 +51,21 @@ function sm_chunks($dir, $prefix, $urls, $limit, &$files) {
 
 $good_user = "u.active = '1' AND u.banned = '0' AND u.src <> 'Fake'";
 
+// Names that a site route answers first (e.g. a group called "Movies" opens /movies,
+// which redirects logged-out visitors). Listing them gives Google a redirect, not the page.
+$reserved = array();
+foreach (array('.htaccess', 'nginx.conf') as $rf) {
+    if (is_file($rf) && preg_match_all('#(?:RewriteRule\s+\^|location\s+/)([A-Za-z0-9_-]+)#', file_get_contents($rf), $mm)) {
+        foreach ($mm[1] as $w) {
+            $reserved[strtolower($w)] = true;
+        }
+    }
+}
+function sm_free_name($name) {
+    global $reserved;
+    return $name !== '' && !isset($reserved[strtolower($name)]);
+}
+
 // Static pages
 $static = array(array($site . '/', time()));
 foreach (array('terms/about-us', 'contact-us', 'terms/privacy-policy', 'terms/terms') as $p) {
@@ -82,11 +97,15 @@ if ($urls) {
 $urls = array();
 $r = mysqli_query($sqlConnect, "SELECT page_name FROM " . T_PAGES . " WHERE active = '1'");
 while ($r && ($row = mysqli_fetch_assoc($r))) {
-    $urls[] = array($site . '/' . rawurlencode($row['page_name']), 0);
+    if (sm_free_name($row['page_name'])) {
+        $urls[] = array($site . '/' . rawurlencode($row['page_name']), 0);
+    }
 }
 $r = mysqli_query($sqlConnect, "SELECT group_name FROM " . T_GROUPS . " WHERE active = '1' AND privacy = '1'");
 while ($r && ($row = mysqli_fetch_assoc($r))) {
-    $urls[] = array($site . '/' . rawurlencode($row['group_name']), 0);
+    if (sm_free_name($row['group_name'])) {
+        $urls[] = array($site . '/' . rawurlencode($row['group_name']), 0);
+    }
 }
 if ($urls) {
     sm_chunks($dir, 'sitemap-communities', $urls, $limit, $files);
@@ -96,9 +115,13 @@ if ($urls) {
 $urls = array();
 $r = mysqli_query($sqlConnect, "SELECT u.username, MAX(p.time) last_post FROM " . T_USERS . " u
     JOIN " . T_POSTS . " p ON p.user_id = u.user_id AND p.postPrivacy = '0'
-    WHERE {$good_user} GROUP BY u.user_id ORDER BY last_post DESC");
+    WHERE {$good_user} AND u.share_my_data <> '0' GROUP BY u.user_id ORDER BY last_post DESC");
+// share_my_data = 0 profiles carry <meta name="robots" content="noindex"> (their choice),
+// so listing them only produced "Excluded by noindex" reports.
 while ($r && ($row = mysqli_fetch_assoc($r))) {
-    $urls[] = array($site . '/' . rawurlencode($row['username']), intval($row['last_post']));
+    if (sm_free_name($row['username'])) {
+        $urls[] = array($site . '/' . rawurlencode($row['username']), intval($row['last_post']));
+    }
 }
 sm_chunks($dir, 'sitemap-profiles', $urls, $limit, $files);
 

@@ -4,8 +4,8 @@ if (isset($_GET['g'])) {
         $group_id            = Wo_GroupIdFromGroupname($_GET['g']);
         $wo['group_profile'] = Wo_GroupData($group_id);
     } else {
-        header("Location: " . Wo_SeoLink('index.php?link1=404'));
-        exit();
+        include __DIR__ . '/404.php';
+        return;
     }
 } else {
     header("Location: " . $wo['config']['site_url']);

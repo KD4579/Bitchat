@@ -14,23 +14,18 @@ if (isset($_GET['id']) && !empty($_GET['id'])) {
     }
     $id = Wo_GetPostIdFromUrl($_GET['id']);
     if (empty($id) || !is_numeric($id)) {
-        header("Location: " . $wo['config']['site_url']);
-        exit();
+        include __DIR__ . '/404.php';
+        return;
     }
     if (!empty($_GET['ref']) && is_numeric($_GET['ref']) && $_GET['ref'] > 0) {
         $wo['story'] = Wo_PostData($id, $placement, 'not_limited', Wo_Secure($_GET['ref']));
     } else {
         $wo['story'] = Wo_PostData($id, $placement, 50);
     }
-    if (empty($wo['story'])) {
-        header("Location: " . $wo['config']['site_url']);
-        exit();
-    } else if (empty($wo['story']['post_id'])) {
-        header("Location: " . $wo['config']['site_url']);
-        exit();
-    } else if (Wo_PostExists($wo['story']['post_id']) === false) {
-        header("Location: " . $wo['config']['site_url']);
-        exit();
+    if (empty($wo['story']) || empty($wo['story']['post_id']) || Wo_PostExists($wo['story']['post_id']) === false) {
+        // Deleted, private or never existed: a real 404 so Google drops it (was a redirect to home)
+        include __DIR__ . '/404.php';
+        return;
     }
     // Increment post view count
     if ($wo['loggedin'] == true) {

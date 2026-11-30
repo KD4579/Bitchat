@@ -4,8 +4,8 @@ if (isset($_GET['p'])) {
         $page_id            = Wo_PageIdFromPagename($_GET['p']);
         $wo['page_profile'] = Wo_PageData($page_id);
     } else {
-        header("Location: " . Wo_SeoLink('index.php?link1=404'));
-        exit();
+        include __DIR__ . '/404.php';
+        return;
     }
 } else {
     header("Location: " . $wo['config']['site_url']);
