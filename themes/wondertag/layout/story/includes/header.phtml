@@ -909,11 +909,12 @@
 					?>
 						<li>
 							<?php if ($bcBoostLeft > 0) { ?>
-								<a class="bc-trdc-boost bc-trdc-boost-on" href="javascript:void(0)" aria-disabled="true">
+								<?php $bcRace = function_exists('Bc_TrdcBoostRaceOn') && Bc_TrdcBoostRaceOn(); ?>
+								<a class="bc-trdc-boost bc-trdc-boost-on<?php echo $bcRace ? ' pointer' : ''; ?>" href="javascript:void(0)"<?php echo $bcRace ? ' onclick="bcOpenBoostModal(' . intval($wo['story']['id']) . ', \'topup\')"' : ' aria-disabled="true"'; ?>>
 									<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M13 9h8L11 24v-9H4l9-15v9z"></path></svg>
 									<div>
 										<b>TRDC boost active</b>
-										<p>Ends in <?php echo $bcBoostLeft >= 86400 ? floor($bcBoostLeft / 86400) . 'd ' . floor(($bcBoostLeft % 86400) / 3600) . 'h' : ($bcBoostLeft >= 3600 ? floor($bcBoostLeft / 3600) . 'h ' . floor(($bcBoostLeft % 3600) / 60) . 'm' : max(1, floor($bcBoostLeft / 60)) . 'm'); ?></p>
+										<p>Ends in <?php echo $bcBoostLeft >= 86400 ? floor($bcBoostLeft / 86400) . 'd ' . floor(($bcBoostLeft % 86400) / 3600) . 'h' : ($bcBoostLeft >= 3600 ? floor($bcBoostLeft / 3600) . 'h ' . floor(($bcBoostLeft % 3600) / 60) . 'm' : max(1, floor($bcBoostLeft / 60)) . 'm'); ?><?php echo $bcRace ? ' &middot; tap to top up' : ''; ?></p>
 									</div>
 								</a>
 							<?php } else { ?>

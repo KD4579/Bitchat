@@ -2376,17 +2376,36 @@ if (mysqli_query($wo['sqlConnect'], "DESCRIBE `wondertage_settings`" )) {
 	<?php } ?>
 
 	<?php if ($wo['loggedin'] && (!isset($wo['config']['trdc_boost_enabled']) || $wo['config']['trdc_boost_enabled'] !== '0')) { ?>
-	<!-- TRDC Boost: pick a length; prices are quoted and charged server-side at the live TRDC price -->
+	<!-- TRDC Boost + Boost Race. Prices are quoted and charged server-side at the live TRDC price. -->
 	<div class="modal fade" id="bc-boost-modal" role="dialog" aria-hidden="true">
 		<div class="modal-dialog wow_mat_mdl">
 			<div class="modal-content">
 				<div class="modal-header">
-					<h4 class="modal-title">Boost with TRDC <span class="bc-boost-promo" id="bc-boost-promo" style="display:none"></span></h4>
+					<h4 class="modal-title"><span id="bc-boost-title">Boost with TRDC</span> <span class="bc-boost-promo" id="bc-boost-promo" style="display:none"></span></h4>
 					<button type="button" class="close" data-dismiss="modal" aria-label="Close"><span>&times;</span></button>
 				</div>
 				<div class="modal-body">
-					<p class="bc-boost-intro">Show your post in the Promoted spots of people's feeds. Choose how long:</p>
-					<div class="bc-boost-tiers" id="bc-boost-tiers" role="radiogroup" aria-label="Boost length"><div class="bc-boost-loading">Loading prices&hellip;</div></div>
+					<div id="bc-boost-new">
+						<p class="bc-boost-intro">Show your post in the Promoted spots of people's feeds. Choose how long:</p>
+						<div class="bc-boost-tiers" id="bc-boost-tiers" role="radiogroup" aria-label="Boost length"><div class="bc-boost-loading">Loading prices&hellip;</div></div>
+					</div>
+					<div class="bc-boost-mine" id="bc-boost-mine" style="display:none"></div>
+					<div class="bc-race" id="bc-race" style="display:none">
+						<div class="bc-race-head">
+							<b>&#x1F3C1; Race for the top spot</b>
+							<span class="bc-race-hint">Optional. More $ per hour = more views; #1 gets the first Promoted spot.</span>
+						</div>
+						<div class="bc-race-board" id="bc-race-board"></div>
+						<div class="bc-race-bid">
+							<label for="bc-race-extra">Extra</label>
+							<div class="bc-race-input"><span>$</span><input type="number" id="bc-race-extra" min="0" step="0.001" placeholder="0.00" inputmode="decimal"></div>
+							<button type="button" class="bc-race-chip" data-add="0.01">+$0.01</button>
+							<button type="button" class="bc-race-chip" data-add="0.05">+$0.05</button>
+							<button type="button" class="bc-race-chip" data-add="0.1">+$0.10</button>
+							<button type="button" class="bc-race-chip bc-race-take" id="bc-race-take">Take #1</button>
+						</div>
+						<div class="bc-race-proj" id="bc-race-proj"></div>
+					</div>
 					<div class="bc-boost-meta">1 TRDC = $<span id="bc-boost-price">&hellip;</span> &middot; Your balance: <b id="bc-boost-balance">&hellip;</b> TRDC</div>
 					<div class="alert alert-danger" id="bc-boost-error" style="display:none;margin:12px 0 0;"></div>
 				</div>
@@ -2398,9 +2417,45 @@ if (mysqli_query($wo['sqlConnect'], "DESCRIBE `wondertage_settings`" )) {
 		</div>
 	</div>
 	<script>
-	var bcBoostPostId = 0, bcBoostQuote = null, bcBoostPick = null;
+	var bcBoostPostId = 0, bcBoostQuote = null, bcBoostPick = null, bcBoostMode = 'new';
 	function bcBoostSetError(msg) { $('#bc-boost-error').text(msg || '').toggle(!!msg); }
 	function bcBoostFmt(n) { return parseFloat(n).toLocaleString('en-US', { maximumFractionDigits: 2 }); }
+	function bcBoostUsd(n) { n = parseFloat(n) || 0; return '$' + (n >= 0.1 ? n.toFixed(2) : n < 0.001 && n > 0 ? n.toPrecision(2) : n.toFixed(3).replace(/0+$/, '').replace(/\.$/, '')); }
+	function bcBoostLeft(sec) { sec = parseInt(sec, 10) || 0; return sec >= 86400 ? Math.floor(sec / 86400) + 'd ' + Math.floor(sec % 86400 / 3600) + 'h' : sec >= 3600 ? Math.floor(sec / 3600) + 'h ' + Math.floor(sec % 3600 / 60) + 'm' : Math.max(1, Math.floor(sec / 60)) + 'm'; }
+	function bcBoostToTrdc(usd) { var p = bcBoostQuote ? parseFloat(bcBoostQuote.price) : 0; return p > 0 ? Math.ceil(usd / p * 100) / 100 : 0; }
+	function bcRaceExtra() { var v = parseFloat($('#bc-race-extra').val()) || 0, mx = bcBoostQuote ? parseFloat(bcBoostQuote.max_extra) : 0; return Math.max(0, Math.min(v, mx)); }
+	function bcRaceOthers() { return $.grep((bcBoostQuote && bcBoostQuote.race) || [], function (r) { return r.post_id != bcBoostPostId; }); }
+	function bcRaceRank(power) { var o = bcRaceOthers(), k = 1; $.each(o, function (i, r) { if (parseFloat(r.power) >= power) { k++; } }); return { rank: k, of: o.length + 1 }; }
+	/* USD/hour and hours for the boost being bought or topped up */
+	function bcRaceBase() {
+		if (bcBoostMode === 'topup' && bcBoostQuote.mine) { return { usd: parseFloat(bcBoostQuote.mine.usd), hours: parseFloat(bcBoostQuote.mine.hours) }; }
+		if (bcBoostPick) { return { usd: parseFloat(bcBoostPick.usd), hours: parseFloat(bcBoostPick.hours) }; }
+		return null;
+	}
+	function bcRaceUpdate() {
+		var q = bcBoostQuote; if (!q) { return; }
+		var b = bcRaceBase(), extra = bcRaceExtra(), btn = $('#bc-boost-confirm');
+		var board = $('#bc-race-board').empty();
+		var others = bcRaceOthers();
+		if (!others.length) { board.append('<div class="bc-race-empty">No other boosts right now: you would be #1.</div>'); }
+		$.each(others.slice(0, 3), function (i, r) {
+			board.append($('<div class="bc-race-row"></div>').append($('<span class="bc-race-rk"></span>').text('#' + (i + 1)))
+				.append($('<span></span>').text(bcBoostUsd(r.power) + '/h')).append($('<span class="bc-race-left"></span>').text(bcBoostLeft(r.left) + ' left')));
+		});
+		var top = others.length ? parseFloat(others[0].power) : 0;
+		$('#bc-race-take').toggle(!!b && top > 0);
+		if (!b) { $('#bc-race-proj').text('Pick a length to see where you would rank.'); return; }
+		var power = (b.usd + extra) / b.hours, rk = bcRaceRank(power);
+		$('#bc-race-proj').html('Your power <b>' + bcBoostUsd(power) + '/h</b> &rarr; <b>#' + rk.rank + '</b> of ' + rk.of);
+		var totalUsd = (bcBoostMode === 'topup' ? 0 : b.usd) + extra, trdc = bcBoostToTrdc(totalUsd);
+		var bal = parseFloat(q.balance);
+		if (bcBoostMode === 'topup') {
+			if (extra < parseFloat(q.min_topup)) { btn.attr('disabled', true).text('Add at least ' + bcBoostUsd(q.min_topup)); return; }
+			btn.prop('disabled', bal < trdc).text(bal < trdc ? 'Not enough TRDC' : 'Top up ' + bcBoostUsd(extra) + ' · ' + bcBoostFmt(trdc) + ' TRDC');
+		} else {
+			btn.prop('disabled', bal < trdc).text(bal < trdc ? 'Not enough TRDC' : 'Boost ' + bcBoostPick.label + ' · ' + bcBoostFmt(trdc) + ' TRDC');
+		}
+	}
 	function bcBoostRenderTiers() {
 		var q = bcBoostQuote, box = $('#bc-boost-tiers').empty();
 		var full = q.active >= q.max_active;
@@ -2417,7 +2472,7 @@ if (mysqli_query($wo['sqlConnect'], "DESCRIBE `wondertage_settings`" )) {
 				$('.bc-boost-tier').removeClass('active').attr('aria-checked', 'false');
 				$(this).addClass('active').attr('aria-checked', 'true');
 				bcBoostPick = t;
-				$('#bc-boost-confirm').removeAttr('disabled').text('Boost ' + t.label + ' · ' + bcBoostFmt(t.trdc) + ' TRDC');
+				bcRaceUpdate();
 			});
 			box.append(b);
 		});
@@ -2427,43 +2482,69 @@ if (mysqli_query($wo['sqlConnect'], "DESCRIBE `wondertage_settings`" )) {
 			bcBoostSetError('Not enough TRDC in your wallet for a boost.');
 		}
 	}
-	function bcOpenBoostModal(postId) {
-		bcBoostPostId = postId; bcBoostPick = null; bcBoostQuote = null;
+	$(document).on('input', '#bc-race-extra', bcRaceUpdate);
+	$(document).on('click', '.bc-race-chip[data-add]', function () {
+		var v = (parseFloat($('#bc-race-extra').val()) || 0) + parseFloat($(this).data('add'));
+		$('#bc-race-extra').val(Math.min(v, parseFloat(bcBoostQuote.max_extra)).toFixed(3).replace(/0+$/, '').replace(/\.$/, '')); bcRaceUpdate();
+	});
+	$(document).on('click', '#bc-race-take', function () {
+		var b = bcRaceBase(), o = bcRaceOthers(); if (!b || !o.length) { return; }
+		var need = parseFloat(o[0].power) * b.hours - b.usd + 0.0001;
+		$('#bc-race-extra').val(Math.max(0, Math.ceil(need * 10000) / 10000)); bcRaceUpdate();
+	});
+	function bcOpenBoostModal(postId, mode) {
+		bcBoostPostId = postId; bcBoostPick = null; bcBoostQuote = null; bcBoostMode = mode === 'topup' ? 'topup' : 'new';
 		bcBoostSetError('');
+		$('#bc-boost-title').text(bcBoostMode === 'topup' ? 'Top up your boost' : 'Boost with TRDC');
+		$('#bc-boost-new').toggle(bcBoostMode === 'new'); $('#bc-boost-mine').hide().empty(); $('#bc-race').hide();
+		$('#bc-race-extra').val('');
 		$('#bc-boost-tiers').html('<div class="bc-boost-loading">Loading prices&hellip;</div>');
 		$('#bc-boost-price, #bc-boost-balance').html('&hellip;');
 		$('#bc-boost-promo').hide();
-		$('#bc-boost-confirm').attr('disabled', true).text('Choose a length');
+		$('#bc-boost-confirm').attr('disabled', true).text(bcBoostMode === 'topup' ? 'Enter an amount' : 'Choose a length');
 		$('.tag_post_hdr_menu.open, .dropdown.open').removeClass('open');
 		$('#bc-boost-modal').modal('show');
-		$.get(Wo_Ajax_Requests_File(), { f: 'trdc_boost_post', s: 'quote', hash: $('.main_session').val() }, function (q) {
+		$.get(Wo_Ajax_Requests_File(), { f: 'trdc_boost_post', s: 'quote', post_id: postId, hash: $('.main_session').val() }, function (q) {
 			if (!q || q.status != 200) { $('#bc-boost-tiers').empty(); bcBoostSetError((q && q.message) || 'Could not get the TRDC price. Try again.'); return; }
 			bcBoostQuote = q;
 			$('#bc-boost-price').text(parseFloat(q.price).toPrecision(4));
 			$('#bc-boost-balance').text(bcBoostFmt(q.balance));
 			if (q.promo) { $('#bc-boost-promo').text(q.promo).show(); }
-			bcBoostRenderTiers();
+			$('#bc-race-extra').attr('max', q.max_extra);
+			if (bcBoostMode === 'topup') {
+				if (!q.mine) { bcBoostSetError('This boost has ended.'); return; }
+				$('#bc-boost-mine').html('Your boost is <b>#' + q.mine.rank + '</b> of ' + q.mine.of + ' &middot; ' + bcBoostUsd(q.mine.power) + '/h &middot; ends in ' + bcBoostLeft(q.mine.left)).show();
+			} else {
+				bcBoostRenderTiers();
+			}
+			if (q.race_on) { $('#bc-race').show(); }
+			bcRaceUpdate();
 		}, 'json').fail(function () { bcBoostSetError('Network error. Try again.'); });
 	}
 	function bcConfirmBoost() {
-		if (!bcBoostPostId || !bcBoostPick) return;
-		var t = bcBoostPick;
-		$('#bc-boost-confirm').attr('disabled', true).text('Boosting…');
+		if (!bcBoostPostId || !bcBoostQuote) return;
+		var topup = bcBoostMode === 'topup';
+		if (!topup && !bcBoostPick) return;
+		var btn = $('#bc-boost-confirm'), label = btn.text();
+		btn.attr('disabled', true).text(topup ? 'Topping up…' : 'Boosting…');
 		bcBoostSetError('');
-		$.post(Wo_Ajax_Requests_File() + '?f=trdc_boost_post', { post_id: bcBoostPostId, hours: t.hours, hash: $('.main_session').val() }, function (data) {
+		var body = { post_id: bcBoostPostId, extra_usd: bcRaceExtra(), hash: $('.main_session').val() };
+		if (!topup) { body.hours = bcBoostPick.hours; }
+		$.post(Wo_Ajax_Requests_File() + '?f=trdc_boost_post' + (topup ? '&s=topup' : ''), body, function (data) {
 			if (data && data.status == 200) {
 				$('#bc-boost-modal').modal('hide');
 				var item = $('#post-' + bcBoostPostId).find('.bc-trdc-boost');
-				item.removeAttr('onclick').addClass('bc-trdc-boost-on').attr('aria-disabled', 'true')
-					.find('b').text('TRDC boost active').end().find('p').text('Ends in ' + data.label);
+				item.addClass('bc-trdc-boost-on').attr('onclick', 'bcOpenBoostModal(' + bcBoostPostId + ', \'topup\')')
+					.find('b').text('TRDC boost active' + (data.rank ? ' · #' + data.rank : '')).end()
+					.find('p').text(topup ? 'Tap to top up' : 'Ends in ' + data.label + ' · tap to top up');
 				if ($.fn.snackbar) { $('body').snackbar({ message: data.message }); }
 			} else {
-				bcBoostSetError((data && data.message) || 'Boost failed. Try again.');
-				$('#bc-boost-confirm').removeAttr('disabled').text('Boost ' + t.label + ' · ' + bcBoostFmt(t.trdc) + ' TRDC');
+				bcBoostSetError((data && data.message) || 'Something went wrong. Try again.');
+				btn.removeAttr('disabled').text(label);
 			}
 		}, 'json').fail(function () {
 			bcBoostSetError('Network error. Try again.');
-			$('#bc-boost-confirm').removeAttr('disabled').text('Boost ' + t.label + ' · ' + bcBoostFmt(t.trdc) + ' TRDC');
+			btn.removeAttr('disabled').text(label);
 		});
 	}
 	</script>

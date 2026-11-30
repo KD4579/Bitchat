@@ -48,39 +48,71 @@ function Wo_GetRankedPosts($data = array()) {
     return $results;
 }
 
-/** Up to $n active TRDC-boosted public posts for this viewer, skipping $excludeIds and capped ones. */
+/**
+ * Up to $n active TRDC-boosted public posts for this viewer (Boost Race):
+ * slot 1 = highest boost power ($/hour) this viewer hasn't hit the daily cap for,
+ * later slots = weighted draw by power among the rest, so every paid boost gets seen
+ * and bigger bids get seen more. Each viewer sees a boosted post at most 3x a day.
+ * With the race switched off, every boost gets an equal chance.
+ */
 function Wo_GetTrdcPromotedPosts($viewerId, $n = 2, $excludeIds = array()) {
     global $sqlConnect;
     $viewerId = intval($viewerId);
     $now = time();
     $skip = array_filter(array_map('intval', (array) $excludeIds));
     $skipSql = $skip ? ' AND p.id NOT IN (' . implode(',', $skip) . ')' : '';
-    $q = mysqli_query($sqlConnect, "SELECT p.id FROM " . T_POSTS . " p JOIN " . T_USERS . " u ON u.user_id = p.user_id
+    $q = mysqli_query($sqlConnect, "SELECT p.id, p.trdc_boost_usd, p.trdc_boost_started, p.trdc_boost_expires
+        FROM " . T_POSTS . " p JOIN " . T_USERS . " u ON u.user_id = p.user_id
         WHERE p.trdc_boosted = 1 AND p.trdc_boost_expires > {$now} AND p.active = '1' AND p.postPrivacy = '0'
           AND u.active = '1' AND u.banned = '0'{$skipSql}
           AND p.user_id NOT IN (SELECT blocked FROM " . T_BLOCKS . " WHERE blocker = {$viewerId})
           AND p.user_id NOT IN (SELECT blocker FROM " . T_BLOCKS . " WHERE blocked = {$viewerId})
-        ORDER BY RAND() LIMIT 20");
+        LIMIT 200");
     if (!$q) {
         return array();
     }
     $useCap = class_exists('BitchatCache') && BitchatCache::isEnabled();
     $day = gmdate('Ymd');
-    $out = array();
-    while (count($out) < $n && ($row = mysqli_fetch_assoc($q))) {
+    $race = !function_exists('Bc_TrdcBoostRaceOn') || Bc_TrdcBoostRaceOn();
+    $pool = array();
+    while ($row = mysqli_fetch_assoc($q)) {
         $pid = intval($row['id']);
-        $capKey = "boostseen:{$viewerId}:{$pid}:{$day}";
-        if ($useCap && intval(BitchatCache::get($capKey)) >= 3) {
+        if ($useCap && intval(BitchatCache::get("boostseen:{$viewerId}:{$pid}:{$day}")) >= 3) {
             continue;
         }
-        $post = Wo_PostData($pid);
+        $power = function_exists('Bc_TrdcBoostPower') ? Bc_TrdcBoostPower($row) : 0;
+        $pool[$pid] = $race ? max(0.000001, $power) : 1.0;
+    }
+    $picked = array();
+    if ($race && !empty($pool)) {
+        arsort($pool);
+        $top = key($pool);
+        $picked[] = array($top, 'top');
+        unset($pool[$top]);
+    }
+    while (count($picked) < $n && !empty($pool)) {
+        $sum = array_sum($pool);
+        $r = (mt_rand() / mt_getrandmax()) * $sum;
+        $choice = null;
+        foreach ($pool as $pid => $w) {
+            $r -= $w;
+            if ($r <= 0) { $choice = $pid; break; }
+        }
+        if ($choice === null) { end($pool); $choice = key($pool); }
+        $picked[] = array($choice, 'draw');
+        unset($pool[$choice]);
+    }
+    $out = array();
+    foreach ($picked as $pk) {
+        $post = Wo_PostData($pk[0]);
         if (!is_array($post)) {
             continue;
         }
         if ($useCap) {
-            BitchatCache::increment($capKey, 86400);
+            BitchatCache::increment("boostseen:{$viewerId}:{$pk[0]}:{$day}", 86400);
         }
         $post['post_is_promoted'] = 1;
+        $post['bc_boost_top'] = ($pk[1] === 'top') ? 1 : 0;
         $out[] = $post;
     }
     return $out;

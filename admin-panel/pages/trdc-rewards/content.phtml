@@ -47,6 +47,44 @@
                         <small class="text-muted">Badge hides after this day; prices stay</small>
                     </div></div>
                 </div>
+                <div class="row">
+                    <div class="col-md-3"><div class="form-group">
+                        <label>Boost Race</label>
+                        <select name="trdc_boost_race_enabled" class="form-control">
+                            <option value="1" <?php echo (($wo['config']['trdc_boost_race_enabled'] ?? '1') != '0') ? 'selected' : ''; ?>>On (extra spend = more views)</option>
+                            <option value="0" <?php echo (($wo['config']['trdc_boost_race_enabled'] ?? '1') == '0') ? 'selected' : ''; ?>>Off (every boost equal)</option>
+                        </select>
+                    </div></div>
+                    <div class="col-md-3"><div class="form-group">
+                        <label>Max extra per bid (USD)</label>
+                        <input type="number" step="0.01" min="0" max="1000" name="trdc_boost_max_extra_usd" class="form-control" value="<?php echo htmlspecialchars($wo['config']['trdc_boost_max_extra_usd'] ?? '5'); ?>">
+                    </div></div>
+                    <div class="col-md-3"><div class="form-group">
+                        <label>Smallest top-up (USD)</label>
+                        <input type="number" step="0.0001" min="0.0001" name="trdc_boost_min_topup_usd" class="form-control" value="<?php echo htmlspecialchars($wo['config']['trdc_boost_min_topup_usd'] ?? '0.001'); ?>">
+                    </div></div>
+                </div>
+                <?php $bcLb = function_exists('Bc_TrdcBoostLeaderboard') ? Bc_TrdcBoostLeaderboard(20) : array(); ?>
+                <h5 style="margin-top:6px;">Live boost race <small class="text-muted">(power = USD paid &divide; hours booked)</small></h5>
+                <?php if (empty($bcLb)) { ?>
+                    <p class="text-muted">No active boosts right now.</p>
+                <?php } else { ?>
+                <div class="table-responsive"><table class="table table-condensed">
+                    <thead><tr><th>#</th><th>Post</th><th>Owner</th><th>Power ($/h)</th><th>Paid (USD)</th><th>Time left</th></tr></thead>
+                    <tbody>
+                    <?php foreach ($bcLb as $r) { $l = $r['left']; ?>
+                        <tr>
+                            <td><?php echo $r['rank']; ?></td>
+                            <td><a href="<?php echo $wo['config']['site_url'] . '/post/' . $r['post_id']; ?>" target="_blank">#<?php echo $r['post_id']; ?></a></td>
+                            <td><?php echo htmlspecialchars($r['username']); ?></td>
+                            <td><?php echo rtrim(rtrim(number_format($r['power'], 6, '.', ''), '0'), '.'); ?></td>
+                            <td><?php echo rtrim(rtrim(number_format($r['usd'], 4, '.', ''), '0'), '.'); ?></td>
+                            <td><?php echo $l >= 86400 ? floor($l / 86400) . 'd ' . floor($l % 86400 / 3600) . 'h' : ($l >= 3600 ? floor($l / 3600) . 'h ' . floor($l % 3600 / 60) . 'm' : max(1, floor($l / 60)) . 'm'); ?></td>
+                        </tr>
+                    <?php } ?>
+                    </tbody>
+                </table></div>
+                <?php } ?>
                 <div class="table-responsive">
                     <table class="table table-condensed" id="bc-boost-tiers-table">
                         <thead><tr><th>Length (hours)</th><th>Shown as</th><th>Price (USD)</th><th>&asymp; TRDC now</th><th>On</th><th></th></tr></thead>
@@ -473,6 +511,9 @@ $(document).ready(function() {
             trdc_boost_enabled: form.find('[name=trdc_boost_enabled]').val(),
             trdc_boost_tiers: bcTierCollect(),
             trdc_boost_max_active: form.find('[name=trdc_boost_max_active]').val(),
+            trdc_boost_race_enabled: form.find('[name=trdc_boost_race_enabled]').val(),
+            trdc_boost_max_extra_usd: form.find('[name=trdc_boost_max_extra_usd]').val(),
+            trdc_boost_min_topup_usd: form.find('[name=trdc_boost_min_topup_usd]').val(),
             trdc_boost_promo_label: form.find('[name=trdc_boost_promo_label]').val(),
             trdc_boost_promo_ends: form.find('[name=trdc_boost_promo_ends]').val(),
             trdc_tip_enabled: form.find('[name=trdc_tip_enabled]').val(),

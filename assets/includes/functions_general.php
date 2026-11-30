@@ -2468,3 +2468,58 @@ function Bc_TrdcBoostQuote($hours = null) {
     }
     return array('price' => $price, 'tiers' => $out);
 }
+
+/* ---------------- TRDC Boost Race ----------------
+ * Boost power = USD paid for the boost / hours booked ($ per hour). The highest power
+ * wins the feed's top Promoted spot; the second spot is a draw weighted by power. */
+function Bc_TrdcBoostPower($row) {
+    $usd   = floatval(isset($row['trdc_boost_usd']) ? $row['trdc_boost_usd'] : 0);
+    $start = intval(isset($row['trdc_boost_started']) ? $row['trdc_boost_started'] : 0);
+    $end   = intval(isset($row['trdc_boost_expires']) ? $row['trdc_boost_expires'] : 0);
+    $hours = ($start > 0 && $end > $start) ? ($end - $start) / 3600 : 1;
+    return $usd / max(1, $hours);
+}
+function Bc_TrdcBoostRaceOn() {
+    global $wo;
+    return !isset($wo['config']['trdc_boost_race_enabled']) || $wo['config']['trdc_boost_race_enabled'] !== '0';
+}
+/** Active public boosts, strongest first: [{rank, post_id, user_id, username, power, usd, ends, left}] */
+function Bc_TrdcBoostLeaderboard($limit = 10) {
+    global $sqlConnect;
+    $now = time();
+    $limit = max(1, intval($limit));
+    $q = mysqli_query($sqlConnect, "SELECT p.id, p.user_id, u.username, p.trdc_boost_usd, p.trdc_boost_started, p.trdc_boost_expires
+        FROM " . T_POSTS . " p JOIN " . T_USERS . " u ON u.user_id = p.user_id
+        WHERE p.trdc_boosted = 1 AND p.trdc_boost_expires > {$now} AND p.active = '1' AND p.postPrivacy = '0'
+          AND u.active = '1' AND u.banned = '0'");
+    $rows = array();
+    while ($q && ($r = mysqli_fetch_assoc($q))) {
+        $rows[] = array(
+            'post_id'  => intval($r['id']),
+            'user_id'  => intval($r['user_id']),
+            'username' => $r['username'],
+            'power'    => Bc_TrdcBoostPower($r),
+            'usd'      => floatval($r['trdc_boost_usd']),
+            'ends'     => intval($r['trdc_boost_expires']),
+            'left'     => intval($r['trdc_boost_expires']) - $now,
+        );
+    }
+    usort($rows, function ($a, $b) {
+        if ($a['power'] == $b['power']) { return $a['ends'] - $b['ends']; }
+        return ($a['power'] < $b['power']) ? 1 : -1;
+    });
+    $rows = array_slice($rows, 0, $limit);
+    foreach ($rows as $i => &$r) { $r['rank'] = $i + 1; }
+    unset($r);
+    return $rows;
+}
+/** Rank a boost with $power would have among the active boosts (excluding $postId itself). */
+function Bc_TrdcBoostRankFor($power, $postId = 0) {
+    $rank = 1; $total = 1;
+    foreach (Bc_TrdcBoostLeaderboard(1000) as $r) {
+        if ($r['post_id'] == $postId) { continue; }
+        $total++;
+        if ($r['power'] >= $power) { $rank++; }
+    }
+    return array('rank' => $rank, 'of' => $total);
+}

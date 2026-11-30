@@ -1346,3 +1346,25 @@ html.bcx:not(#_bcx1):not(#_bcx2) .post.boosted > .promoted-icon {
   border-radius: var(--bcx-r-pill); background: var(--bcx-accent-soft); color: var(--bcx-accent);
   font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
 }
+
+/* Boost Race: bid section, top-up mode, top-spot label */
+html.bcx:not(#_bcx1):not(#_bcx2) .bc-trdc-boost-on.pointer { cursor: pointer; opacity: 1; }
+html.bcx:not(#_bcx1):not(#_bcx2) #bc-boost-modal .bc-boost-mine { margin: 0 0 12px; padding: 12px 14px; border-radius: var(--bcx-r-md); background: var(--bcx-accent-soft); color: var(--bcx-text); font-size: 14px; text-align: center; }
+html.bcx:not(#_bcx1):not(#_bcx2) #bc-boost-modal .bc-race { margin-top: 14px; padding: 12px; border: 1.5px dashed var(--bcx-line-strong); border-radius: var(--bcx-r-md); }
+html.bcx:not(#_bcx1):not(#_bcx2) #bc-boost-modal .bc-race-head b { display: block; color: var(--bcx-text); font-size: 14.5px; }
+html.bcx:not(#_bcx1):not(#_bcx2) #bc-boost-modal .bc-race-hint { display: block; color: var(--bcx-text-3); font-size: 12px; margin-top: 2px; }
+html.bcx:not(#_bcx1):not(#_bcx2) #bc-boost-modal .bc-race-board { margin: 10px 0; display: grid; gap: 4px; }
+html.bcx:not(#_bcx1):not(#_bcx2) #bc-boost-modal .bc-race-row { display: flex; gap: 10px; align-items: center; font-size: 12.5px; color: var(--bcx-text-2); padding: 5px 10px; border-radius: var(--bcx-r-sm); background: var(--bcx-sunken); }
+html.bcx:not(#_bcx1):not(#_bcx2) #bc-boost-modal .bc-race-rk { font-weight: 800; color: var(--bcx-accent); min-width: 22px; }
+html.bcx:not(#_bcx1):not(#_bcx2) #bc-boost-modal .bc-race-left { margin-left: auto; color: var(--bcx-text-3); }
+html.bcx:not(#_bcx1):not(#_bcx2) #bc-boost-modal .bc-race-empty { font-size: 12.5px; color: var(--bcx-text-3); }
+html.bcx:not(#_bcx1):not(#_bcx2) #bc-boost-modal .bc-race-bid { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+html.bcx:not(#_bcx1):not(#_bcx2) #bc-boost-modal .bc-race-bid label { margin: 0 2px 0 0; font-size: 13px; color: var(--bcx-text-2); }
+html.bcx:not(#_bcx1):not(#_bcx2) #bc-boost-modal .bc-race-input { display: flex; align-items: center; gap: 4px; padding: 0 10px; height: 36px; border-radius: var(--bcx-r-pill); background: var(--bcx-sunken); border: 1.5px solid var(--bcx-line); }
+html.bcx:not(#_bcx1):not(#_bcx2) #bc-boost-modal .bc-race-input span { color: var(--bcx-text-3); font-weight: 700; }
+html.bcx:not(#_bcx1):not(#_bcx2) #bc-boost-modal .bc-race-input input { width: 74px; height: 32px; padding: 0 !important; border: 0 !important; background: transparent !important; box-shadow: none !important; font-weight: 700; }
+html.bcx:not(#_bcx1):not(#_bcx2) #bc-boost-modal .bc-race-chip { height: 32px; padding: 0 11px; border-radius: var(--bcx-r-pill); border: 1px solid var(--bcx-line) !important; background: var(--bcx-sunken) !important; color: var(--bcx-text) !important; font-size: 12.5px; font-weight: 700; }
+html.bcx:not(#_bcx1):not(#_bcx2) #bc-boost-modal .bc-race-chip:hover { border-color: var(--bcx-accent) !important; color: var(--bcx-accent) !important; }
+html.bcx:not(#_bcx1):not(#_bcx2) #bc-boost-modal .bc-race-take { background: var(--bcx-grad) !important; color: #fff !important; border: 0 !important; }
+html.bcx:not(#_bcx1):not(#_bcx2) #bc-boost-modal .bc-race-proj { margin-top: 8px; font-size: 13px; color: var(--bcx-text-2); }
+html.bcx:not(#_bcx1):not(#_bcx2) .post.boosted > .promoted-icon.bc-top-boost { background: var(--bcx-grad); color: #fff; }

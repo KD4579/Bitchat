@@ -39,6 +39,15 @@ if ($f == 'trdc_rewards') {
             $data = array('status' => 400, 'message' => 'Add at least one valid boost tier (1-8760 hours, $0.0001-$100).');
         }
     }
+    if (isset($_POST['trdc_boost_race_enabled'])) {
+        Wo_SaveConfig('trdc_boost_race_enabled', ($_POST['trdc_boost_race_enabled'] == '0') ? '0' : '1');
+    }
+    if (isset($_POST['trdc_boost_max_extra_usd'])) {
+        Wo_SaveConfig('trdc_boost_max_extra_usd', max(0, min(1000, round(floatval($_POST['trdc_boost_max_extra_usd']), 2))));
+    }
+    if (isset($_POST['trdc_boost_min_topup_usd'])) {
+        Wo_SaveConfig('trdc_boost_min_topup_usd', max(0.0001, round(floatval($_POST['trdc_boost_min_topup_usd']), 4)));
+    }
     if (isset($_POST['trdc_boost_max_active'])) {
         Wo_SaveConfig('trdc_boost_max_active', max(1, min(100, intval($_POST['trdc_boost_max_active']))));
     }
