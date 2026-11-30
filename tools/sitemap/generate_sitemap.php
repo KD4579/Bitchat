@@ -85,7 +85,9 @@ sm_chunks($dir, 'sitemap-posts', $urls, $limit, $files);
 
 // Blog articles
 $urls = array();
-$r = mysqli_query($sqlConnect, "SELECT id, title, posted FROM " . T_BLOG . " WHERE active = '1' ORDER BY id DESC");
+// Articles up to bc_blog_noindex_max_id are noindex (2025 bulk link-network posts): leave them out
+$blog_floor = intval(isset($wo['config']['bc_blog_noindex_max_id']) ? $wo['config']['bc_blog_noindex_max_id'] : 0);
+$r = mysqli_query($sqlConnect, "SELECT id, title, posted FROM " . T_BLOG . " WHERE active = '1' AND id > {$blog_floor} ORDER BY id DESC");
 while ($r && ($row = mysqli_fetch_assoc($r))) {
     $urls[] = array($site . '/read-blog/' . $row['id'] . '_' . Wo_SlugPost($row['title']), intval($row['posted']));
 }

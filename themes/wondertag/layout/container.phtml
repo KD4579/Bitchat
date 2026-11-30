@@ -71,6 +71,13 @@ if (mysqli_query($wo['sqlConnect'], "DESCRIBE `wondertage_settings`" )) {
 			<meta name="robots" content="noindex">
 			<meta name="googlebot" content="noindex">
 		<?php } ?>
+		<?php
+		/* The 2025 bulk-posted product articles (paid link network) stay readable but out
+		   of Google: every article up to Wo_Config bc_blog_noindex_max_id. Newer ones index. */
+		if ($wo['page'] == 'read-blog' && !empty($wo['article']['id']) && !empty($wo['config']['bc_blog_noindex_max_id'])
+			&& intval($wo['article']['id']) <= intval($wo['config']['bc_blog_noindex_max_id'])) { ?>
+			<meta name="robots" content="noindex, follow">
+		<?php } ?>
 		<?php if ($wo['page'] == 'watch_movie') { ?>
 			<meta property="og:title" content="<?php echo $wo['movie']['name']; ?>" />
 			<meta property="og:type" content="article" />
