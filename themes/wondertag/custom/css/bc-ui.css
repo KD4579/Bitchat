@@ -1369,3 +1369,7 @@ html.bcx:not(#_bcx1):not(#_bcx2) #bc-boost-modal .bc-race-take { background: var
 html.bcx:not(#_bcx1):not(#_bcx2) #bc-boost-modal .bc-race-proj { margin-top: 8px; font-size: 13px; color: var(--bcx-text-2); }
 html.bcx:not(#_bcx1):not(#_bcx2) .post.boosted > .promoted-icon.bc-top-boost { background: var(--bcx-grad); color: #fff; }
 html.bcx:not(#_bcx1):not(#_bcx2) #bc-boost-modal .bc-race-chip:disabled { opacity: .4; cursor: not-allowed; }
+/* Admin free boost */
+html.bcx:not(#_bcx1):not(#_bcx2) #bc-boost-modal .bc-boost-admin { margin: 14px 0 0; padding: 12px 14px; border-radius: var(--bcx-r-md); background: var(--bcx-accent-soft); color: var(--bcx-text); font-size: 13.5px; }
+html.bcx:not(#_bcx1):not(#_bcx2) #bc-boost-modal .bc-boost-notify { display: flex; gap: 8px; align-items: center; margin: 10px 0 0; font-weight: 600; cursor: pointer; }
+html.bcx:not(#_bcx1):not(#_bcx2) #bc-boost-modal .bc-boost-notify input { width: 18px; height: 18px; margin: 0; accent-color: var(--bcx-accent); }

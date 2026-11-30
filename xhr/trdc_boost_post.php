@@ -72,6 +72,63 @@ if ($f == 'trdc_boost_post') {
         ));
     }
 
+    // ------------------------------------------------------------------ admin: free boost of any post
+    if ($s == 'admin_boost') {
+        if (!Wo_IsAdmin()) {
+            $bcOut(array('status' => 400, 'message' => 'Only admins can do this.'));
+        }
+        $hours = isset($_POST['hours']) ? intval($_POST['hours']) : 0;
+        $tier  = null;
+        foreach (Bc_TrdcBoostTiers(true) as $t) {
+            if ($t['hours'] === $hours) { $tier = $t; }
+        }
+        $post = $postId > 0 ? Wo_PostData($postId) : null;
+        if (empty($post) || empty($post['user_id'])) {
+            $bcOut(array('status' => 400, 'message' => 'Post not found.'));
+        }
+        if (empty($tier)) {
+            $bcOut(array('status' => 400, 'message' => 'Please choose a boost length.'));
+        }
+        if (!empty($post['trdc_boosted']) && $post['trdc_boost_expires'] > $now) {
+            $bcOut(array('status' => 400, 'message' => 'This post is already boosted.'));
+        }
+        $ownerId  = intval($post['user_id']);
+        $totalUsd = $tier['usd'] + $extraUsd; // free: the power is set as if this was paid, no TRDC is charged
+        $expires  = $now + $tier['hours'] * 3600;
+        $safeUsd  = number_format($totalUsd, 6, '.', '');
+        $ok = mysqli_query($sqlConnect, "UPDATE " . T_POSTS . " SET trdc_boosted = 1, trdc_boost_expires = {$expires}, trdc_boost_started = {$now}, trdc_boost_usd = {$safeUsd}
+            WHERE id = {$postId} AND (trdc_boosted = 0 OR trdc_boost_expires <= {$now})");
+        if (!$ok || mysqli_affected_rows($sqlConnect) === 0) {
+            $bcOut(array('status' => 400, 'message' => 'This post is already boosted.'));
+        }
+        $power = $totalUsd / $tier['hours'];
+        $note  = mysqli_real_escape_string($sqlConnect, 'Free admin boost of post #' . $postId . ' for ' . $tier['label'] . ' by admin #' . $userId . ' (power $' . round($power, 6) . '/h)');
+        mysqli_query($sqlConnect, "INSERT INTO " . T_PAYMENT_TRANSACTIONS . " (userid, kind, amount, notes) VALUES ({$ownerId}, 'ADMIN_BOOST', 0, '{$note}')");
+
+        $postUrl = rtrim($wo['config']['site_url'], '/') . '/post/' . $postId;
+        if ($ownerId !== $userId) {
+            Wo_RegisterNotification(array(
+                'recipient_id' => $ownerId,
+                'type'         => 'remaining',
+                'text'         => 'Your post was boosted by the Bitchat team for ' . $tier['label'] . ', free of cost. Keep it up!',
+                'url'          => 'index.php?link1=post&id=' . $postId,
+            ));
+        }
+        $mail = 'not requested';
+        if (!empty($_POST['notify']) && $_POST['notify'] !== '0') {
+            $mail = Bc_SendAdminBoostEmail($ownerId, $postUrl, $tier['label']);
+        }
+        $rank = Bc_TrdcBoostRankFor($power, $postId);
+        $bcOut(array(
+            'status'  => 200,
+            'message' => 'Boosted free for ' . $tier['label'] . ' (#' . $rank['rank'] . ' of ' . $rank['of'] . '). Email: ' . $mail . '.',
+            'label'   => $tier['label'],
+            'rank'    => $rank['rank'],
+            'of'      => $rank['of'],
+            'email'   => $mail,
+        ));
+    }
+
     if ($postId <= 0) {
         $bcOut(array('status' => 400, 'message' => 'Invalid post'));
     }

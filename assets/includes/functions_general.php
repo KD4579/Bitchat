@@ -2523,3 +2523,64 @@ function Bc_TrdcBoostRankFor($power, $postId = 0) {
     }
     return array('rank' => $rank, 'of' => $total);
 }
+
+/**
+ * Email the author when an admin boosts their post for free. Transactional, one at a time,
+ * from the site address. Skips empty/invalid/suppressed (bounced or unsubscribed) addresses.
+ * Returns 'sent', 'skipped (...)' or 'failed'.
+ */
+function Bc_SendAdminBoostEmail($ownerId, $postUrl, $lengthLabel) {
+    global $wo, $sqlConnect;
+    $u = Wo_UserData(intval($ownerId));
+    if (empty($u) || empty($u['email']) || !filter_var($u['email'], FILTER_VALIDATE_EMAIL)) {
+        return 'skipped (no valid email)';
+    }
+    $email = mysqli_real_escape_string($sqlConnect, $u['email']);
+    $sup = @mysqli_query($sqlConnect, "SELECT 1 FROM Wo_Mail_Suppression WHERE email = '{$email}' LIMIT 1");
+    if ($sup && mysqli_num_rows($sup) > 0) {
+        return 'skipped (address unsubscribed or bounced)';
+    }
+    $site  = rtrim($wo['config']['site_url'], '/');
+    $first = trim(isset($u['first_name']) ? $u['first_name'] : '');
+    $name  = htmlspecialchars($first !== '' ? $first : $u['username'], ENT_QUOTES, 'UTF-8');
+    $len   = htmlspecialchars($lengthLabel, ENT_QUOTES, 'UTF-8');
+    $url   = htmlspecialchars($postUrl, ENT_QUOTES, 'UTF-8');
+    $logo  = htmlspecialchars($wo['config']['theme_url'] . '/img/email-logo.png', ENT_QUOTES, 'UTF-8');
+    $p = 'margin:0 0 16px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.6;color:#2b2540;';
+    $html = '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"></head>'
+        . '<body style="margin:0;padding:0;background:#f1ecfa;">'
+        . '<div style="display:none;max-height:0;overflow:hidden;opacity:0;">Your post was picked by the Bitchat team and boosted for free.</div>'
+        . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f1ecfa;padding:24px 12px;"><tr><td align="center">'
+        . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:16px;overflow:hidden;">'
+        . '<tr><td style="background:linear-gradient(135deg,#ff7a2f,#e8336e,#8b3fd9);background-color:#e8336e;padding:28px 24px;text-align:center;">'
+        . '<img src="' . $logo . '" alt="Bitchat" height="44" style="display:inline-block;height:44px;border:0;background:#fff;border-radius:22px;padding:6px 14px;">'
+        . '<div style="margin-top:14px;font-family:Arial,Helvetica,sans-serif;font-size:24px;font-weight:bold;color:#ffffff;">&#127881; Your post has been boosted!</div></td></tr>'
+        . '<tr><td style="padding:28px 28px 8px;">'
+        . '<p style="' . $p . '">Hi ' . $name . ',</p>'
+        . '<p style="' . $p . '">Great news: the Bitchat team has <b>boosted your post for ' . $len . ', free of cost</b>. '
+        . 'Out of all our members, you were chosen and your post was picked to be promoted, so many more people will see it in the Promoted spots of their feeds.</p>'
+        . '<p style="' . $p . '"><b>Keep it up!</b> Keep sharing good content on any topic, especially about <b>TRDC</b> and <b>Bitchat</b>. '
+        . 'Great posts like yours can win you free TRDC rewards.</p>'
+        . '<p style="margin:24px 0;text-align:center;"><a href="' . $url . '" style="display:inline-block;background:#e8336e;color:#ffffff;text-decoration:none;font-family:Arial,Helvetica,sans-serif;font-size:16px;font-weight:bold;padding:14px 28px;border-radius:999px;">View your boosted post</a></p>'
+        . '<p style="' . $p . 'font-size:14px;color:#6b6585;">Thank you for making Bitchat better.<br>The Bitchat Team</p>'
+        . '</td></tr>'
+        . '<tr><td style="padding:16px 28px 24px;border-top:1px solid #eee8f7;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.5;color:#8a85a0;text-align:center;">'
+        . 'You received this because your post on <a href="' . $site . '" style="color:#8a85a0;">bitchat.social</a> was boosted by our team.'
+        . '</td></tr></table></td></tr></table></body></html>';
+    $text = "Hi " . html_entity_decode($name, ENT_QUOTES, 'UTF-8') . ",\n\n"
+        . "Great news: the Bitchat team has boosted your post for {$lengthLabel}, free of cost. Out of all our members, you were chosen and your post was picked to be promoted, so many more people will see it in the Promoted spots of their feeds.\n\n"
+        . "Keep it up! Keep sharing good content on any topic, especially about TRDC and Bitchat. Great posts like yours can win you free TRDC rewards.\n\n"
+        . "View your boosted post: {$postUrl}\n\nThank you for making Bitchat better.\nThe Bitchat Team";
+    $ok = Wo_SendMessage(array(
+        'from_email'   => $wo['config']['siteEmail'],
+        'from_name'    => 'Bitchat',
+        'to_email'     => $u['email'],
+        'to_name'      => html_entity_decode($name, ENT_QUOTES, 'UTF-8'),
+        'subject'      => 'Your post has been boosted by the Bitchat team, free!',
+        'charSet'      => 'utf-8',
+        'message_body' => $html,
+        'alt_body'     => $text,
+        'is_html'      => true,
+    ));
+    return $ok ? 'sent' : 'failed';
+}

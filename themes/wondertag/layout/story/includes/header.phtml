@@ -983,6 +983,18 @@
 							</a>
 						</li>
 					<?php endif; ?>
+					<?php if (Wo_IsAdmin() && (!isset($wo['config']['trdc_boost_enabled']) || $wo['config']['trdc_boost_enabled'] !== '0') && empty($wo['story']['shared_from']) && empty($wo['story']['product_id'])) {
+						$bcAdmLeft = (!empty($wo['story']['trdc_boosted']) && intval($wo['story']['trdc_boost_expires']) > time()) ? intval($wo['story']['trdc_boost_expires']) - time() : 0; ?>
+						<li>
+							<a class="bc-trdc-boost<?php echo $bcAdmLeft > 0 ? ' bc-trdc-boost-on' : ' pointer'; ?>" href="javascript:void(0)"<?php echo $bcAdmLeft > 0 ? ' aria-disabled="true"' : ' onclick="bcOpenBoostModal(' . intval($wo['story']['id']) . ', \'admin\')"'; ?>>
+								<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" class="hover_path" d="M13 10h7l-9 13v-9H4l9-13z"></path><path fill="currentColor" d="M13 9h8L11 24v-9H4l9-15v9zm-2 2V7.22L7.532 13H13v4.394L17.263 11H11z"></path></svg>
+								<div>
+									<b><?php echo $bcAdmLeft > 0 ? 'Boosted' : 'Boost free (admin)'; ?></b>
+									<p><?php echo $bcAdmLeft > 0 ? 'Ends in ' . ($bcAdmLeft >= 86400 ? floor($bcAdmLeft / 86400) . 'd ' . floor(($bcAdmLeft % 86400) / 3600) . 'h' : ($bcAdmLeft >= 3600 ? floor($bcAdmLeft / 3600) . 'h' : max(1, floor($bcAdmLeft / 60)) . 'm')) : 'Promote this post and email the author'; ?></p>
+								</div>
+							</a>
+						</li>
+					<?php } ?>
 					<li>
 						<a class="save-post pointer" onclick="Wo_SavePost(<?php echo $wo['story']['id']; ?>);">
 							<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" class="hover_path" d="M5 2h14a1 1 0 0 1 1 1v19.143a.5.5 0 0 1-.766.424L12 18.03l-7.234 4.536A.5.5 0 0 1 4 22.143V3a1 1 0 0 1 1-1z"></path><path fill="currentColor" d="M5 2h14a1 1 0 0 1 1 1v19.143a.5.5 0 0 1-.766.424L12 18.03l-7.234 4.536A.5.5 0 0 1 4 22.143V3a1 1 0 0 1 1-1zm13 2H6v15.432l6-3.761 6 3.761V4z"></path></svg>

@@ -2390,6 +2390,10 @@ if (mysqli_query($wo['sqlConnect'], "DESCRIBE `wondertage_settings`" )) {
 						<div class="bc-boost-tiers" id="bc-boost-tiers" role="radiogroup" aria-label="Boost length"><div class="bc-boost-loading">Loading prices&hellip;</div></div>
 					</div>
 					<div class="bc-boost-mine" id="bc-boost-mine" style="display:none"></div>
+					<div class="bc-boost-admin" id="bc-boost-admin" style="display:none">
+						<div>&#x2B50; <b>Admin boost: free.</b> No TRDC is charged. Any extra below only raises the post's place in the race.</div>
+						<label class="bc-boost-notify"><input type="checkbox" id="bc-boost-notify" checked> Email the author that their post was picked and boosted</label>
+					</div>
 					<div class="bc-race" id="bc-race" style="display:none">
 						<div class="bc-race-head">
 							<b>&#x1F3C1; Race for the top spot</b>
@@ -2437,6 +2441,7 @@ if (mysqli_query($wo['sqlConnect'], "DESCRIBE `wondertage_settings`" )) {
 	/* Largest extra (USD) the wallet can still pay on top of the chosen length */
 	function bcRaceMaxAffordable() {
 		var q = bcBoostQuote, b = bcRaceBase(); if (!q || !b) { return 0; }
+		if (bcBoostMode === 'admin') { return parseFloat(q.max_extra); }
 		var budget = parseFloat(q.balance) * parseFloat(q.price) - (bcBoostMode === 'topup' ? 0 : b.usd);
 		return Math.max(0, Math.min(parseFloat(q.max_extra), Math.floor(budget * 0.995 * 10000) / 10000));
 	}
@@ -2463,6 +2468,10 @@ if (mysqli_query($wo['sqlConnect'], "DESCRIBE `wondertage_settings`" )) {
 		$('#bc-race-proj').html('Your power <b>' + bcBoostUsd(power) + '/h</b> &rarr; <b>#' + rk.rank + '</b> of ' + rk.of);
 		var totalUsd = (bcBoostMode === 'topup' ? 0 : b.usd) + extra, trdc = bcBoostToTrdc(totalUsd);
 		var bal = parseFloat(q.balance);
+		if (bcBoostMode === 'admin') {
+			btn.prop('disabled', false).text('Boost free · ' + bcBoostPick.label);
+			return;
+		}
 		if (bcBoostMode === 'topup') {
 			if (extra < parseFloat(q.min_topup)) { btn.attr('disabled', true).text('Add at least ' + bcBoostUsd(q.min_topup)); return; }
 			btn.prop('disabled', bal < trdc).text(bal < trdc ? bcRaceShortText(trdc, bal) : 'Top up ' + bcBoostUsd(extra) + ' · ' + bcBoostFmt(trdc) + ' TRDC');
@@ -2472,9 +2481,10 @@ if (mysqli_query($wo['sqlConnect'], "DESCRIBE `wondertage_settings`" )) {
 	}
 	function bcBoostRenderTiers() {
 		var q = bcBoostQuote, box = $('#bc-boost-tiers').empty();
-		var full = q.active >= q.max_active;
+		var adm = bcBoostMode === 'admin';
+		var full = !adm && q.active >= q.max_active;
 		$.each(q.tiers, function (i, t) {
-			var poor = parseFloat(q.balance) < parseFloat(t.trdc);
+			var poor = !adm && parseFloat(q.balance) < parseFloat(t.trdc);
 			var b = $('<button type="button" class="bc-boost-tier" role="radio" aria-checked="false"></button>')
 				.attr('data-hours', t.hours).prop('disabled', poor || full)
 				.append($('<span class="bc-bt-len"></span>').text(t.label))
@@ -2490,6 +2500,7 @@ if (mysqli_query($wo['sqlConnect'], "DESCRIBE `wondertage_settings`" )) {
 			});
 			box.append(b);
 		});
+		if (adm) { return; }
 		if (full) {
 			bcBoostSetError('You already have ' + q.active + ' boosted posts (limit ' + q.max_active + '). You can boost again when one ends.');
 		} else if (q.tiers.length && parseFloat(q.balance) < parseFloat(q.tiers[0].trdc)) {
@@ -2510,10 +2521,13 @@ if (mysqli_query($wo['sqlConnect'], "DESCRIBE `wondertage_settings`" )) {
 		$('#bc-race-extra').val(Math.max(0, Math.ceil(need * 10000) / 10000)); bcRaceUpdate();
 	});
 	function bcOpenBoostModal(postId, mode) {
-		bcBoostPostId = postId; bcBoostPick = null; bcBoostQuote = null; bcBoostMode = mode === 'topup' ? 'topup' : 'new';
+		bcBoostPostId = postId; bcBoostPick = null; bcBoostQuote = null; bcBoostMode = (mode === 'topup' || mode === 'admin') ? mode : 'new';
 		bcBoostSetError('');
-		$('#bc-boost-title').text(bcBoostMode === 'topup' ? 'Top up your boost' : 'Boost with TRDC');
-		$('#bc-boost-new').toggle(bcBoostMode === 'new'); $('#bc-boost-mine').hide().empty(); $('#bc-race').hide();
+		$('#bc-boost-title').text(bcBoostMode === 'topup' ? 'Top up your boost' : bcBoostMode === 'admin' ? 'Boost this post free' : 'Boost with TRDC');
+		$('#bc-boost-new').toggle(bcBoostMode !== 'topup');
+		$('#bc-boost-admin').toggle(bcBoostMode === 'admin'); $('#bc-boost-notify').prop('checked', true);
+		$('#bc-boost-modal .bc-boost-meta').toggle(bcBoostMode !== 'admin');
+		$('#bc-boost-modal .bc-boost-intro').text(bcBoostMode === 'admin' ? "Show this post in the Promoted spots of people's feeds. Choose how long:" : "Show your post in the Promoted spots of people's feeds. Choose how long:"); $('#bc-boost-mine').hide().empty(); $('#bc-race').hide();
 		$('#bc-race-extra').val('');
 		$('#bc-boost-tiers').html('<div class="bc-boost-loading">Loading prices&hellip;</div>');
 		$('#bc-boost-price, #bc-boost-balance').html('&hellip;');
@@ -2540,17 +2554,23 @@ if (mysqli_query($wo['sqlConnect'], "DESCRIBE `wondertage_settings`" )) {
 	}
 	function bcConfirmBoost() {
 		if (!bcBoostPostId || !bcBoostQuote) return;
-		var topup = bcBoostMode === 'topup';
+		var topup = bcBoostMode === 'topup', adm = bcBoostMode === 'admin';
 		if (!topup && !bcBoostPick) return;
 		var btn = $('#bc-boost-confirm'), label = btn.text();
 		btn.attr('disabled', true).text(topup ? 'Topping up…' : 'Boosting…');
 		bcBoostSetError('');
 		var body = { post_id: bcBoostPostId, extra_usd: bcRaceExtra(), hash: $('.main_session').val() };
 		if (!topup) { body.hours = bcBoostPick.hours; }
-		$.post(Wo_Ajax_Requests_File() + '?f=trdc_boost_post' + (topup ? '&s=topup' : ''), body, function (data) {
+		if (adm) { body.notify = $('#bc-boost-notify').is(':checked') ? 1 : 0; }
+		$.post(Wo_Ajax_Requests_File() + '?f=trdc_boost_post' + (topup ? '&s=topup' : adm ? '&s=admin_boost' : ''), body, function (data) {
 			if (data && data.status == 200) {
 				$('#bc-boost-modal').modal('hide');
 				var item = $('#post-' + bcBoostPostId).find('.bc-trdc-boost');
+				if (adm) {
+					item.addClass('bc-trdc-boost-on').removeAttr('onclick').find('b').text('Boosted').end().find('p').text('Ends in ' + data.label);
+					if ($.fn.snackbar) { $('body').snackbar({ message: data.message }); }
+					return;
+				}
 				item.addClass('bc-trdc-boost-on').attr('onclick', 'bcOpenBoostModal(' + bcBoostPostId + ', \'topup\')')
 					.find('b').text('TRDC boost active' + (data.rank ? ' · #' + data.rank : '')).end()
 					.find('p').text(topup ? 'Tap to top up' : 'Ends in ' + data.label + ' · tap to top up');
