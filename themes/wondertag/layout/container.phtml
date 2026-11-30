@@ -2375,6 +2375,77 @@ if (mysqli_query($wo['sqlConnect'], "DESCRIBE `wondertage_settings`" )) {
 	</script>
 	<?php } ?>
 
+	<?php if ($wo['loggedin'] && (!isset($wo['config']['trdc_boost_enabled']) || $wo['config']['trdc_boost_enabled'] !== '0')) { ?>
+	<!-- TRDC Boost confirm (price is quoted and charged server-side at the live TRDC price) -->
+	<div class="modal fade" id="bc-boost-modal" role="dialog" aria-hidden="true">
+		<div class="modal-dialog modal-sm wow_mat_mdl">
+			<div class="modal-content">
+				<div class="modal-header">
+					<h4 class="modal-title">Boost with TRDC</h4>
+					<button type="button" class="close" data-dismiss="modal" aria-label="Close"><span>&times;</span></button>
+				</div>
+				<div class="modal-body">
+					<div class="bc-boost-quote">
+						<div class="bc-boost-cost"><span id="bc-boost-trdc">&hellip;</span> <small>TRDC</small></div>
+						<div class="bc-boost-sub">= $<span id="bc-boost-usd">&hellip;</span> &middot; <span id="bc-boost-hours">&hellip;</span> hours at the top of feeds</div>
+						<div class="bc-boost-meta">1 TRDC = $<span id="bc-boost-price">&hellip;</span> &middot; Your balance: <b id="bc-boost-balance">&hellip;</b> TRDC</div>
+					</div>
+					<div class="alert alert-danger" id="bc-boost-error" style="display:none;margin:12px 0 0;"></div>
+				</div>
+				<div class="modal-footer">
+					<button type="button" class="btn btn-default btn-mat" data-dismiss="modal">Cancel</button>
+					<button type="button" class="btn btn-main btn-mat" id="bc-boost-confirm" onclick="bcConfirmBoost()" disabled>Boost now</button>
+				</div>
+			</div>
+		</div>
+	</div>
+	<script>
+	var bcBoostPostId = 0;
+	function bcBoostSetError(msg) { $('#bc-boost-error').text(msg).toggle(!!msg); }
+	function bcOpenBoostModal(postId) {
+		bcBoostPostId = postId;
+		bcBoostSetError('');
+		$('#bc-boost-trdc, #bc-boost-usd, #bc-boost-hours, #bc-boost-price, #bc-boost-balance').html('&hellip;');
+		$('#bc-boost-confirm').attr('disabled', true).text('Boost now');
+		$('.tag_post_hdr_menu.open, .dropdown.open').removeClass('open');
+		$('#bc-boost-modal').modal('show');
+		$.get(Wo_Ajax_Requests_File(), { f: 'trdc_boost_post', s: 'quote', hash: $('.main_session').val() }, function (q) {
+			if (!q || q.status != 200) { bcBoostSetError((q && q.message) || 'Could not get the TRDC price. Try again.'); return; }
+			$('#bc-boost-trdc').text(parseFloat(q.trdc_cost).toLocaleString('en-US', { maximumFractionDigits: 2 }));
+			$('#bc-boost-usd').text(q.usd_cost);
+			$('#bc-boost-hours').text(q.hours);
+			$('#bc-boost-price').text(parseFloat(q.price).toPrecision(4));
+			$('#bc-boost-balance').text(parseFloat(q.balance).toLocaleString('en-US', { maximumFractionDigits: 2 }));
+			if (parseFloat(q.balance) < parseFloat(q.trdc_cost)) {
+				bcBoostSetError('Not enough TRDC in your wallet for this boost.');
+			} else {
+				$('#bc-boost-confirm').removeAttr('disabled');
+			}
+		}, 'json').fail(function () { bcBoostSetError('Network error. Try again.'); });
+	}
+	function bcConfirmBoost() {
+		if (!bcBoostPostId) return;
+		$('#bc-boost-confirm').attr('disabled', true).text('Boosting…');
+		bcBoostSetError('');
+		$.post(Wo_Ajax_Requests_File() + '?f=trdc_boost_post', { post_id: bcBoostPostId, hash: $('.main_session').val() }, function (data) {
+			if (data && data.status == 200) {
+				$('#bc-boost-modal').modal('hide');
+				var item = $('#post-' + bcBoostPostId).find('.bc-trdc-boost');
+				item.removeAttr('onclick').addClass('bc-trdc-boost-on').attr('aria-disabled', 'true')
+					.find('b').text('TRDC boost active').end().find('p').text('Ends in ' + data.hours + 'h');
+				if ($.fn.snackbar) { $('body').snackbar({ message: data.message }); }
+			} else {
+				bcBoostSetError((data && data.message) || 'Boost failed. Try again.');
+				$('#bc-boost-confirm').removeAttr('disabled').text('Boost now');
+			}
+		}, 'json').fail(function () {
+			bcBoostSetError('Network error. Try again.');
+			$('#bc-boost-confirm').removeAttr('disabled').text('Boost now');
+		});
+	}
+	</script>
+	<?php } ?>
+
 	<?php if ($wo['loggedin'] && !empty($wo['config']['trading_signals_enabled']) && $wo['config']['trading_signals_enabled'] == '1') { ?>
 	<div class="modal fade" id="bc-signal-modal" role="dialog" aria-hidden="true" style="z-index:1060;">
 		<div class="modal-dialog modal-sm">

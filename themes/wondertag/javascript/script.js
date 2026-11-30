@@ -1458,8 +1458,14 @@ function Wo_BoostPost(post_id) {
 		s: 'boost_post',
 		post_id: post_id
 	}, function (data) {
-		post.find('.boost-post').html('<svg viewBox="0 0 24 24"><path fill="currentColor" d="M16,12V4H17V2H7V4H8V12L6,14V16H11.2V22H12.8V16H18V14L16,12Z" /></svg>&nbsp;&nbsp;&nbsp;<div><b>'+data.text+'</b><p>'+p+'</p></div>');
 		post.find('.tag_post_men_disable').hide();
+		if (!data || (data.status != 200 && data.status != 300)) {
+			// Boost refused: keep the menu label as it was and say why
+			var msg = (data && data.message) ? data.message : 'This post can\'t be boosted.';
+			if ($.fn.snackbar) { $('body').snackbar({ message: msg }); } else { alert(msg); }
+			return;
+		}
+		post.find('.boost-post').html('<svg viewBox="0 0 24 24"><path fill="currentColor" d="M16,12V4H17V2H7V4H8V12L6,14V16H11.2V22H12.8V16H18V14L16,12Z" /></svg>&nbsp;&nbsp;&nbsp;<div><b>'+data.text+'</b><p>'+p+'</p></div>');
 	});
 }
 

@@ -897,6 +897,35 @@
 							</a>
 						</li>
 					<?php } ?>
+					<?php
+					/* TRDC boost: owner only, plain posts (not shared, product, ad or job) */
+					if ((!isset($wo['config']['trdc_boost_enabled']) || $wo['config']['trdc_boost_enabled'] !== '0')
+						&& !empty($wo['user']['user_id']) && $wo['story']['user_id'] == $wo['user']['user_id']
+						&& empty($wo['story']['shared_from']) && empty($wo['story']['product_id']) && empty($wo['story']['job_id']) && empty($wo['story']['ad_id'])) {
+						$bcBoostLeft  = (!empty($wo['story']['trdc_boosted']) && intval($wo['story']['trdc_boost_expires']) > time()) ? intval($wo['story']['trdc_boost_expires']) - time() : 0;
+						$bcBoostHours = max(1, intval($wo['config']['trdc_boost_duration_hours'] ?? 12));
+						$bcBoostUsd   = rtrim(rtrim(number_format(floatval($wo['config']['trdc_boost_cost_usd'] ?? 0.01), 3, '.', ''), '0'), '.');
+					?>
+						<li>
+							<?php if ($bcBoostLeft > 0) { ?>
+								<a class="bc-trdc-boost bc-trdc-boost-on" href="javascript:void(0)" aria-disabled="true">
+									<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M13 9h8L11 24v-9H4l9-15v9z"></path></svg>
+									<div>
+										<b>TRDC boost active</b>
+										<p>Ends in <?php echo $bcBoostLeft >= 3600 ? floor($bcBoostLeft / 3600) . 'h ' . floor(($bcBoostLeft % 3600) / 60) . 'm' : max(1, floor($bcBoostLeft / 60)) . 'm'; ?></p>
+									</div>
+								</a>
+							<?php } else { ?>
+								<a class="bc-trdc-boost pointer" href="javascript:void(0)" onclick="bcOpenBoostModal(<?php echo intval($wo['story']['id']); ?>)">
+									<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" class="hover_path" d="M13 10h7l-9 13v-9H4l9-13z"></path><path fill="currentColor" d="M13 9h8L11 24v-9H4l9-15v9zm-2 2V7.22L7.532 13H13v4.394L17.263 11H11z"></path></svg>
+									<div>
+										<b>Boost with TRDC</b>
+										<p>$<?php echo $bcBoostUsd; ?> in TRDC &middot; <?php echo $bcBoostHours; ?> hours at the top of feeds</p>
+									</div>
+								</a>
+							<?php } ?>
+						</li>
+					<?php } ?>
 					<?php $hr = 0; if ($wo['config']['pro'] == 1 && ($wo['story']['group_admin'] === false || $wo['story']['admin'] === true)) { ?>
 						<li>
 							<?php if ($wo['user']['is_pro'] == 0) {  ?>

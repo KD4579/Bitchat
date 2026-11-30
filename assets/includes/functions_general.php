@@ -2317,3 +2317,88 @@ function Wo_GetDynamicPlaceholder() {
 
     return $placeholders[array_rand($placeholders)];
 }
+
+/**
+ * Live TRDC price in USD, shared by the ticker proxy and the TRDC post boost.
+ * GeckoTerminal first, DexScreener as fallback; cached 60s (Redis, else cache/ file).
+ * A last good price up to 30 minutes old is used if both sources fail.
+ * Returns 0 when no trustworthy price is known; callers must then refuse to charge.
+ */
+function Bc_TrdcFetchJson($url) {
+    $ch = curl_init($url);
+    curl_setopt_array($ch, array(
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT        => 8,
+        CURLOPT_CONNECTTIMEOUT => 5,
+        CURLOPT_HTTPHEADER     => array('Accept: application/json'),
+        CURLOPT_USERAGENT      => 'Bitchat/1.0',
+    ));
+    $body = curl_exec($ch);
+    $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+    return ($code === 200 && !empty($body)) ? json_decode($body, true) : null;
+}
+function Bc_GetTrdcPriceInfo() {
+    $key  = 'trdc_usd_price';
+    $file = __DIR__ . '/../../cache/trdc_usd_price.json';
+    $now  = time();
+    $saved = null;
+    if (class_exists('BitchatCache') && BitchatCache::isEnabled()) {
+        $saved = BitchatCache::get($key);
+        if (is_string($saved)) {
+            $saved = json_decode($saved, true);
+        }
+    }
+    if (empty($saved) && is_file($file)) {
+        $saved = json_decode((string) @file_get_contents($file), true);
+    }
+    if (!empty($saved['price']) && $saved['price'] > 0 && ($now - intval($saved['time'])) < 60) {
+        return $saved;
+    }
+    $fresh = null;
+    $gecko = Bc_TrdcFetchJson('https://api.geckoterminal.com/api/v2/networks/bsc/tokens/0x39006641dB2d9C3618523a1778974c0D7e98e39d/pools?page=1');
+    if (!empty($gecko['data'][0]['attributes'])) {
+        $pool  = $gecko['data'][0]['attributes'];
+        $price = floatval(isset($pool['base_token_price_usd']) ? $pool['base_token_price_usd'] : 0);
+        if ($price > 0) {
+            $fresh = array('price' => $price, 'change24h' => floatval(isset($pool['price_change_percentage']['h24']) ? $pool['price_change_percentage']['h24'] : 0), 'source' => 'geckoterminal');
+        }
+    }
+    if ($fresh === null) {
+        $dex  = Bc_TrdcFetchJson('https://api.dexscreener.com/latest/dex/pairs/bsc/0x7b57fa13cca5093f5d724823d58503dfd02ff07c');
+        $pair = !empty($dex['pair']) ? $dex['pair'] : (!empty($dex['pairs'][0]) ? $dex['pairs'][0] : null);
+        if (!empty($pair['priceUsd']) && floatval($pair['priceUsd']) > 0) {
+            $fresh = array('price' => floatval($pair['priceUsd']), 'change24h' => floatval(isset($pair['priceChange']['h24']) ? $pair['priceChange']['h24'] : 0), 'source' => 'dexscreener');
+        }
+    }
+    if ($fresh !== null) {
+        $fresh['time'] = $now;
+        if (class_exists('BitchatCache') && BitchatCache::isEnabled()) {
+            BitchatCache::set($key, json_encode($fresh), 1800);
+        }
+        @file_put_contents($file, json_encode($fresh), LOCK_EX);
+        return $fresh;
+    }
+    if (!empty($saved['price']) && $saved['price'] > 0 && ($now - intval($saved['time'])) < 1800) {
+        $saved['stale'] = true;
+        return $saved;
+    }
+    return array('price' => 0, 'change24h' => 0, 'source' => 'none', 'time' => $now);
+}
+function Bc_GetTrdcUsdPrice() {
+    $info = Bc_GetTrdcPriceInfo();
+    return floatval($info['price']);
+}
+/** TRDC needed to boost a post for the configured USD amount; 0 if no live price. */
+function Bc_TrdcBoostQuote() {
+    global $wo;
+    $usd   = floatval(isset($wo['config']['trdc_boost_cost_usd']) && $wo['config']['trdc_boost_cost_usd'] !== '' ? $wo['config']['trdc_boost_cost_usd'] : 0.01);
+    $floor = floatval(isset($wo['config']['trdc_boost_cost']) ? $wo['config']['trdc_boost_cost'] : 0);
+    $hours = max(1, intval(isset($wo['config']['trdc_boost_duration_hours']) ? $wo['config']['trdc_boost_duration_hours'] : 12));
+    $price = Bc_GetTrdcUsdPrice();
+    $trdc  = 0;
+    if ($price > 0 && $usd > 0) {
+        $trdc = max($floor, ceil(($usd / $price) * 100) / 100);
+    }
+    return array('trdc_cost' => $trdc, 'usd_cost' => $usd, 'price' => $price, 'hours' => $hours);
+}

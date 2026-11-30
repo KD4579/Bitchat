@@ -15,6 +15,13 @@ if ($f == 'trdc_rewards') {
     }
 
     // Save boost settings
+    if (isset($_POST['trdc_boost_cost_usd'])) {
+        Wo_SaveConfig('trdc_boost_cost_usd', max(0.001, floatval($_POST['trdc_boost_cost_usd'])));
+    }
+    if (isset($_POST['trdc_boost_enabled'])) {
+        Wo_SaveConfig('trdc_boost_enabled', ($_POST['trdc_boost_enabled'] == '0') ? '0' : '1');
+    }
+    // trdc_boost_cost is now only a minimum TRDC charge (0 = none)
     if (isset($_POST['trdc_boost_cost'])) {
         Wo_SaveConfig('trdc_boost_cost', max(0, floatval($_POST['trdc_boost_cost'])));
     }

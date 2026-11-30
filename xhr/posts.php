@@ -2162,15 +2162,27 @@ if ($f == 'posts') {
     }
     if ($s == 'boost_post') {
         if (!empty($_GET['post_id']) && $wo['config']['pro'] == 1 && Wo_CheckMainSession($hash_id) === true) {
-            if (Wo_BoostPost($_GET['post_id']) == 'unboosted') {
+            $boost_result = Wo_BoostPost($_GET['post_id']);
+            if ($boost_result === 'unboosted') {
                 $data = array(
                     'status' => 300,
                     'text' => $wo['lang']['boost_post']
                 );
-            } else {
+            } else if ($boost_result === 'boosted') {
                 $data = array(
                     'status' => 200,
                     'text' => $wo['lang']['unboost_post']
+                );
+            } else {
+                // Refused (no boost slots on this plan, not the owner, ...): leave the menu as it was
+                $slots = 0;
+                if (!empty($wo['user']['is_pro']) && isset($wo['pro_packages'][$wo['user']['pro_type']]['posts_promotion'])) {
+                    $slots = intval($wo['pro_packages'][$wo['user']['pro_type']]['posts_promotion']);
+                }
+                $data = array(
+                    'status' => 400,
+                    'text' => $wo['lang']['boost_post'],
+                    'message' => ($slots < 1) ? 'Your plan has no boost slots. Upgrade to boost posts.' : 'This post can\'t be boosted.'
                 );
             }
         }

@@ -1306,3 +1306,12 @@ html.bcx:not(#_bcx1):not(#_bcx2) .bc-mob-profile-header h3 { min-width: 0; overf
     position: absolute; top: 8px; left: 50%; margin: 0 0 0 -20px;
   }
 }
+
+/* TRDC boost confirm + menu state */
+html.bcx:not(#_bcx1):not(#_bcx2) #bc-boost-modal .bc-boost-quote { text-align: center; padding: 6px 0 2px; }
+html.bcx:not(#_bcx1):not(#_bcx2) #bc-boost-modal .bc-boost-cost { font-size: 34px; font-weight: 800; letter-spacing: -.02em; color: var(--bcx-text); line-height: 1.1; }
+html.bcx:not(#_bcx1):not(#_bcx2) #bc-boost-modal .bc-boost-cost small { font-size: 15px; font-weight: 700; color: var(--bcx-accent); }
+html.bcx:not(#_bcx1):not(#_bcx2) #bc-boost-modal .bc-boost-sub { margin-top: 6px; color: var(--bcx-text-2); font-size: 14px; }
+html.bcx:not(#_bcx1):not(#_bcx2) #bc-boost-modal .bc-boost-meta { margin-top: 12px; padding: 10px 12px; border-radius: var(--bcx-r-md); background: var(--bcx-sunken); color: var(--bcx-text-3); font-size: 12.5px; }
+html.bcx:not(#_bcx1):not(#_bcx2) .bc-trdc-boost-on { cursor: default; opacity: .85; }
+html.bcx:not(#_bcx1):not(#_bcx2) .bc-trdc-boost-on svg { color: var(--bcx-accent); }
