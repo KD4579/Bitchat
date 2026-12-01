@@ -46,5 +46,13 @@
   "description": "Logo, a thin brand stripe and plain paragraphs. Feels personal; best inbox placement.",
   "subject": "A note from the Bitchat team",
   "preheader": ""
+ },
+ {
+  "key": "app_launch",
+  "name": "New app",
+  "icon": "📱",
+  "description": "Announces the Android app and home-screen install for iPhone, iPad, Windows and Mac. Links to /get-app.html.",
+  "subject": "{{FIRST_NAME}}, the new Bitchat app is here",
+  "preheader": "Get it on Android, iPhone, iPad, Windows and Mac."
  }
 ]
