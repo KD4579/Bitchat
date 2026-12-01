@@ -6916,16 +6916,19 @@ function Wo_VerfiyIP($username = '') {
     }
     $getuser   = Wo_UserData(Wo_UserIdForLogin($username));
     $get_ip    = get_ip_address();
-    $getIpInfo = fetchDataFromURL("https://ip-api.com/json/$get_ip");
-    $getIpInfo = json_decode($getIpInfo, true);
-    if ($getIpInfo['status'] == 'success' && !empty($getIpInfo['regionName']) && !empty($getIpInfo['countryCode']) && !empty($getIpInfo['timezone']) && !empty($getIpInfo['city'])) {
+    $getIpInfo = Bc_LookupIpLocation($get_ip);
+    if ($getIpInfo['status'] == 'success') {
         $create_new                  = false;
         $_SESSION['last_login_data'] = $getIpInfo;
         if (empty($getuser['last_login_data'])) {
             $create_new = true;
         } else {
-            $lastLoginData = (Array) json_decode($getuser['last_login_data']);
-            if (($getIpInfo['regionName'] != $lastLoginData['regionName']) || ($getIpInfo['countryCode'] != $lastLoginData['countryCode']) || ($getIpInfo['timezone'] != $lastLoginData['timezone']) || ($getIpInfo['city'] != $lastLoginData['city'])) {
+            $lastLoginData = (Array) json_decode(html_entity_decode($getuser['last_login_data'], ENT_QUOTES, 'UTF-8'));
+            // Only a change of country is "unusual": mobile networks move between cities all day,
+            // and different lookup services name cities differently.
+            if (empty($lastLoginData['countryCode'])) {
+                $create_new = true;
+            } else if (strtoupper($lastLoginData['countryCode']) !== $getIpInfo['countryCode']) {
                 if ($getuser['two_factor_method'] != 'two_factor') {
                     return false;
                 }

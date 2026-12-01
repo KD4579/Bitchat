@@ -2584,3 +2584,38 @@ function Bc_SendAdminBoostEmail($ownerId, $postUrl, $lengthLabel) {
     ));
     return $ok ? 'sent' : 'failed';
 }
+
+/**
+ * Country of an IP address, for the unusual-login check. ip-api.com refuses HTTPS on its free
+ * plan, which left the check silently off; GeoJS is used instead. Returns the keys the old code
+ * stored (status, countryCode, timezone, city, regionName) or array('status' => 'fail').
+ */
+function Bc_LookupIpLocation($ip) {
+    $fail = array('status' => 'fail');
+    if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+        return $fail;
+    }
+    $ch = curl_init('https://get.geojs.io/v1/ip/geo/' . $ip . '.json');
+    curl_setopt_array($ch, array(
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_CONNECTTIMEOUT => 3,
+        CURLOPT_TIMEOUT        => 4, // never hold up a login for long
+        CURLOPT_USERAGENT      => 'Bitchat/1.0',
+    ));
+    $body = curl_exec($ch);
+    $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+    $d = ($code === 200) ? json_decode((string) $body, true) : null;
+    if (empty($d['country_code']) || strlen($d['country_code']) !== 2) {
+        return $fail;
+    }
+    return array(
+        'status'      => 'success',
+        'countryCode' => strtoupper($d['country_code']),
+        'country'     => isset($d['country']) ? $d['country'] : '',
+        'regionName'  => isset($d['region']) ? $d['region'] : '',
+        'city'        => isset($d['city']) ? $d['city'] : '',
+        'timezone'    => isset($d['timezone']) ? $d['timezone'] : '',
+        'query'       => $ip,
+    );
+}

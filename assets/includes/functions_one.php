@@ -856,10 +856,10 @@ function Wo_RegisterUser($registration_data, $invited = false) {
         $ip = $get_ip;
     }
     if ($wo['config']['login_auth'] == 1) {
-        $getIpInfo = fetchDataFromURL("https://ip-api.com/json/$get_ip");
-        $getIpInfo = json_decode($getIpInfo, true);
-        if ($getIpInfo['status'] == 'success' && !empty($getIpInfo['regionName']) && !empty($getIpInfo['countryCode']) && !empty($getIpInfo['timezone']) && !empty($getIpInfo['city'])) {
-            $registration_data['last_login_data'] = json_encode($getIpInfo);
+        $getIpInfo = Bc_LookupIpLocation($ip);
+        if ($getIpInfo['status'] == 'success') {
+            // escaped: the INSERT below quotes values directly (a city like L'Aquila would break it)
+            $registration_data['last_login_data'] = mysqli_real_escape_string($sqlConnect, json_encode($getIpInfo));
         }
     }
     $registration_data['registered'] = date('n') . '/' . date("Y");

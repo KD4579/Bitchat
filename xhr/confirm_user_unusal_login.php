@@ -123,9 +123,8 @@ if ($f == 'confirm_user_unusal_login') {
             if (!empty($_SESSION['last_login_data'])) {
                 $update_user = $db->where('user_id', $user_id)->update(T_USERS, array('last_login_data' => json_encode($_SESSION['last_login_data'])));
             } else if (!empty(get_ip_address())) {
-                $getIpInfo = fetchDataFromURL("https://ip-api.com/json/" .  get_ip_address());
-                $getIpInfo = json_decode($getIpInfo, true);
-                if ($getIpInfo['status'] == 'success' && !empty($getIpInfo['regionName']) && !empty($getIpInfo['countryCode']) && !empty($getIpInfo['timezone']) && !empty($getIpInfo['city'])) {
+                $getIpInfo = Bc_LookupIpLocation(get_ip_address());
+                if ($getIpInfo['status'] == 'success') {
                     $update_user = $db->where('user_id', $user_id)->update(T_USERS, array('last_login_data' => json_encode($getIpInfo)));
                 }
             }
