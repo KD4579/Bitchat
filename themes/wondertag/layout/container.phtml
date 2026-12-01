@@ -31,6 +31,7 @@ if (mysqli_query($wo['sqlConnect'], "DESCRIBE `wondertage_settings`" )) {
 		<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 
 		<link rel="apple-touch-icon" href="<?php echo $wo['config']['theme_url'];?>/img/icon.png">
+		<link rel="manifest" href="<?php echo rtrim($wo['config']['site_url'], '/');?>/manifest.json">
 		<meta name="apple-mobile-web-app-capable" content="yes">
 		<meta name="apple-mobile-web-app-title" content="<?php echo $wo['config']['siteName'];?>">
 

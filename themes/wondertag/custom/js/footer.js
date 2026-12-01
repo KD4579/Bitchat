@@ -391,12 +391,26 @@ if (marketStrip) {
    Random bg + font color from 15 presets each appearance.
    Also captures beforeinstallprompt for native PWA install.
    SKIPPED entirely when running inside the Bitchat Android app. */
+/* The Android app release, used by the install popup and the in-app update banner.
+   published:false hides the APK download and the update banner. */
+window.BC_APK = {
+    version: '1.0.4',
+    url: '/upload/Bitchat-v1.0.4.apk',
+    size: '2.5 MB',
+    published: false
+};
+
 document.addEventListener('DOMContentLoaded', function() {
     var popup = document.getElementById('bc-install-popup');
     if (!popup) return;
 
     /* Don't show install popup if already inside the app */
     if (navigator.userAgent.indexOf('BitchatApp') !== -1) return;
+
+    /* Already installed to the home screen */
+    if (navigator.standalone || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)) return;
+
+    window.addEventListener('appinstalled', function() { markDone(); });
 
     /* Capture native PWA install prompt */
     var deferredPWAPrompt = null;
@@ -483,12 +497,17 @@ document.addEventListener('DOMContentLoaded', function() {
         }, 300 + SHOW_DURATION);
     }
 
-    function dismiss() {
-        localStorage.setItem(KEY, '1');
+    /* Never show again: installed, downloaded, read the steps, or closed with X */
+    function markDone() { localStorage.setItem(KEY, '1'); }
+
+    /* Hide for now; unless markDone() was called it comes back another day */
+    function hidePopup() {
         if (hideTimer) clearTimeout(hideTimer);
         popup.classList.remove('bc-install-visible');
         setTimeout(function() { popup.style.display = 'none'; }, 300);
     }
+
+    function dismiss() { markDone(); hidePopup(); }
 
     /* Show styled install guide modal for non-PWA browsers */
     function showInstallGuide() {
@@ -535,7 +554,7 @@ document.addEventListener('DOMContentLoaded', function() {
             setTimeout(function() { overlay.remove(); }, 250);
         }
         overlay.querySelector('.bc-ig-close').addEventListener('click', closeGuide);
-        overlay.querySelector('.bc-ig-done').addEventListener('click', closeGuide);
+        overlay.querySelector('.bc-ig-done').addEventListener('click', function() { markDone(); closeGuide(); });
         overlay.addEventListener('click', function(e) {
             if (e.target === overlay) closeGuide();
         });
@@ -546,6 +565,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     /* Android install choice modal — PWA-first approach with APK fallback */
     function showAndroidInstallChoice() {
+        if (!window.BC_APK.published) { showInstallGuide(); return; }
         if (document.getElementById('bc-android-install-modal')) return;
 
         var overlay = document.createElement('div');
@@ -600,14 +620,15 @@ document.addEventListener('DOMContentLoaded', function() {
                         '<div class="bc-ig-step"><span class="bc-ig-num">3</span><span>Open the downloaded file and tap <b>Install</b></span></div>' +
                         '<div class="bc-ig-step"><span class="bc-ig-num">4</span><span>If asked, enable <b>"Install unknown apps"</b> for Chrome</span></div>' +
                     '</div>' +
-                    '<button class="bc-ig-done" id="bc-apk-download-go" style="background:#6C5CFF;color:#fff;width:100%;margin-top:12px;">Download Bitchat App (2.5 MB)</button>' +
+                    '<button class="bc-ig-done" id="bc-apk-download-go" style="background:#6C5CFF;color:#fff;width:100%;margin-top:12px;">Download Bitchat App (' + window.BC_APK.size + ')</button>' +
                     '<button class="bc-ig-done" style="background:transparent;border:1px solid #ddd;color:#666;width:100%;margin-top:8px;" id="bc-apk-cancel">Cancel</button>' +
                 '</div>';
             document.body.appendChild(warn);
             requestAnimationFrame(function() { warn.classList.add('bc-ig-in'); });
 
             warn.querySelector('#bc-apk-download-go').addEventListener('click', function() {
-                window.location.href = '/upload/Bitchat-v1.0.3.apk';
+                markDone();
+                window.location.href = window.BC_APK.url;
                 warn.classList.add('bc-ig-out');
                 setTimeout(function() { warn.remove(); }, 250);
             });
@@ -626,7 +647,7 @@ document.addEventListener('DOMContentLoaded', function() {
     /* Install button — Android gets PWA first (no warnings), APK as fallback.
        iOS gets PWA, desktop gets PWA. */
     document.getElementById('bc-install-btn').addEventListener('click', function() {
-        dismiss();
+        hidePopup();
         var ua = navigator.userAgent.toLowerCase();
         var isAndroid = ua.indexOf('android') > -1;
 
@@ -635,7 +656,9 @@ document.addEventListener('DOMContentLoaded', function() {
             deferredPWAPrompt.prompt();
             deferredPWAPrompt.userChoice.then(function(choice) {
                 deferredPWAPrompt = null;
-                if (choice.outcome === 'dismissed') {
+                if (choice.outcome === 'accepted') {
+                    markDone();
+                } else if (window.BC_APK.published) {
                     /* User declined PWA — offer APK as fallback */
                     showAndroidInstallChoice();
                 }
@@ -646,7 +669,10 @@ document.addEventListener('DOMContentLoaded', function() {
         } else if (deferredPWAPrompt) {
             /* Native PWA Add to Home Screen */
             deferredPWAPrompt.prompt();
-            deferredPWAPrompt.userChoice.then(function() { deferredPWAPrompt = null; });
+            deferredPWAPrompt.userChoice.then(function(choice) {
+                deferredPWAPrompt = null;
+                if (choice.outcome === 'accepted') markDone();
+            });
         } else {
             /* Fallback: show styled install guide (iOS, desktop) */
             showInstallGuide();
@@ -670,8 +696,9 @@ document.addEventListener('DOMContentLoaded', function() {
    compared to the version string in the app's user agent.
    Shows every page load until user updates. */
 (function() {
-    var LATEST_VERSION = '1.0.3'; /* ← bump this when you upload a new APK */
-    var APK_URL = '/upload/Bitchat-v1.0.3.apk'; /* ← update filename too */
+    if (!window.BC_APK || !window.BC_APK.published) return;
+    var LATEST_VERSION = window.BC_APK.version; /* set in window.BC_APK (Part 3) */
+    var APK_URL = window.BC_APK.url;
 
     var ua = navigator.userAgent;
     var match = ua.match(/BitchatApp\/([\d.]+)/);
