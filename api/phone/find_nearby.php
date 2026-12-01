@@ -99,7 +99,7 @@ if ($type == 'find_nearby') {
                 $is_new = true;
             }
             if ($is_new == true) {
-                $array = array('lat' => $lat, 'lng' => $lng);
+                $array = array('lat' => $lat, 'lng' => $lng, 'last_location_update' => time());
                 $update = Wo_UpdateUserData($user_id, $array);
             }
             if (!empty($_POST['search_key'])) {

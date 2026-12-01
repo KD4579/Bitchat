@@ -20,7 +20,7 @@ $update_lat = (!empty($_POST['lat'])) ? $_POST['lat'] : false;
 $update_lng = (!empty($_POST['lng'])) ? $_POST['lng'] : false;
 
 if (!empty($update_lat) && !empty($update_lng)) {
-    $array = array('lat' => $update_lat, 'lng' => $update_lng);
+    $array = array('lat' => $update_lat, 'lng' => $update_lng, 'last_location_update' => time());
     $update = Wo_UpdateUserData($wo['user']['user_id'], $array);
 }
 

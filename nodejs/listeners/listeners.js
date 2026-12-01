@@ -2846,6 +2846,8 @@ module.exports.registerListeners = async (socket, io, ctx) => {
     
 
     // ========== Nearby Users Live Map ==========
+    // Positions shown to other people are rounded to about 1 km
+    const roughCoord = (v) => Math.round(parseFloat(v) * 100) / 100;
     socket.on("join_nearby_page", async (data) => {
         let user_id = ctx.userHashUserId[data.user_id];
         if (!user_id) return;
@@ -2859,8 +2861,8 @@ module.exports.registerListeners = async (socket, io, ctx) => {
             if (userData && userData.lat !== "0" && userData.lng !== "0") {
                 socket.to("nearby_page").emit("nearby_user_online", {
                     user_id: userData.user_id,
-                    lat: userData.lat,
-                    lng: userData.lng,
+                    lat: roughCoord(userData.lat),
+                    lng: roughCoord(userData.lng),
                     name: (userData.first_name || '') + " " + (userData.last_name || ''),
                     avatar: userData.avatar,
                     online: true
@@ -2892,8 +2894,8 @@ module.exports.registerListeners = async (socket, io, ctx) => {
             if (!userData || userData.share_my_location != 1) return;
             socket.to("nearby_page").emit("nearby_user_moved", {
                 user_id: userData.user_id,
-                lat: lat,
-                lng: lng,
+                lat: roughCoord(lat),
+                lng: roughCoord(lng),
                 name: (userData.first_name || '') + " " + (userData.last_name || ''),
                 avatar: userData.avatar,
                 online: true

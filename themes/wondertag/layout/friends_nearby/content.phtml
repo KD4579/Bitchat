@@ -86,8 +86,8 @@ navigator.permissions && navigator.permissions.query({name: 'geolocation'}).then
 											<h4><?php echo $wo['lang']['location_dist'];?> (km)</h4>
 											<div class="select-nearby-users-distance">
 												<form class="valign">
-													<input type="range" class="cusrange" id="nearby-users-distance" name="amountRange" onchange="Wo_LoadNearByUsers();" value="0" min="1" max="1000" oninput="this.form.amountInput.value=this.value">
-													<input type="number" name="amountInput" min="1" max="1000" value="1" oninput="this.form.amountRange.value=this.value" readonly id="cusrange-reader"/>
+													<input type="range" class="cusrange" id="nearby-users-distance" name="amountRange" onchange="Wo_LoadNearByUsers();" value="50" min="1" max="1000" oninput="this.form.amountInput.value=this.value">
+													<input type="number" name="amountInput" min="1" max="1000" value="50" oninput="this.form.amountRange.value=this.value" readonly id="cusrange-reader"/>
 												</form>
 											</div>
 										</div>
@@ -113,14 +113,14 @@ navigator.permissions && navigator.permissions.query({name: 'geolocation'}).then
 								</button>
 							</div>
 							<?php
-								// Nearby Now: users within 1km
-								$nearby_now_users = Wo_GetNearbyUsers(array('distance' => 1, 'limit' => 10));
+								// Nearby Now: within about 1 km, seen and located in the last 24 hours
+								$nearby_now_users = Wo_GetNearbyUsers(array('distance' => 1, 'limit' => 10, 'active_within' => 86400));
 								if (!empty($nearby_now_users) && count($nearby_now_users) > 0) { ?>
 								<div class="wow_content mb-15 bc-nearby-now-section" style="background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%); border-radius: 12px; padding: 16px; margin-bottom: 16px;">
 									<h4 style="margin: 0 0 12px 0; font-weight: 600; display: flex; align-items: center; gap: 8px;">
 										<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="#0ea5e9"><path d="M12,11.5A2.5,2.5 0 0,1 9.5,9A2.5,2.5 0 0,1 12,6.5A2.5,2.5 0 0,1 14.5,9A2.5,2.5 0 0,1 12,11.5M12,2A7,7 0 0,0 5,9C5,14.25 12,22 12,22C12,22 19,14.25 19,9A7,7 0 0,0 12,2Z"/></svg>
 										Nearby Now
-										<span style="font-size: 12px; color: #64748b; font-weight: 400;">within 1km</span>
+										<span style="font-size: 12px; color: #64748b; font-weight: 400;">about 1 km, active in the last 24 hours</span>
 									</h4>
 									<div class="nearby-now-users" style="display: flex; flex-wrap: wrap; gap: 12px;">
 										<?php foreach ($nearby_now_users as $nn_user) { ?>
@@ -132,7 +132,7 @@ navigator.permissions && navigator.permissions.query({name: 'geolocation'}).then
 												<a href="<?php echo $nn_user['user_data']['url'];?>" data-ajax="?link1=timeline&u=<?php echo $nn_user['user_data']['username'];?>" style="font-weight: 600; font-size: 14px; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
 													<?php echo $nn_user['user_data']['name']; ?>
 												</a>
-												<span style="font-size: 12px; color: #64748b;"><?php echo number_format($nn_user['distance'], 2); ?> km</span>
+												<span style="font-size: 12px; color: #64748b;"><?php echo $nn_user['distance_label']; ?> &middot; <?php echo $nn_user['active_label']; ?></span>
 											</div>
 											<button class="btn btn-sm btn-main wave-btn" onclick="Wo_SendWave(<?php echo $nn_user['user_data']['id'];?>, this);">
 												<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M7.03 4.95L3.49 8.49c-3.32 3.32-3.32 8.7 0 12.02s8.7 3.32 12.02 0l6.01-6.01a2.517 2.517 0 00-.39-3.86l.39-.39c.97-.97.97-2.56 0-3.54-.16-.16-.35-.3-.54-.41a2.497 2.497 0 00-3.54-3.54l-.41-.41a2.514 2.514 0 00-3.54 0l-.95.95c-.29-.1-.59-.16-.91-.16-.68 0-1.3.28-1.75.72L7.03 4.95z"/></svg>
@@ -145,14 +145,14 @@ navigator.permissions && navigator.permissions.query({name: 'geolocation'}).then
 							<?php } ?>
 							<div class="wow_frnd_usr" id="nearby_users_list">
 								<?php
-									$nearby_users = Wo_GetNearbyUsers(array('country' => $wo['user']['country_id']));
+									$nearby_users = Wo_GetNearbyUsers(array('distance' => 50));
 									if (count($nearby_users) > 0) {
 										foreach ($nearby_users as $wo['UsersList']) {
 											echo Wo_LoadPage('friends_nearby/includes/user-list');
 										}
 									}
 									else{
-										echo '<div class="empty_state"><svg height="512" viewBox="0 0 32 32" width="512" xmlns="http://www.w3.org/2000/svg"><path d="m26 32h-20c-3.314 0-6-2.686-6-6v-20c0-3.314 2.686-6 6-6h20c3.314 0 6 2.686 6 6v20c0 3.314-2.686 6-6 6z" fill="#fff9dd"/><g fill="#ffe777"><circle cx="10.667" cy="14.917" r="1.333"/><path d="m12.447 17.183c-.673.507-1.113 1.32-1.113 2.233v.167h-2.834c-.273 0-.5-.227-.5-.5v-.333c0-1.013.82-1.833 1.833-1.833h1.667c.347 0 .673.1.947.266z"/><circle cx="21.333" cy="14.917" r="1.333"/><path d="m24 18.75v.333c0 .273-.227.5-.5.5h-2.833v-.167c0-.913-.44-1.727-1.113-2.233.273-.167.6-.267.947-.267h1.667c1.012.001 1.832.821 1.832 1.834z"/></g><circle cx="16" cy="14.583" fill="#ffd200" r="2"/><path d="m17.833 17.583h-3.667c-1.011 0-1.833.822-1.833 1.833v1c0 .276.224.5.5.5h6.333c.276 0 .5-.224.5-.5v-1c.001-1.01-.822-1.833-1.833-1.833z" fill="#ffd200"/></svg>' . $wo['lang']['no_users_found'] . '</div>';
+										echo Wo_LoadPage('friends_nearby/includes/empty');
 									}
 								?>
 							</div>
@@ -366,6 +366,7 @@ if (typeof socket !== 'undefined' && socket !== null) {
 	        }));
 	    <?php } ?>
 	}
+	var bcNearbyEmpty = <?php echo json_encode(Wo_LoadPage('friends_nearby/includes/empty')); ?>;
 	function Wo_LoadNearByUsers(self = false){
 		var relship  = $(".nearby-users-relationship-collapse").find('.active').attr('data-relation-ship');
 		var status   = $(".nearby-users-status-collapse").find('.active').attr('data-nearby-user-status');
@@ -401,8 +402,7 @@ if (typeof socket !== 'undefined' && socket !== null) {
 	        	$("#load_more_nearby_users").html('<span><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path fill="currentColor" d="M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z"></path></svg></span> <?php echo $wo['lang']['load_more']; ?>');
 	        }
 	        else{
-	        	scrollToTop();
-	        	$("#nearby_users_list").html('<div class="empty_state"><svg height="512" viewBox="0 0 32 32" width="512" xmlns="http://www.w3.org/2000/svg"><path d="m26 32h-20c-3.314 0-6-2.686-6-6v-20c0-3.314 2.686-6 6-6h20c3.314 0 6 2.686 6 6v20c0 3.314-2.686 6-6 6z" fill="#fff9dd"/><g fill="#ffe777"><circle cx="10.667" cy="14.917" r="1.333"/><path d="m12.447 17.183c-.673.507-1.113 1.32-1.113 2.233v.167h-2.834c-.273 0-.5-.227-.5-.5v-.333c0-1.013.82-1.833 1.833-1.833h1.667c.347 0 .673.1.947.266z"/><circle cx="21.333" cy="14.917" r="1.333"/><path d="m24 18.75v.333c0 .273-.227.5-.5.5h-2.833v-.167c0-.913-.44-1.727-1.113-2.233.273-.167.6-.267.947-.267h1.667c1.012.001 1.832.821 1.832 1.834z"/></g><circle cx="16" cy="14.583" fill="#ffd200" r="2"/><path d="m17.833 17.583h-3.667c-1.011 0-1.833.822-1.833 1.833v1c0 .276.224.5.5.5h6.333c.276 0 .5-.224.5-.5v-1c.001-1.01-.822-1.833-1.833-1.833z" fill="#ffd200"/></svg> <?php echo $wo['lang']['no_users_found']; ?></div>');
+	        	$("#nearby_users_list").html(bcNearbyEmpty);
 	        } 
 	        if (self) {
 				Wo_progressIconLoader($(self));

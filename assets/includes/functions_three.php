@@ -6273,80 +6273,96 @@ function Wo_GetUserCountryName($user_data = array()) {
     }
     return $user_from;
 }
+/* Friends Nearby: only members active recently with a recent location, nearest first.
+ * Positions are rounded to 2 decimals (about 1 km) before any distance is worked out or
+ * returned, so nobody's exact location leaves the server. */
+function Bc_NearbyDistanceSql($lat, $lng, $alias) {
+    $lat = floatval($lat);
+    $lng = floatval($lng);
+    return "(6371 * acos(LEAST(1, cos(radians({$lat})) * cos(radians(ROUND({$alias}.lat, 2)))
+        * cos(radians(ROUND({$alias}.lng, 2)) - radians({$lng}))
+        + sin(radians({$lat})) * sin(radians(ROUND({$alias}.lat, 2))))))";
+}
+/** Shares location, in good standing, and both seen and located within the last $within seconds. */
+function Bc_NearbyFreshSql($alias, $within = 2592000) {
+    $since = time() - max(60, intval($within));
+    return "{$alias}.active = '1' AND {$alias}.banned = '0' AND {$alias}.share_my_location = 1
+        AND {$alias}.lat <> '0' AND {$alias}.lng <> '0' AND {$alias}.lat <> '' AND {$alias}.lng <> ''
+        AND {$alias}.lastseen > {$since} AND {$alias}.last_location_update > {$since}";
+}
+function Bc_NearbyDistanceLabel($km) {
+    return ($km < 1) ? 'Under 1 km away' : 'About ' . number_format(round($km)) . ' km away';
+}
+/** WHERE clause and distance limit shared by the list and the count; null if the viewer has no location. */
+function Bc_NearbyFilter($args) {
+    global $wo;
+    $args = array_merge(array('gender' => false, 'name' => false, 'distance' => false, 'relship' => false,
+        'status' => false, 'active_within' => 2592000), $args);
+    $user = intval($wo['user']['user_id']);
+    if (empty(floatval($wo['user']['lat'])) && empty(floatval($wo['user']['lng']))) {
+        return null;
+    }
+    $distance = (is_numeric($args['distance']) && $args['distance'] > 0) ? floatval($args['distance']) : 50;
+    $where = "u.user_id <> {$user} AND " . Bc_NearbyFreshSql('u', $args['active_within']);
+    if ($args['name']) {
+        $name = Wo_Secure($args['name']);
+        $where .= " AND (u.username LIKE '%$name%' OR u.first_name LIKE '%$name%' OR u.last_name LIKE '%$name%')";
+    }
+    if ($args['status'] !== false && $args['status'] !== '') {
+        $online = time() - 60;
+        if ($args['status'] == 1) {
+            $where .= " AND u.lastseen > {$online}";
+        } else if ($args['status'] == 0) {
+            $where .= " AND u.lastseen < {$online}";
+        }
+    }
+    if ($args['relship'] && in_array($args['relship'], array_keys($wo['relationship']))) {
+        $where .= " AND u.relationship_id = '" . Wo_Secure($args['relship']) . "'";
+    }
+    if ($args['gender'] && in_array($args['gender'], array_keys($wo['genders']))) {
+        $where .= " AND u.gender = '" . Wo_Secure($args['gender']) . "'";
+    }
+    // Discovery list: people already followed or following are left out
+    $f = T_FOLLOWERS;
+    $where .= " AND u.user_id NOT IN (SELECT follower_id FROM {$f} WHERE follower_id <> {$user} AND following_id = {$user} AND active = '1')
+        AND u.user_id NOT IN (SELECT following_id FROM {$f} WHERE follower_id = {$user} AND following_id <> {$user} AND active = '1')";
+    return array($where, $distance);
+}
 function Wo_GetNearbyUsers($args = array()) {
     global $wo, $sqlConnect;
     if ($wo['loggedin'] == false || empty($args)) {
         return false;
     }
-    $options      = array(
-        "offset" => false,
-        "gender" => false,
-        "name" => false,
-        "distance" => false,
-        "relship" => false,
-        "status" => false,
-        "limit" => 20
-    );
-    $args         = array_merge($options, $args);
-    $offset       = Wo_Secure($args['offset']);
-    $gender       = Wo_Secure($args['gender']);
-    $name         = Wo_Secure($args['name']);
-    $loc_distance = Wo_Secure($args['distance']);
-    $status       = Wo_Secure($args['status']);
-    $relship      = Wo_Secure($args['relship']);
-    $limit        = Wo_Secure($args['limit']);
-    $unit         = 6371;
-    $user_lat     = $wo['user']['lat'];
-    $user_lng     = $wo['user']['lng'];
-    $user         = $wo['user']['user_id'];
-    $t_users      = T_USERS;
-    $t_followers  = T_FOLLOWERS;
-    $distance     = 100;
-    $data         = array();
-    $sub_sql      = "";
-    if ($loc_distance && is_numeric($loc_distance) && $loc_distance > 0) {
-        $distance = $loc_distance;
+    $filter = Bc_NearbyFilter($args);
+    if ($filter === null) {
+        return array();
     }
-    if ($name) {
-        $name = Wo_Secure($name);
-        $sub_sql .= " AND (`username` LIKE '%$name%' OR `first_name` LIKE '%$name%' OR `last_name` LIKE '%$name%') ";
+    list($where, $distance) = $filter;
+    $limit  = isset($args['limit']) ? max(1, min(100, intval($args['limit']))) : 20;
+    $offset = !empty($args['offset']) ? max(0, intval($args['offset'])) : 0; // user_id of the last row already shown
+    $t_users = T_USERS;
+    $dist   = Bc_NearbyDistanceSql($wo['user']['lat'], $wo['user']['lng'], 'u');
+    $after  = '';
+    if ($offset > 0) {
+        $cursor = "(SELECT " . Bc_NearbyDistanceSql($wo['user']['lat'], $wo['user']['lng'], 'c') . " FROM {$t_users} c WHERE c.user_id = {$offset})";
+        $after  = " AND (distance > {$cursor} OR (distance = {$cursor} AND user_id > {$offset}))";
     }
-    if (isset($status) && $status != false) {
-        if ($status == 1) {
-            $time = time() - 60;
-            $sub_sql .= " AND `lastseen` > '$time'";
-        } else if ($status == 0) {
-            $time = time() - 60;
-            $sub_sql .= " AND `lastseen` < '$time'";
+    $query = mysqli_query($sqlConnect, "SELECT u.user_id, {$dist} AS distance FROM {$t_users} u WHERE {$where}
+        HAVING distance < {$distance}{$after} ORDER BY distance ASC, user_id ASC LIMIT {$limit}");
+    $data = array();
+    while ($query && ($row = mysqli_fetch_assoc($query))) {
+        $user = Wo_UserData($row['user_id']);
+        if (empty($user)) {
+            continue;
         }
-    }
-    if ($relship && in_array($relship, array_keys($wo['relationship']))) {
-        $sub_sql .= " AND `relationship_id`  = '$relship' ";
-    }
-    if ($offset && is_numeric($offset) && $offset > 0) {
-        $sub_sql .= " AND `user_id` <  '$offset' AND `user_id` <> '$offset' ";
-    }
-    if ($gender && in_array($gender, array_keys($wo['genders']))) {
-        $sub_sql .= " AND `gender` = '$gender' ";
-    }
-    $sql   = "
-    SELECT `user_id`, ( {$unit} * acos(cos(radians('$user_lat'))  *
-    cos(radians(lat)) * cos(radians(lng) - radians('$user_lng')) +
-    sin(radians('$user_lat')) * sin(radians(lat ))) ) AS distance
-    FROM $t_users WHERE `user_id` <> '$user'   {$sub_sql}
-    AND `user_id` NOT IN (SELECT `follower_id` FROM $t_followers WHERE `follower_id` <> {$user} AND `following_id` = {$user} AND `active` = '1')
-    AND `user_id` NOT IN (SELECT `following_id` FROM $t_followers WHERE `follower_id` = {$user} AND `following_id` <> {$user} AND `active` = '1')
-    AND `lat` <> 0 AND `lng` <> 0
-    AND `share_my_location` = 1
-    HAVING distance < '$distance' ORDER BY `user_id` DESC LIMIT 0, $limit ";
-    $query = mysqli_query($sqlConnect, $sql);
-    if ($query && mysqli_num_rows($query)) {
-        while ($fetched_data = mysqli_fetch_assoc($query)) {
-            $fetched_data['user_data']        = Wo_UserData($fetched_data['user_id']);
-            $fetched_data['user_data']['age'] = Wo_GetUserCountryName($fetched_data['user_data']);
-            $fetched_data['user_geoinfo']     = $fetched_data['user_data']['lat'] . ',' . $fetched_data['user_data']['lng'];
-            $data[] = $fetched_data;
-        }
+        $user['lat']              = round(floatval($user['lat']), 2);
+        $user['lng']              = round(floatval($user['lng']), 2);
+        $user['age']              = Wo_GetUserCountryName($user);
+        $row['user_data']         = $user;
+        $row['user_geoinfo']      = $user['lat'] . ',' . $user['lng'];
+        $row['distance_label']    = Bc_NearbyDistanceLabel($row['distance']);
+        $row['active_label']      = ($user['lastseen'] > time() - 60) ? 'Online now' : 'Active ' . Wo_Time_Elapsed_String($user['lastseen']);
+        $data[] = $row;
     }
     return $data;
 }
@@ -6355,68 +6371,13 @@ function Wo_GetNearbyUsersCount($args = array()) {
     if ($wo['loggedin'] == false || empty($args)) {
         return false;
     }
-    $options      = array(
-        "offset" => false,
-        "gender" => false,
-        "name" => false,
-        "distance" => false,
-        "relship" => false,
-        "status" => false,
-        "limit" => 20
-    );
-    $args         = array_merge($options, $args);
-    $offset       = Wo_Secure($args['offset']);
-    $gender       = Wo_Secure($args['gender']);
-    $name         = Wo_Secure($args['name']);
-    $loc_distance = Wo_Secure($args['distance']);
-    $status       = Wo_Secure($args['status']);
-    $relship      = Wo_Secure($args['relship']);
-    $limit        = Wo_Secure($args['limit']);
-    $unit         = 6371;
-    $user_lat     = $wo['user']['lat'];
-    $user_lng     = $wo['user']['lng'];
-    $user         = $wo['user']['user_id'];
-    $t_users      = T_USERS;
-    $t_followers  = T_FOLLOWERS;
-    $distance     = 100;
-    $data         = array();
-    $sub_sql      = "";
-    if ($loc_distance && is_numeric($loc_distance) && $loc_distance > 0) {
-        $distance = $loc_distance;
+    $filter = Bc_NearbyFilter($args);
+    if ($filter === null) {
+        return 0;
     }
-    if ($name) {
-        $name = Wo_Secure($name);
-        $sub_sql .= " AND (`username` LIKE '%$name%' OR `first_name` LIKE '%$name%' OR `last_name` LIKE '%$name%') ";
-    }
-    if (isset($status) && $status != false) {
-        if ($status == 1) {
-            $time = time() - 60;
-            $sub_sql .= " AND `lastseen` > '$time'";
-        } else if ($status == 0) {
-            $time = time() - 60;
-            $sub_sql .= " AND `lastseen` < '$time'";
-        }
-    }
-    if ($relship && in_array($relship, array_keys($wo['relationship']))) {
-        $sub_sql .= " AND `relationship_id`  = '$relship' ";
-    }
-    if ($offset && is_numeric($offset) && $offset > 0) {
-        $sub_sql .= " AND `user_id` <  '$offset' AND `user_id` <> '$offset' ";
-    }
-    if ($gender && in_array($gender, array_keys($wo['genders']))) {
-        $sub_sql .= " AND `gender` = '$gender' ";
-    }
-    $sql   = "
-    SELECT COUNT(user_id), ( {$unit} * acos(cos(radians('$user_lat'))  *
-    cos(radians(lat)) * cos(radians(lng) - radians('$user_lng')) +
-    sin(radians('$user_lat')) * sin(radians(lat ))) ) AS distance
-    FROM $t_users WHERE `user_id` <> '$user'   {$sub_sql}
-    AND `user_id` NOT IN (SELECT `follower_id` FROM $t_followers WHERE `follower_id` <> {$user} AND `following_id` = {$user} AND `active` = '1')
-    AND `user_id` NOT IN (SELECT `following_id` FROM $t_followers WHERE `follower_id` = {$user} AND `following_id` <> {$user} AND `active` = '1')
-    AND `lat` <> 0 AND `lng` <> 0
-    AND `share_my_location` = 1 GROUP BY user_id
-    HAVING distance < '$distance' ORDER BY `user_id` DESC ";
-    $query = mysqli_query($sqlConnect, $sql);
+    list($where, $distance) = $filter;
+    $dist  = Bc_NearbyDistanceSql($wo['user']['lat'], $wo['user']['lng'], 'u');
+    $query = mysqli_query($sqlConnect, "SELECT u.user_id, {$dist} AS distance FROM " . T_USERS . " u WHERE {$where} HAVING distance < {$distance}");
     return $query ? mysqli_num_rows($query) : 0;
 }
 function Wo_CheckNearbyProximityNotifications($notification_distance = 10) {
@@ -6427,11 +6388,9 @@ function Wo_CheckNearbyProximityNotifications($notification_distance = 10) {
     $cutoff    = time() - 7200; // 2 hours
 
     // Get users with recent location updates who share location
-    $sql = "SELECT user_id, lat, lng FROM {$t_users}
-            WHERE lat <> '0' AND lng <> '0'
-            AND share_my_location = 1
-            AND last_location_update > {$cutoff}
-            AND active = '1'
+    $sql = "SELECT u.user_id, u.lat, u.lng FROM {$t_users} u
+            WHERE " . Bc_NearbyFreshSql('u') . "
+            AND u.last_location_update > {$cutoff}
             LIMIT 500";
     $query = mysqli_query($sqlConnect, $sql);
     if (!$query || mysqli_num_rows($query) == 0) {
@@ -6458,9 +6417,7 @@ function Wo_CheckNearbyProximityNotifications($notification_distance = 10) {
             sin(radians('{$user_lat}')) * sin(radians(u.lat)))) AS distance
             FROM {$t_users} u
             WHERE u.user_id <> '{$user_id}'
-            AND u.lat <> '0' AND u.lng <> '0'
-            AND u.share_my_location = 1
-            AND u.active = '1'
+            AND " . Bc_NearbyFreshSql('u') . "
             HAVING distance < {$notification_distance}
             ORDER BY distance ASC
             LIMIT 20";

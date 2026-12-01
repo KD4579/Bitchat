@@ -400,14 +400,18 @@ if (mysqli_query($wo['sqlConnect'], "DESCRIBE `wondertage_settings`" )) {
 						var BC_IS_APP = (navigator.userAgent.indexOf('BitchatApp') !== -1);
 						var BC_AJAX_URL = "<?php echo $wo['config']['site_url']; ?>/requests.php";
 
-						// IP geolocation fallback — no browser permission needed
+						// Backup when the user agreed to share but GPS failed: a city-level position from the IP.
+						// Only on nearby pages, only if no position is saved yet, never after a refusal.
+						var BC_HAS_LOC = <?php echo (floatval($wo['user']['lat']) != 0 || floatval($wo['user']['lng']) != 0) ? 'true' : 'false'; ?>;
 						function bc_use_ip_geo() {
-							if (!BC_LOC_PAGE) { return; }
-							fetch('https://ip-api.com/json/?fields=lat,lon,status')
+							if (!BC_LOC_PAGE || BC_HAS_LOC) { return; }
+							fetch('https://get.geojs.io/v1/ip/geo.json')
 								.then(function(r) { return r.json(); })
 								.then(function(d) {
-									if (d.status === 'success') {
-										Wo_UpdateLocation({coords: {latitude: d.lat, longitude: d.lon}});
+									var lat = parseFloat(d.latitude), lng = parseFloat(d.longitude);
+									if (isFinite(lat) && isFinite(lng)) {
+										BC_HAS_LOC = true;
+										Wo_UpdateLocation({coords: {latitude: lat, longitude: lng}});
 									}
 								})
 								.catch(function() {});
@@ -423,7 +427,7 @@ if (mysqli_query($wo['sqlConnect'], "DESCRIBE `wondertage_settings`" )) {
 							if (!navigator.geolocation) { bc_use_ip_geo(); return; }
 							navigator.geolocation.getCurrentPosition(
 								function(pos) { Wo_UpdateLocation(pos); },
-								function() { bc_use_ip_geo(); },
+								function(err) { if (!err || err.code !== 1) { bc_use_ip_geo(); } },
 								{enableHighAccuracy: true, timeout: 8000, maximumAge: 300000}
 							);
 						}
@@ -446,7 +450,7 @@ if (mysqli_query($wo['sqlConnect'], "DESCRIBE `wondertage_settings`" )) {
 								navigator.permissions.query({name: 'geolocation'}).then(function(result) {
 									if (result.state === 'granted') {
 										bc_silent_gps();
-									} else {
+									} else if (result.state === 'prompt') {
 										// Browser cleared its permission (new browser/device) — IP geo, no popup
 										bc_use_ip_geo();
 									}
@@ -1792,12 +1796,8 @@ if (mysqli_query($wo['sqlConnect'], "DESCRIBE `wondertage_settings`" )) {
 
 			function onGpsError(err) {
 				if (err.code === 1) {
-					// PERMISSION_DENIED — browser hard-blocked; show instructions, use IP geo
+					// PERMISSION_DENIED — browser blocked; show instructions and locate nothing
 					showDeniedState();
-					// Still save server consent so the modal won't show again (we'll use IP geo)
-					$.post(BC_AJAX_URL + '?f=save_loc_permission', {action: 'grant'});
-					BC_LOC_CONSENTED = true;
-					bc_use_ip_geo();
 					return;
 				}
 				// Timeout / position unavailable (e.g. OS location services off):
@@ -1824,9 +1824,6 @@ if (mysqli_query($wo['sqlConnect'], "DESCRIBE `wondertage_settings`" )) {
 							allowBtn.disabled = false;
 							allowBtn.textContent = 'Allow Location';
 							showDeniedState();
-							$.post(BC_AJAX_URL + '?f=save_loc_permission', {action: 'grant'});
-							BC_LOC_CONSENTED = true;
-							bc_use_ip_geo();
 						} else {
 							// 'prompt' or 'granted' — fire the native browser prompt (only ever once per browser)
 							navigator.geolocation.getCurrentPosition(onGpsSuccess, onGpsError, {enableHighAccuracy: true, timeout: 15000});
