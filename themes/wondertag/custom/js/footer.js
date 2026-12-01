@@ -397,7 +397,7 @@ window.BC_APK = {
     version: '1.0.4',
     url: '/upload/Bitchat-v1.0.4.apk',
     size: '2.5 MB',
-    published: false
+    published: true
 };
 
 document.addEventListener('DOMContentLoaded', function() {
