@@ -6347,7 +6347,7 @@ function Wo_GetNearbyUsers($args = array()) {
         $cursor = "(SELECT " . Bc_NearbyDistanceSql($wo['user']['lat'], $wo['user']['lng'], 'c') . " FROM {$t_users} c WHERE c.user_id = {$offset})";
         $after  = " AND (distance > {$cursor} OR (distance = {$cursor} AND user_id > {$offset}))";
     }
-    $query = mysqli_query($sqlConnect, "SELECT u.user_id, {$dist} AS distance FROM {$t_users} u WHERE {$where}
+    $query = mysqli_query($sqlConnect, "SELECT u.user_id, u.lat AS pos_lat, u.lng AS pos_lng, u.lastseen AS seen_at, {$dist} AS distance FROM {$t_users} u WHERE {$where}
         HAVING distance < {$distance}{$after} ORDER BY distance ASC, user_id ASC LIMIT {$limit}");
     $data = array();
     while ($query && ($row = mysqli_fetch_assoc($query))) {
@@ -6355,8 +6355,11 @@ function Wo_GetNearbyUsers($args = array()) {
         if (empty($user)) {
             continue;
         }
-        $user['lat']              = round(floatval($user['lat']), 2);
-        $user['lng']              = round(floatval($user['lng']), 2);
+        // From this query, not the cached profile, so it matches the filter; position rounded to ~1 km
+        $user['lat']              = round(floatval($row['pos_lat']), 2);
+        $user['lng']              = round(floatval($row['pos_lng']), 2);
+        $user['lastseen']         = intval($row['seen_at']);
+        unset($row['pos_lat'], $row['pos_lng'], $row['seen_at']);
         $user['age']              = Wo_GetUserCountryName($user);
         $row['user_data']         = $user;
         $row['user_geoinfo']      = $user['lat'] . ',' . $user['lng'];
