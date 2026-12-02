@@ -9694,7 +9694,10 @@ html.bc-native-app .tag_header {
 html.bc-native-app * {
   -webkit-overflow-scrolling: touch;
 }
-html.bc-native-app body {
+/* On html, not body: body is its own (non-scrolling) scroll container here
+   because of overflow-x:hidden below, and overscroll-behavior on it stops
+   swipes from chaining to the page, so the feed would not scroll. */
+html.bc-native-app {
   overscroll-behavior-y: none;
 }
 
