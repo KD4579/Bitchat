@@ -10311,3 +10311,12 @@ html.bc-dark-mode #bc-theme-chooser .bc-tc-sheet { background: #1e222b; color: #
 @media (max-width: 380px) {
   #register .bc-hcheck-wrap .g-recaptcha { transform: scale(.9); transform-origin: 0 0; }
 }
+/* Birthday: Day / Month / Year lists (bc-birthday.js) */
+.bc-bday{margin:0 0 18px}
+.bc-bday-title{font-size:13px;font-weight:600;color:var(--bc-text-secondary,#64748b);margin:0 0 6px 2px}
+.bc-bday-row{display:flex;gap:8px}
+.bc-bday-row select{flex:1 1 0;min-width:0;height:48px;padding:0 10px;border-radius:12px;border:1px solid rgba(15,23,42,.12);background:#fff;color:#0f172a;font-size:16px;-webkit-appearance:menulist;appearance:auto}
+.bc-bday-row select:nth-child(2){flex:1.6 1 0}
+.bc-bday-row select:focus{outline:none;border-color:#e8336e;box-shadow:0 0 0 3px rgba(232,51,110,.18)}
+html.bc-dark-mode .bc-bday-row select,html.night-mode .bc-bday-row select{background:#1e222b;color:#e8eaf0;border-color:rgba(255,255,255,.12)}
+html.bc-dark-mode .bc-bday-title,html.night-mode .bc-bday-title{color:#a3a9b7}
