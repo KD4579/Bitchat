@@ -202,7 +202,14 @@
 					</label>
 					<?php if($wo['config']['reCaptcha'] == 1) {?>
 						<div class="form-group">
-							<div class="g-recaptcha" data-sitekey="<?php echo $wo['config']['reCaptchaKey']?>" data-callback="bcCaptchaDone" data-expired-callback="bcCaptchaExpired"></div>
+							<div class="bc-captcha-wrap">
+								<div class="g-recaptcha" data-sitekey="<?php echo $wo['config']['reCaptchaKey']?>" data-callback="bcCaptchaDone" data-expired-callback="bcCaptchaExpired"></div>
+								<div class="bc-captcha-loading">Loading security check&hellip;</div>
+							</div>
+							<div class="bc-captcha-failed" style="display:none;">
+								The security check didn't load. Check your internet connection, turn off data saver or ad-blocking for this site, then
+								<button type="button" class="btn btn-default btn-sm" onclick="bcCaptchaRetry()">Try again</button>
+							</div>
 							<div class="bc-captcha-note" style="display:none;margin-top:6px;font-size:13.5px;font-weight:600;color:#e8336e;"></div>
 							<input type="hidden" name="bc_rc_client_len" id="bc_rc_client_len" value="">
 						</div>
@@ -423,6 +430,36 @@ function bcCaptchaNote(msg) {
     if (n) { n.textContent = msg || ''; n.style.display = msg ? 'block' : 'none'; }
 }
 function bcCaptchaDone() { bcCaptchaNote(''); }
+// Show a placeholder until Google's box appears; explain if it never does
+function bcCaptchaWatch(ms) {
+    var wrap = document.querySelector('#register .bc-captcha-wrap');
+    if (!wrap) return;
+    var start = Date.now();
+    var t = setInterval(function () {
+        var ok = wrap.querySelector('.g-recaptcha iframe');
+        if (ok) {
+            clearInterval(t);
+            wrap.classList.add('bc-captcha-ready');
+            var f = document.querySelector('#register .bc-captcha-failed'); if (f) f.style.display = 'none';
+        } else if (Date.now() - start > ms) {
+            clearInterval(t);
+            var f2 = document.querySelector('#register .bc-captcha-failed'); if (f2) f2.style.display = 'block';
+            var l = wrap.querySelector('.bc-captcha-loading'); if (l) l.style.display = 'none';
+        }
+    }, 400);
+}
+function bcCaptchaRetry() {
+    var f = document.querySelector('#register .bc-captcha-failed'); if (f) f.style.display = 'none';
+    var l = document.querySelector('#register .bc-captcha-loading'); if (l) l.style.display = '';
+    var box = document.querySelector('#register .g-recaptcha');
+    if (window.grecaptcha && grecaptcha.render && box && !box.querySelector('iframe')) {
+        try { grecaptcha.render(box, {sitekey: box.getAttribute('data-sitekey'), callback: bcCaptchaDone, 'expired-callback': bcCaptchaExpired}); } catch (e) {}
+    } else if (!window.grecaptcha) {
+        var sc = document.createElement('script'); sc.src = 'https://www.google.com/recaptcha/api.js'; sc.async = true; document.head.appendChild(sc);
+    }
+    bcCaptchaWatch(10000);
+}
+document.addEventListener('DOMContentLoaded', function () { bcCaptchaWatch(10000); });
 function bcCaptchaExpired() { bcCaptchaNote('The \u201cI\u2019m not a robot\u201d check expired. Please tick it again.'); }
 
 function activateButton(element) {

@@ -10295,3 +10295,19 @@ html.bc-dark-mode #bc-theme-chooser .bc-tc-sheet { background: #1e222b; color: #
 }
 @keyframes bcTcUp { from { transform: translateY(100%); } to { transform: none; } }
 @keyframes bcTcFade { from { opacity: 0; } to { opacity: 1; } }
+
+/* reCAPTCHA on the sign-up form: correct frame height (a global iframe rule made it 150px,
+   leaving a white block), fits narrow phones, placeholder + failure note */
+#register .bc-captcha-wrap { position: relative; min-height: 78px; margin: 6px 0 4px; }
+#register .bc-captcha-wrap .g-recaptcha iframe { height: 78px !important; max-height: 78px !important; }
+#register .bc-captcha-wrap .g-recaptcha > div { height: 78px !important; }
+#register .bc-captcha-loading {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  border: 1px dashed rgba(128, 128, 128, .45); border-radius: 10px; font-size: 13.5px; opacity: .8; pointer-events: none;
+}
+#register .bc-captcha-wrap.bc-captcha-ready .bc-captcha-loading { display: none !important; }
+#register .bc-captcha-failed { margin-top: 6px; font-size: 13.5px; line-height: 1.5; color: #e8336e; }
+#register .bc-captcha-failed .btn { margin-left: 4px; padding: 3px 12px; }
+@media (max-width: 380px) {
+  #register .bc-captcha-wrap .g-recaptcha { transform: scale(.9); transform-origin: 0 0; }
+}
