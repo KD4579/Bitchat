@@ -2,23 +2,16 @@
 // bc_make_ideal_avatar() lives in assets/includes/functions_general.php
 
 if ($f == 'register') {
+        // Typed usernames that would impersonate staff (substring match). Short everyday fragments
+        // like 'bit', 'user', 'root', 'owner' were removed: they rejected ordinary names.
         $disallowed_usernames = array(
         'admin',
         'administrator',
         'support',
-        'helper',
-        'manager',
-        'owner',
+        'moderator',
         'wowonder',
         'superadmin',
-        'root',
-        'user',
-        'profile',
-        'settings',
-        'moderator',
-        'operator',
         'trdc',
-        'bit',
         'bitchat'
     );
     
@@ -50,7 +43,7 @@ if ($f == 'register') {
         $bc_base = strtolower(preg_replace('/[^A-Za-z0-9]/', '', ($_POST['first_name'] ?? '') . ($_POST['last_name'] ?? '')));
         $bc_base = substr($bc_base, 0, 15);
         if (strlen($bc_base) < 3) {
-            $bc_base = 'user';
+            $bc_base = 'member'; // not 'user': that is on the forbidden-words list below
         }
         $_POST['bc_username_base'] = $bc_base;
         $_POST['username'] = $bc_base . rand(100000, 999999);
@@ -62,7 +55,8 @@ if ($f == 'register') {
             ));
             exit();
         }
-        if (preg_match('/[^\w\s]+/u', $_POST['first_name']) || preg_match('/[^\w\s]+/u', $_POST['last_name'])) {
+        // Letters from any language (José, Müller, राहुल, محمد), spaces, apostrophes, hyphens and dots
+        if (preg_match("/[^\\p{L}\\p{M}\\s'\\-.]/u", $_POST['first_name']) || preg_match("/[^\\p{L}\\p{M}\\s'\\-.]/u", $_POST['last_name'] ?? '')) {
             $errors = $error_icon . $wo['lang']['username_invalid_characters'];
         }
     }
@@ -224,41 +218,26 @@ if ($f == 'register') {
         }
     }
     
-    #not use this name
-    
-    $forbidden_words = array('admin',
-        'administrator',
-        'support',
-        'helper',
-        'manager',
-        'owner',
-        'wowonder',
-        'superadmin',
-        'root',
-        'user',
-        'profile',
-        'settings',
-        'moderator',
-        'operator',
-        'trdc',
-        'bit',
-        'bitchat'); // Add more as needed
-
-    function contains_forbidden_word($input, $forbidden_words) {
-        foreach ($forbidden_words as $word) {
-            if (stripos($input, $word) !== false) {
-                return true;
+    // Block impersonation, not ordinary names. The old list was matched as a substring of
+    // names too, so 'bit' / 'user' / 'root' rejected real people (e.g. "Bittu", "Habitat").
+    $bc_impersonation = array('admin', 'administrator', 'superadmin', 'support', 'moderator', 'bitchat', 'wowonder', 'trdc');
+    $bc_name_blocked = false;
+    foreach (array('first_name', 'last_name') as $bc_k) {
+        if (!empty($_POST[$bc_k]) && preg_match('/\\b(' . implode('|', $bc_impersonation) . ')\\b/i', $_POST[$bc_k])) {
+            $bc_name_blocked = true;
+        }
+    }
+    // A username the person typed must not contain those words; auto usernames come from the checked name
+    $bc_user_blocked = false;
+    if ($wo['config']['auto_username'] != 1) {
+        foreach (array_merge($bc_impersonation, array('official', 'staff')) as $bc_w) {
+            if (stripos($_POST['username'], $bc_w) !== false) {
+                $bc_user_blocked = true;
             }
         }
-        return false;
     }
-
-    if (
-        contains_forbidden_word($_POST['username'], $forbidden_words) ||
-        (isset($_POST['first_name']) && contains_forbidden_word($_POST['first_name'], $forbidden_words)) ||
-        (isset($_POST['last_name']) && contains_forbidden_word($_POST['last_name'], $forbidden_words))
-    ) {
-        $errors = $error_icon . $wo['lang']['username_invalid_characters'];
+    if ($bc_name_blocked || $bc_user_blocked) {
+        $errors = $error_icon . ($wo['lang']['username_is_disallowed'] ?? 'This name or username is not allowed.');
     }
     
     $field_data = array();
