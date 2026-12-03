@@ -112,7 +112,8 @@ if ($f == 'wallet') {
     }
     if ($s == 'send' && $wo['loggedin'] === true) {
         // CSRF protection for financial operations
-        if (Wo_CheckSession($hash_id) !== true) {
+        // The wallet gate above already requires the main page token; accept either token type here
+        if (Wo_CheckSession($hash_id) !== true && Wo_CheckMainSession($hash_id) !== true) {
             header("Content-type: application/json");
             echo json_encode(array('status' => 403, 'message' => 'Invalid security token'));
             exit();
