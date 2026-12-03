@@ -1,4 +1,70 @@
 <?php
+/**
+ * Turn an uploaded photo into an ideal avatar: respects the camera orientation,
+ * centre-crops to a square, resizes to 400x400 (sharp on 2x screens at 200px),
+ * strips EXIF/GPS metadata and saves as a ~30-50 KB JPEG. Returns the new path,
+ * or false (caller then keeps the original).
+ */
+if (!function_exists('bc_make_ideal_avatar')) {
+    function bc_make_ideal_avatar($path, $size = 400) {
+        $info = @getimagesize($path);
+        if (!$info || $info[0] < 1 || $info[1] < 1 || $info[0] * $info[1] > 40000000) {
+            return false; // unreadable or decompression bomb
+        }
+        $out = preg_replace('/\.[a-z0-9]+$/i', '', $path) . '.jpg';
+        try {
+            if (class_exists('Imagick')) {
+                $im = new Imagick($path);
+                if ($im->getNumberImages() > 1) {
+                    $im = $im->coalesceImages();
+                    $im->setIteratorIndex(0);
+                    $im = new Imagick($im->getImageBlob()); // first frame of a GIF
+                }
+                if (method_exists($im, 'autoOrient')) {
+                    $im->autoOrient();
+                }
+                $im->setImageBackgroundColor('white'); // transparent PNGs get a white background
+                $im = $im->mergeImageLayers(Imagick::LAYERMETHOD_FLATTEN);
+                $im->cropThumbnailImage($size, $size); // centre crop + resize
+                $im->stripImage();
+                $im->setImageFormat('jpeg');
+                $im->setImageCompressionQuality(85);
+                $im->setInterlaceScheme(Imagick::INTERLACE_PLANE); // progressive
+                $im->writeImage($out);
+                $im->clear();
+            } else {
+                $src = @imagecreatefromstring(file_get_contents($path));
+                if (!$src) {
+                    return false;
+                }
+                if (function_exists('exif_read_data') && $info[2] === IMAGETYPE_JPEG) {
+                    $exif = @exif_read_data($path);
+                    $o = isset($exif['Orientation']) ? (int) $exif['Orientation'] : 1;
+                    if ($o === 3) { $src = imagerotate($src, 180, 0); }
+                    elseif ($o === 6) { $src = imagerotate($src, -90, 0); }
+                    elseif ($o === 8) { $src = imagerotate($src, 90, 0); }
+                }
+                $w = imagesx($src); $h = imagesy($src); $side = min($w, $h);
+                $dst = imagecreatetruecolor($size, $size);
+                imagefill($dst, 0, 0, imagecolorallocate($dst, 255, 255, 255));
+                imagecopyresampled($dst, $src, 0, 0, (int) (($w - $side) / 2), (int) (($h - $side) / 2), $size, $size, $side, $side);
+                imageinterlace($dst, true);
+                imagejpeg($dst, $out, 85);
+                imagedestroy($src); imagedestroy($dst);
+            }
+        } catch (Exception $e) {
+            return false;
+        }
+        if (!is_file($out) || filesize($out) < 500) {
+            return false;
+        }
+        if ($out !== $path) {
+            @unlink($path);
+        }
+        return $out;
+    }
+}
+
 if ($f == 'register') {
         $disallowed_usernames = array(
         'admin',
@@ -189,11 +255,13 @@ if ($f == 'register') {
                     'response' => $_POST['g-recaptcha-response'],
                     'remoteip' => get_ip_address()
                 ));
+                // One line per check in a private log (cache/*.log is not web-readable); no personal data
+                @file_put_contents(__DIR__ . '/../cache/recaptcha_verify.log', gmdate('c') . ' ' . (is_object($bc_rc) ? ((!empty($bc_rc->success) ? 'OK' : 'FAIL') . ' ' . (isset($bc_rc->{'error-codes'}) ? implode(',', (array) $bc_rc->{'error-codes'}) : '') . ' host=' . ($bc_rc->hostname ?? '')) : 'NO-RESPONSE') . "\n", FILE_APPEND | LOCK_EX);
                 if (is_object($bc_rc) && empty($bc_rc->success)) {
                     $bc_rc_codes = isset($bc_rc->{'error-codes'}) ? (array) $bc_rc->{'error-codes'} : array();
                     if (in_array('invalid-input-secret', $bc_rc_codes) || in_array('missing-input-secret', $bc_rc_codes)) {
                         // Misconfigured secret: don't lock everyone out, but make it visible
-                        error_log('Bitchat reCAPTCHA: Google rejected the secret key (' . implode(',', $bc_rc_codes) . '); sign-up allowed');
+                        // Logged above as FAIL invalid-input-secret (sign-up still allowed)
                     } else {
                         $errors = $error_icon . $wo['lang']['reCaptcha_error'];
                     }
@@ -368,8 +436,8 @@ if ($f == 'register') {
                 $av_name = $_FILES['avatar']['name'];
                 $av_tmp  = $_FILES['avatar']['tmp_name'];
                 $av_ext  = strtolower(pathinfo($av_name, PATHINFO_EXTENSION));
-                $av_allowed_ext  = array('jpg', 'jpeg', 'png', 'gif');
-                $av_allowed_mime = array('image/png', 'image/jpeg', 'image/gif');
+                $av_allowed_ext  = array('jpg', 'jpeg', 'png', 'gif', 'webp');
+                $av_allowed_mime = array('image/png', 'image/jpeg', 'image/gif', 'image/webp');
 
                 // Validate MIME type server-side using finfo (not client-provided type)
                 $finfo = new finfo(FILEINFO_MIME_TYPE);
@@ -382,6 +450,11 @@ if ($f == 'register') {
                     }
                     $av_filename = $av_dir . '/' . md5($r_id . time() . rand(1000,9999)) . '_avatar.' . $av_ext;
                     if (move_uploaded_file($av_tmp, $av_filename)) {
+                        // Make it an ideal avatar: upright, centre-cropped square, 400x400 JPEG, no metadata
+                        $av_ideal = bc_make_ideal_avatar($av_filename);
+                        if ($av_ideal) {
+                            $av_filename = $av_ideal;
+                        }
                         $av_check = getimagesize($av_filename);
                         if ($av_check) {
                             $db->where('user_id', $r_id)->update(T_USERS, array(

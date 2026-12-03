@@ -216,7 +216,7 @@
 					<div class="form-group" style="margin: 15px 0;">
 						<label for="avatar" style="display: block; margin-bottom: 5px; font-weight: 500;"><?php echo $wo['lang']['profile_picture'] ?> <small style="color:#999; font-weight:normal;">(<?php echo $wo['lang']['optional'] ?? 'optional'; ?>)</small></label>
 						<div class="profile-picture-upload" style="text-align: center; cursor: pointer; padding: 15px; border: 2px dashed #ddd; border-radius: 8px; margin-bottom: 10px; position: relative; min-height: 60px;" id="profile-upload-area">
-							<input type="file" name="avatar" id="avatar" accept="image/*" style="display: none;">
+							<input type="file" name="avatar" id="avatar" accept="image/jpeg,image/png,image/webp,image/gif" style="display: none;">
 							<div id="upload-icon" style="font-size: 24px; color: #888; margin-bottom: 5px;">
 								<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-camera">
 									<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
@@ -224,9 +224,9 @@
 								</svg>
 							</div>
 							<div id="upload-text" style="color: #666; margin-bottom: 5px;"><?php echo $wo['lang']['click_to_upload'] ?? 'Click to upload'; ?></div>
-							<small class="text-muted"><?php echo $wo['lang']['max_file_size'] ?? 'Max file size'; ?>: <?php echo Wo_SizeUnits(($wo['config']['maxUpload'] * 1000)) ?></small>
+							<small class="text-muted">JPG, PNG or WebP &middot; at least 200&times;200 px &middot; up to 15 MB. We crop it to a square for you.</small>
 							<div id="image-preview" style="display: none; margin-top: 10px;">
-								<img src="" alt="Preview" style="max-width: 100px; max-height: 100px; border-radius: 8px;">
+								<img src="" alt="Preview" style="width: 96px; height: 96px; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 3px #fff, 0 0 0 5px #e8336e;">
 							</div>
 						</div>
 						<small id="avatar-error" class="text-danger" style="display: none; color: #ff3d3d;"></small>
@@ -291,32 +291,57 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     });
 
-    // Handle file selection
+    // Handle file selection: check it, shrink big phone photos before upload, show a round preview
+    var avatarError = document.getElementById('avatar-error');
+    function avatarFail(msg) {
+        avatarInput.value = '';
+        if (avatarError) { avatarError.textContent = msg; avatarError.style.display = 'block'; }
+        imagePreview.style.display = 'none';
+        if (uploadIcon) uploadIcon.style.display = '';
+    }
     avatarInput.addEventListener('change', function(e) {
         var file = e.target.files[0];
+        if (avatarError) { avatarError.style.display = 'none'; }
         if (!file) return;
-
-        if (!file.type.match('image.*')) {
-            alert('<?php echo $wo["lang"]["file_not_supported"] ?? "File not supported" ?>');
-            avatarInput.value = '';
-            return;
+        if (!/^image\/(jpeg|png|webp|gif)$/.test(file.type)) {
+            return avatarFail('Please choose a JPG, PNG or WebP picture.');
         }
-
-        var maxSize = <?php echo intval($wo['config']['maxUpload'] ?? 2048) * 1000; ?>;
-        if (file.size > maxSize) {
-            alert('<?php echo $wo["lang"]["file_too_big"] ?? "File too big" ?>');
-            avatarInput.value = '';
-            return;
+        if (file.size > 15 * 1024 * 1024) {
+            return avatarFail('This picture is larger than 15 MB. Please choose a smaller one.');
         }
-
-        var reader = new FileReader();
-        reader.onload = function(ev) {
-            if (previewImg) previewImg.src = ev.target.result;
+        var url = URL.createObjectURL(file);
+        var img = new Image();
+        img.onload = function () {
+            var w = img.naturalWidth, h = img.naturalHeight;
+            if (Math.min(w, h) < 200) {
+                URL.revokeObjectURL(url);
+                return avatarFail('This picture is too small (' + w + '×' + h + '). Please use one at least 200×200 pixels.');
+            }
+            if (previewImg) previewImg.src = url;
             imagePreview.style.display = 'block';
             if (uploadIcon) uploadIcon.style.display = 'none';
             if (uploadText) uploadText.textContent = '<?php echo $wo["lang"]["change_picture"] ?? "Change picture" ?>';
+            // Large photos: shrink to max 1024 px on the phone so the upload is quick (the server makes the final 400x400)
+            var longest = Math.max(w, h);
+            if ((longest > 1024 || file.size > 1.5 * 1024 * 1024) && window.DataTransfer && HTMLCanvasElement.prototype.toBlob) {
+                var scale = Math.min(1, 1024 / longest);
+                var c = document.createElement('canvas');
+                c.width = Math.round(w * scale); c.height = Math.round(h * scale);
+                var ctx = c.getContext('2d');
+                ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+                ctx.drawImage(img, 0, 0, c.width, c.height); // browsers apply the photo's orientation here
+                c.toBlob(function (blob) {
+                    if (!blob) return;
+                    try {
+                        var dt = new DataTransfer();
+                        dt.items.add(new File([blob], (file.name.replace(/\.[^.]+$/, '') || 'avatar') + '.jpg', {type: 'image/jpeg'}));
+                        avatarInput.files = dt.files;
+                    } catch (err) { /* keep the original file */ }
+                }, 'image/jpeg', 0.9);
+            }
         };
-        reader.readAsDataURL(file);
+        img.onerror = function () { URL.revokeObjectURL(url); avatarFail('This picture could not be read. Please choose another one.'); };
+        img.src = url;
     });
 });
 
