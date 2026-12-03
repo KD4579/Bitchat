@@ -82,46 +82,54 @@ if (isset($_GET['provider']) && $_GET['provider'] === 'tradex24') {
             exit();
         }
 
-        $email = Wo_Secure($tx_user['email']);
-        $tx_id = Wo_Secure((string)$tx_user['id']);
-
-        // ── Find or create Bitchat user ──────────────────────────────────────
-        $r    = mysqli_query($sqlConnect, "SELECT * FROM " . T_USERS . " WHERE `email` = '{$email}' LIMIT 1");
-        $user = $r ? mysqli_fetch_assoc($r) : null;
-
-        if (!$user) {
-            // Build a unique username
-            $username = Wo_Secure($tx_user['username'] ?? 'tx24_' . $tx_id);
-            $chk = mysqli_query($sqlConnect, "SELECT user_id FROM " . T_USERS . " WHERE `username` = '{$username}' LIMIT 1");
-            if ($chk && mysqli_num_rows($chk) > 0) {
-                $username = $username . '_' . substr($tx_id, 0, 4);
-            }
-            $first_name = Wo_Secure($tx_user['first_name'] ?? '');
-            $last_name  = Wo_Secure($tx_user['last_name']  ?? '');
-            $password   = bin2hex(random_bytes(16));
-            $pass_hash  = password_hash($password, PASSWORD_BCRYPT);
-            $email_code = bin2hex(random_bytes(16));
-
-            mysqli_query($sqlConnect,
-                "INSERT INTO " . T_USERS . " (`username`, `email`, `password`, `email_code`, `first_name`, `last_name`, `active`, `registered`, `src`, `social_login`) " .
-                "VALUES ('{$username}', '{$email}', '" . Wo_Secure($pass_hash) . "', '" . Wo_Secure($email_code) . "', '{$first_name}', '{$last_name}', '1', '" . time() . "', 'Tradex24', '1')"
-            );
-            $new_id = mysqli_insert_id($sqlConnect);
-            $r2   = mysqli_query($sqlConnect, "SELECT * FROM " . T_USERS . " WHERE `user_id` = " . intval($new_id) . " LIMIT 1");
-            $user = $r2 ? mysqli_fetch_assoc($r2) : null;
-        }
-
-        if (!$user) {
-            header('Location: ' . $wo['config']['site_url'] . '/login?error=account_create_failed');
+        // Only a verified Tradex24 email may sign in to (or create) a Bitchat
+        // account with that email, otherwise anyone could register the address
+        // on Tradex24 and take over the Bitchat account.
+        if (empty($tx_user['is_verified']) || !filter_var($tx_user['email'], FILTER_VALIDATE_EMAIL)) {
+            header('Location: ' . $wo['config']['site_url'] . '/login?error=tradex24_email_unverified');
             exit();
         }
 
-        // Store tradex24_user_id (gracefully skipped if column does not exist)
-        @mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET `tradex24_user_id` = '{$tx_id}' WHERE `user_id` = " . intval($user['user_id']));
+        $user_email = $tx_user['email'];
+        $tx_id      = Wo_Secure((string)$tx_user['id']);
 
-        // ── Log the user in ──────────────────────────────────────────────────
-        Wo_Login($user);
-        header('Location: ' . $wo['config']['site_url'] . '/');
+        // ── Find or create the Bitchat user ──────────────────────────────────
+        if (Wo_EmailExists($user_email) !== true) {
+            $id = substr(bin2hex(random_bytes(8)), 0, 9);
+            $wo['config']['user_registration'] = 1;
+            $registered = Wo_RegisterUser(array(
+                'username'      => Wo_Secure((Wo_UserExists($id) === false) ? $id : 'u_' . $id, 0),
+                'email'         => Wo_Secure($user_email, 0),
+                'password'      => Wo_Secure(password_hash(bin2hex(random_bytes(16)), PASSWORD_DEFAULT), 0),
+                'email_code'    => Wo_Secure(bin2hex(random_bytes(16)), 0),
+                'first_name'    => Wo_Secure($tx_user['first_name'] ?? ''),
+                'last_name'     => Wo_Secure($tx_user['last_name'] ?? ''),
+                'avatar'        => Wo_Secure($wo['userDefaultAvatar']),
+                'src'           => 'Tradex24',
+                'startup_image' => 1,
+                'lastseen'      => time(),
+                'social_login'  => 1,
+                'active'        => '1',
+            ));
+            if ($registered !== true) {
+                header('Location: ' . $wo['config']['site_url'] . '/login?error=account_create_failed');
+                exit();
+            }
+            $new_user_id = Wo_UserIdFromEmail($user_email);
+            if (!empty($wo['config']['auto_friend_users'])) Wo_AutoFollow($new_user_id);
+            if (!empty($wo['config']['auto_page_like']))    Wo_AutoPageLike($new_user_id);
+            if (!empty($wo['config']['auto_group_join']))   Wo_AutoGroupJoin($new_user_id);
+        }
+
+        try {
+            mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET `tradex24_user_id` = '{$tx_id}' WHERE `email` = '" . Wo_Secure($user_email) . "'");
+        } catch (Throwable $e) {
+            error_log('[Tradex24 login] could not store tradex24_user_id: ' . $e->getMessage());
+        }
+
+        // ── Log the user in (same as the other social logins) ────────────────
+        Wo_SetLoginWithSession($user_email);
+        header('Location: ' . $wo['config']['site_url'] . '/?cache=' . time());
         exit();
 
     } else {
