@@ -181,7 +181,9 @@ if ($f == 'register') {
         if ($_POST['password'] != $_POST['confirm_password']) {
             $errors = $error_icon . $wo['lang']['password_mismatch'];
         }
-        if ($config['reCaptcha'] == 1) {
+        // Captcha last, and only when everything else is valid: otherwise its message hid the real
+        // problem (e.g. weak password) and Google's one-time answer was used up by a failed attempt
+        if ($config['reCaptcha'] == 1 && empty($errors)) {
             if (!isset($_POST['g-recaptcha-response']) || empty($_POST['g-recaptcha-response'])) {
                 $errors = $error_icon . $wo['lang']['reCaptcha_error'];
             } elseif (!empty($config['recaptcha_secret_key']) && function_exists('Check_Recaptcha')) {
