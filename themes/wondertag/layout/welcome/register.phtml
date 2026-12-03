@@ -202,15 +202,15 @@
 					</label>
 					<?php if($wo['config']['reCaptcha'] == 1) {?>
 						<div class="form-group">
-							<div class="bc-captcha-wrap">
+							<div class="bc-hcheck-wrap">
 								<div class="g-recaptcha" data-sitekey="<?php echo $wo['config']['reCaptchaKey']?>" data-callback="bcCaptchaDone" data-expired-callback="bcCaptchaExpired"></div>
-								<div class="bc-captcha-loading">Loading security check&hellip;</div>
+								<div class="bc-hcheck-loading">Loading security check&hellip;</div>
 							</div>
-							<div class="bc-captcha-failed" style="display:none;">
+							<div class="bc-hcheck-failed" style="display:none;">
 								The security check didn't load. Check your internet connection, turn off data saver or ad-blocking for this site, then
 								<button type="button" class="btn btn-default btn-sm" onclick="bcCaptchaRetry()">Try again</button>
 							</div>
-							<div class="bc-captcha-note" style="display:none;margin-top:6px;font-size:13.5px;font-weight:600;color:#e8336e;"></div>
+							<div class="bc-hcheck-note" style="display:none;margin-top:6px;font-size:13.5px;font-weight:600;color:#e8336e;"></div>
 							<input type="hidden" name="bc_rc_client_len" id="bc_rc_client_len" value="">
 						</div>
 					<?php } ?>
@@ -368,6 +368,13 @@ $(function() {
         },
         beforeSubmit: function(arr) {
             // Captcha must be completed before sending (and answers expire after 2 minutes)
+            // Google's script blocked (ad/content blockers, some privacy browsers): say so instead of failing on the server
+            if (document.querySelector('#register .g-recaptcha') && (!window.grecaptcha || typeof grecaptcha.getResponse !== 'function' || !document.querySelector('#register .g-recaptcha iframe'))) {
+                bcCaptchaNote('Your browser is blocking the security check (Google reCAPTCHA). Please turn off ad/content blocking for bitchat.social, or open this page in normal Chrome or Safari, or use \u201cContinue with Google\u201d above.');
+                var hb = document.querySelector('#register .bc-hcheck-wrap');
+                if (hb && hb.scrollIntoView) { hb.scrollIntoView({behavior: 'smooth', block: 'center'}); }
+                return false;
+            }
             if (document.querySelector('#register .g-recaptcha') && window.grecaptcha && typeof grecaptcha.getResponse === 'function') {
                 var tok = '';
                 try { tok = grecaptcha.getResponse() || ''; } catch (e) {}
@@ -426,31 +433,31 @@ $(function() {
 });
 
 function bcCaptchaNote(msg) {
-    var n = document.querySelector('#register .bc-captcha-note');
+    var n = document.querySelector('#register .bc-hcheck-note');
     if (n) { n.textContent = msg || ''; n.style.display = msg ? 'block' : 'none'; }
 }
 function bcCaptchaDone() { bcCaptchaNote(''); }
 // Show a placeholder until Google's box appears; explain if it never does
 function bcCaptchaWatch(ms) {
-    var wrap = document.querySelector('#register .bc-captcha-wrap');
+    var wrap = document.querySelector('#register .bc-hcheck-wrap');
     if (!wrap) return;
     var start = Date.now();
     var t = setInterval(function () {
         var ok = wrap.querySelector('.g-recaptcha iframe');
         if (ok) {
             clearInterval(t);
-            wrap.classList.add('bc-captcha-ready');
-            var f = document.querySelector('#register .bc-captcha-failed'); if (f) f.style.display = 'none';
+            wrap.classList.add('bc-hcheck-ready');
+            var f = document.querySelector('#register .bc-hcheck-failed'); if (f) f.style.display = 'none';
         } else if (Date.now() - start > ms) {
             clearInterval(t);
-            var f2 = document.querySelector('#register .bc-captcha-failed'); if (f2) f2.style.display = 'block';
-            var l = wrap.querySelector('.bc-captcha-loading'); if (l) l.style.display = 'none';
+            var f2 = document.querySelector('#register .bc-hcheck-failed'); if (f2) f2.style.display = 'block';
+            var l = wrap.querySelector('.bc-hcheck-loading'); if (l) l.style.display = 'none';
         }
     }, 400);
 }
 function bcCaptchaRetry() {
-    var f = document.querySelector('#register .bc-captcha-failed'); if (f) f.style.display = 'none';
-    var l = document.querySelector('#register .bc-captcha-loading'); if (l) l.style.display = '';
+    var f = document.querySelector('#register .bc-hcheck-failed'); if (f) f.style.display = 'none';
+    var l = document.querySelector('#register .bc-hcheck-loading'); if (l) l.style.display = '';
     var box = document.querySelector('#register .g-recaptcha');
     if (window.grecaptcha && grecaptcha.render && box && !box.querySelector('iframe')) {
         try { grecaptcha.render(box, {sitekey: box.getAttribute('data-sitekey'), callback: bcCaptchaDone, 'expired-callback': bcCaptchaExpired}); } catch (e) {}

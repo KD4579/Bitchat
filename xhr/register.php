@@ -182,7 +182,9 @@ if ($f == 'register') {
             if (!isset($_POST['g-recaptcha-response']) || empty($_POST['g-recaptcha-response'])) {
                 // Diagnostic: did the phone have an answer (client_len) that didn't arrive here?
                 @file_put_contents(__DIR__ . '/../cache/recaptcha_verify.log', gmdate('c') . ' EMPTY field_sent=' . (isset($_POST['g-recaptcha-response']) ? 'yes' : 'no') . ' client_len=' . preg_replace('/[^0-9]/', '', $_POST['bc_rc_client_len'] ?? '') . ' ua=' . substr(preg_replace('/[^\w\s\/().;,-]/', '', $_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 90) . "\n", FILE_APPEND | LOCK_EX);
-                $errors = $error_icon . 'Please tick "I\'m not a robot" and try again.';
+                $errors = $error_icon . (isset($_POST['g-recaptcha-response'])
+                    ? 'Please tick "I\'m not a robot" and try again.'
+                    : 'The security check did not load in your browser (it may be blocked by an ad or content blocker). Please allow it for bitchat.social, use normal Chrome or Safari, or use "Continue with Google".');
             } elseif (!empty($config['recaptcha_secret_key']) && function_exists('Check_Recaptcha')) {
                 // Verify the token with Google (previously only its presence was checked, so any text passed)
                 $bc_rc = Check_Recaptcha(array(

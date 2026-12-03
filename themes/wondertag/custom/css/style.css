@@ -10298,16 +10298,16 @@ html.bc-dark-mode #bc-theme-chooser .bc-tc-sheet { background: #1e222b; color: #
 
 /* reCAPTCHA on the sign-up form: correct frame height (a global iframe rule made it 150px,
    leaving a white block), fits narrow phones, placeholder + failure note */
-#register .bc-captcha-wrap { position: relative; min-height: 78px; margin: 6px 0 4px; }
-#register .bc-captcha-wrap .g-recaptcha iframe { height: 78px !important; max-height: 78px !important; }
-#register .bc-captcha-wrap .g-recaptcha > div { height: 78px !important; }
-#register .bc-captcha-loading {
+#register .bc-hcheck-wrap { position: relative; min-height: 78px; margin: 6px 0 4px; }
+#register .bc-hcheck-wrap .g-recaptcha iframe { height: 78px !important; max-height: 78px !important; }
+#register .bc-hcheck-wrap .g-recaptcha > div { height: 78px !important; }
+#register .bc-hcheck-loading {
   position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
   border: 1px dashed rgba(128, 128, 128, .45); border-radius: 10px; font-size: 13.5px; opacity: .8; pointer-events: none;
 }
-#register .bc-captcha-wrap.bc-captcha-ready .bc-captcha-loading { display: none !important; }
-#register .bc-captcha-failed { margin-top: 6px; font-size: 13.5px; line-height: 1.5; color: #e8336e; }
-#register .bc-captcha-failed .btn { margin-left: 4px; padding: 3px 12px; }
+#register .bc-hcheck-wrap.bc-hcheck-ready .bc-hcheck-loading { display: none !important; }
+#register .bc-hcheck-failed { margin-top: 6px; font-size: 13.5px; line-height: 1.5; color: #e8336e; }
+#register .bc-hcheck-failed .btn { margin-left: 4px; padding: 3px 12px; }
 @media (max-width: 380px) {
-  #register .bc-captcha-wrap .g-recaptcha { transform: scale(.9); transform-origin: 0 0; }
+  #register .bc-hcheck-wrap .g-recaptcha { transform: scale(.9); transform-origin: 0 0; }
 }
