@@ -335,9 +335,9 @@ if ($wo["config"]["seoLink"] == 0) {
 }
 require_once "assets/includes/data.php";
 $wo["emo"]                           = $emo;
-$wo["profile_picture_width_crop"]    = 150;
-$wo["profile_picture_height_crop"]   = 150;
-$wo["profile_picture_image_quality"] = 70;
+$wo["profile_picture_width_crop"]    = 400; // sharp at 200px on 2x screens (was 150)
+$wo["profile_picture_height_crop"]   = 400;
+$wo["profile_picture_image_quality"] = 85;
 $wo["redirect"]                      = 0;
 
 $wo["update_cache"]                  = "";

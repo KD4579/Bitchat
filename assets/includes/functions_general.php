@@ -797,6 +797,107 @@ function Wo_GenerateKey($minlength = 20, $maxlength = 20, $uselower = true, $use
     }
     return $key;
 }
+
+/**
+ * Avatar helpers (Bitchat).
+ * bc_auto_orient_image(): rewrite a JPEG upload upright (camera EXIF orientation), metadata stripped.
+ * bc_make_ideal_avatar(): upright, centre-cropped square, 400x400, metadata stripped.
+ *   $keep_path = false -> writes <name>.jpg (JPEG q85, white background) and removes the original
+ *   $keep_path = true  -> overwrites the same file in its own format (the path in the DB stays valid)
+ */
+function bc_auto_orient_image($path) {
+    if (!class_exists('Imagick') || !is_file($path)) {
+        return false;
+    }
+    $info = @getimagesize($path);
+    if (!$info || $info[0] * $info[1] > 40000000 || $info[2] !== IMAGETYPE_JPEG) {
+        return false; // only JPEG photos carry camera orientation
+    }
+    try {
+        $im = new Imagick($path);
+        if ($im->getImageOrientation() > 1 && method_exists($im, 'autoOrient')) {
+            $im->autoOrient();
+        }
+        $im->stripImage();
+        $im->setImageCompressionQuality(92);
+        $im->writeImage($path);
+        $im->clear();
+        return true;
+    } catch (Exception $e) {
+        return false;
+    }
+}
+function bc_make_ideal_avatar($path, $size = 400, $keep_path = false) {
+    $info = @getimagesize($path);
+    if (!$info || $info[0] < 1 || $info[1] < 1 || $info[0] * $info[1] > 40000000) {
+        return false; // unreadable or decompression bomb
+    }
+    $ext = strtolower(pathinfo($path, PATHINFO_EXTENSION));
+    $fmt = ($keep_path && in_array($ext, array('png', 'gif', 'webp'), true)) ? $ext : 'jpeg';
+    $out = $keep_path ? $path : preg_replace('/\.[a-z0-9]+$/i', '', $path) . '.jpg';
+    try {
+        if (class_exists('Imagick')) {
+            $im = new Imagick($path);
+            if ($im->getNumberImages() > 1) {
+                $im = $im->coalesceImages();
+                $im->setIteratorIndex(0);
+                $im = new Imagick($im->getImageBlob()); // first frame of an animation
+            }
+            if (method_exists($im, 'autoOrient')) {
+                $im->autoOrient();
+            }
+            if ($fmt === 'jpeg') {
+                $im->setImageBackgroundColor('white'); // transparent PNGs get a white background
+                $im = $im->mergeImageLayers(Imagick::LAYERMETHOD_FLATTEN);
+            }
+            $im->cropThumbnailImage($size, $size); // centre crop + resize
+            $im->stripImage();
+            $im->setImageFormat($fmt);
+            if ($fmt === 'jpeg') {
+                $im->setImageCompressionQuality(85);
+                $im->setInterlaceScheme(Imagick::INTERLACE_PLANE); // progressive
+            }
+            $im->writeImage($out);
+            $im->clear();
+        } else {
+            $src = @imagecreatefromstring(file_get_contents($path));
+            if (!$src) {
+                return false;
+            }
+            if (function_exists('exif_read_data') && $info[2] === IMAGETYPE_JPEG) {
+                $exif = @exif_read_data($path);
+                $o = isset($exif['Orientation']) ? (int) $exif['Orientation'] : 1;
+                if ($o === 3) { $src = imagerotate($src, 180, 0); }
+                elseif ($o === 6) { $src = imagerotate($src, -90, 0); }
+                elseif ($o === 8) { $src = imagerotate($src, 90, 0); }
+            }
+            $w = imagesx($src); $h = imagesy($src); $side = min($w, $h);
+            $dst = imagecreatetruecolor($size, $size);
+            if ($fmt === 'jpeg') {
+                imagefill($dst, 0, 0, imagecolorallocate($dst, 255, 255, 255));
+            } else {
+                imagealphablending($dst, false);
+                imagesavealpha($dst, true);
+            }
+            imagecopyresampled($dst, $src, 0, 0, (int) (($w - $side) / 2), (int) (($h - $side) / 2), $size, $size, $side, $side);
+            if ($fmt === 'png') { imagepng($dst, $out, 8); }
+            elseif ($fmt === 'gif') { imagegif($dst, $out); }
+            elseif ($fmt === 'webp' && function_exists('imagewebp')) { imagewebp($dst, $out, 85); }
+            else { imageinterlace($dst, true); imagejpeg($dst, $out, 85); }
+            imagedestroy($src); imagedestroy($dst);
+        }
+    } catch (Exception $e) {
+        return false;
+    }
+    clearstatcache(true, $out);
+    if (!is_file($out) || filesize($out) < 300) {
+        return false;
+    }
+    if ($out !== $path) {
+        @unlink($path);
+    }
+    return $out;
+}
 $can = 0;
 function Wo_CropAvatarImage($file = '', $data = array()) {
     global $wo;
@@ -848,7 +949,7 @@ function Wo_CropAvatarImage($file = '', $data = array()) {
     );
     $dest          = imagecrop($src, $to_crop_array);
     imagejpeg($dest, $file, 100);
-    Wo_Resize_Crop_Image($wo['profile_picture_width_crop'], $wo['profile_picture_height_crop'], $file, $file, $wo['config']['images_quality']);
+    Wo_Resize_Crop_Image($wo['profile_picture_width_crop'], $wo['profile_picture_height_crop'], $file, $file, $wo['profile_picture_image_quality']); // avatar quality (was images_quality = 20)
     $s3 = Wo_UploadToS3($file);
     return true;
 }

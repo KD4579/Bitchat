@@ -1726,6 +1726,10 @@ function Wo_UploadImage($file, $name, $type, $type_file, $user_id = 0, $placemen
                 unlink($filename);
                 return false;
             }
+            // Upright + no camera metadata before any crop, so the crop box matches what the user sees
+            if (function_exists('bc_auto_orient_image')) {
+                bc_auto_orient_image($filename);
+            }
             if ($placement == 'page') {
                 $update_data = Wo_UpdatePageData($image_data['page_id'], $image_data);
                 Wo_Resize_Crop_Image($wo['profile_picture_width_crop'], $wo['profile_picture_height_crop'], $filename, $filename, $wo['profile_picture_image_quality']);
@@ -1762,7 +1766,11 @@ function Wo_UploadImage($file, $name, $type, $type_file, $user_id = 0, $placemen
                         $explode2  = @end(explode('.', $filename));
                         $explode3  = @explode('.', $filename);
                         $last_file = $explode3[0] . '_full.' . $explode2;
-                        $compress  = Wo_CompressImage($filename, $last_file, $wo['config']['images_quality']);
+                        $compress  = Wo_CompressImage($filename, $last_file, $wo['profile_picture_image_quality']); // crop source + profile-picture post: avatar quality, not images_quality (20)
+                        // The avatar itself: ideal 400x400 square right away (the _full copy above keeps the whole photo for cropping)
+                        if (function_exists('bc_make_ideal_avatar')) {
+                            bc_make_ideal_avatar($filename, 400, true);
+                        }
                         if ($compress) {
                             $upload_s3 = Wo_UploadToS3($last_file);
                             if ($wo['config']['website_mode'] != 'askfm') {
