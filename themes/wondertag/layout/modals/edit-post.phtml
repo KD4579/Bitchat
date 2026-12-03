@@ -71,7 +71,7 @@
 		  var post_text = post.find('.post-description p');
 		  var type = post.attr('data-post-type');
 		$('#edit-post-form-<?php echo $wo['story']['id'];?>').ajaxForm({
-	      url: Wo_Ajax_Requests_File() + '?f=posts&s=edit_post',
+	      url: Wo_Ajax_Requests_File() + '?f=posts&s=edit_post&hash=' + encodeURIComponent($('.main_session').val() || ''),
 		  beforeSubmit: function(arr, $form, options) { 
 	      	if ($('#edit-post-form-'+<?php echo $wo['story']['id'];?>).find('.thumb-image').length < 1 && $('#edit-post-form-'+<?php echo $wo['story']['id'];?>).find('textarea').val() == '') {
 		      $('#edit-post-form-'+<?php echo $wo['story']['id'];?>).find('.edit_alert').html("<div class='alert alert-danger'><?php echo $wo['lang']['you_must_add_text_or_image_first']; ?></div>");

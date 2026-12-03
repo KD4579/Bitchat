@@ -1859,13 +1859,18 @@ body.night_mode #bc-market-strip {
 .bc-ticker-wrapper[aria-hidden="true"] {
   padding-left: 0;
 }
-#bc-market-strip:hover .bc-ticker-wrapper,
+/* Pause on hover only with a real mouse: on phones a tap leaves a sticky :hover that
+   froze the ticker until the next tap elsewhere. */
+@media (hover: hover) and (pointer: fine) {
+  #bc-market-strip:hover .bc-ticker-wrapper { animation-play-state: paused; }
+}
 #bc-market-strip.bc-ticker-paused .bc-ticker-wrapper {
   animation-play-state: paused;
 }
+/* Reduced motion (also switched on by some phone battery savers, e.g. Oppo/ColorOS):
+   keep the prices moving, just slowly, instead of a frozen strip. */
 @media (prefers-reduced-motion: reduce) {
-  .bc-ticker-wrapper { animation: none !important; }
-  #bc-market-strip { overflow-x: auto !important; }
+  .bc-ticker-wrapper { animation-duration: 120s !important; }
 }
 @keyframes bc-ticker-scroll {
   0% { transform: translateX(0); }

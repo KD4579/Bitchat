@@ -79,7 +79,7 @@
     });
 
     $("#send-money-form").ajaxForm({
-      url: Wo_Ajax_Requests_File() + '?f=wallet&s=send',
+      url: Wo_Ajax_Requests_File() + '?f=wallet&s=send&hash=' + encodeURIComponent($('.main_session').val() || ''),
       type:"POST",
       beforeSend: function() {
 		$('#send-money-form').find('.disable_btn').attr('disabled','disabled');

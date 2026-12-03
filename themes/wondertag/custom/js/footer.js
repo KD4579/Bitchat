@@ -220,9 +220,16 @@ function syncTicker() {
     if (Math.abs(cur - secs) >= 2) wrap.style.animationDuration = secs + 's';
 }
 window.addEventListener('resize', scheduleTickerSync);
+/* Tap pauses for a few seconds, then it scrolls again by itself (a tap used to pause it
+   for good, which looked "stuck" on phones). */
+var _tickerResume = null;
 document.addEventListener('click', function(e) {
     var strip = e.target.closest && e.target.closest('#bc-market-strip');
-    if (strip) strip.classList.toggle('bc-ticker-paused');
+    if (!strip) return;
+    clearTimeout(_tickerResume);
+    if (strip.classList.toggle('bc-ticker-paused')) {
+        _tickerResume = setTimeout(function() { strip.classList.remove('bc-ticker-paused'); }, 5000);
+    }
 });
 
 function fetchCrypto() {
@@ -236,14 +243,40 @@ function fetchCrypto() {
     var trxEl = document.getElementById('bc-tick-trx');
     if (!btcEl || !ethEl) return;
 
+    // One cached request to our own server (all coins + TRDC). CoinGecko directly only as
+    // a fallback: it rate-limits shared mobile-carrier IPs, which left phones stuck.
+    var own = new XMLHttpRequest();
+    own.open('GET', Wo_Ajax_Requests_File() + '?f=trdc_price&s=markets&_=' + Date.now(), true);
+    own.timeout = 10000;
+    own.onload = function() {
+        var ok = false;
+        if (own.status === 200) {
+            try {
+                var r = JSON.parse(own.responseText);
+                if (r.coins && r.coins.bitcoin) { renderCoins(r.coins); ok = true; }
+                if (r.trdc && r.trdc.price > 0) { window._bcTrdcFromServer = r.trdc; }
+            } catch (e) {}
+        }
+        if (!ok) direct();
+    };
+    own.onerror = own.ontimeout = direct;
+    own.send();
+
+    function direct() {
     var xhr = new XMLHttpRequest();
     xhr.open('GET', 'https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum,binancecoin,ripple,solana,tron&vs_currencies=usd&include_24hr_change=true', true);
     xhr.timeout = 10000;
     xhr.ontimeout = function() { console.warn('[Bitchat] Crypto ticker request timed out'); };
     xhr.onload = function() {
         if (xhr.status === 200) {
-            try {
-                var d = JSON.parse(xhr.responseText);
+            try { renderCoins(JSON.parse(xhr.responseText)); }
+            catch(e) { console.warn('[Bitchat] Crypto ticker parse error:', e.message); }
+        }
+    };
+    xhr.send();
+    }
+
+    function renderCoins(d) {
                 if (d.bitcoin) {
                     var btcP = '$' + Math.round(d.bitcoin.usd).toLocaleString('en-US');
                     var btcC = d.bitcoin.usd_24h_change || 0;
@@ -274,10 +307,7 @@ function fetchCrypto() {
                     var trxC = d.tron.usd_24h_change || 0;
                     updateTicker(trxEl, 'TRX', trxP, trxC, trxC >= 0);
                 }
-            } catch(e) { console.warn('[Bitchat] Crypto ticker parse error:', e.message); }
-        }
-    };
-    xhr.send();
+    }
 }
 
 function fetchTRDC() {
