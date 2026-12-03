@@ -16,7 +16,9 @@
  *   4. Otherwise, show consent page (graph/data-request template).
  */
 
-require_once('../../assets/init.php');
+// init.php loads files relative to the site root
+chdir(dirname(__DIR__, 2));
+require_once('assets/init.php');
 
 // ── Only allow GET ───────────────────────────────────────────────────────────
 if ($_SERVER['REQUEST_METHOD'] !== 'GET') {

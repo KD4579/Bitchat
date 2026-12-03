@@ -23,7 +23,9 @@ header('Cache-Control: no-store');
 header('Pragma: no-cache');
 header_remove('Server');
 
-require_once('../../assets/init.php');
+// init.php loads files relative to the site root
+chdir(dirname(__DIR__, 2));
+require_once('assets/init.php');
 
 // ── Only allow POST ───────────────────────────────────────────────────────────
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
