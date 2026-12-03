@@ -66,8 +66,9 @@ if ($f == 'register') {
             $errors = $error_icon . $wo['lang']['username_invalid_characters'];
         }
     }
-    // Rate limit registration: 3 per hour per IP to prevent mass account creation
-    if (!bitchat_rate_limit('register', get_ip_address(), 3, 3600)) {
+    // Rate limit sign-up attempts (bots hammering the form). Typos and fixes are normal, so this is
+    // generous; the strict limit below only counts accounts actually being created.
+    if (!bitchat_rate_limit('register_try', get_ip_address(), 20, 3600)) {
         header("Content-type: application/json");
         echo json_encode(array('errors' => $error_icon . $wo['lang']['login_attempts']));
         exit();
@@ -361,6 +362,12 @@ if ($f == 'register') {
         $in_code = (isset($_POST['invited'])) ? Wo_Secure($_POST['invited']) : false;
 
         // Always register the user first (creates DB record)
+        // At most 5 new accounts per hour per network address (mobile carriers share addresses)
+        if (!bitchat_rate_limit('register', get_ip_address(), 5, 3600)) {
+            header("Content-type: application/json");
+            echo json_encode(array('errors' => ($error_icon ?? '') . 'Too many new accounts from this network. Please try again in an hour.'));
+            exit();
+        }
         $register = Wo_RegisterUser($re_data, $in_code);
 
         if ($register !== true) {
