@@ -131,5 +131,13 @@ echo json_encode([
     'avatar'     => $avatar,
     'verified'   => $user_data['verified']   ?? '0',
     'active'     => $user_data['active']     ?? '0',
+    // True only when Bitchat has confirmed the person owns this email: an
+    // active account while email confirmation is on, or one created through a
+    // sign-in provider that verifies email. Clients must not link accounts by
+    // email when this is false.
+    'email_verified' => ($user_data['active'] ?? '0') == '1' && !empty($user_data['email']) && (
+        $wo['config']['emailValidation'] == '1'
+        || in_array($user_data['src'] ?? '', ['Google', 'Facebook', 'Tradex24'], true)
+    ),
 ]);
 exit();

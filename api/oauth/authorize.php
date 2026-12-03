@@ -156,3 +156,6 @@ $wo['keywords']    = $wo['config']['siteKeywords'];
 $wo['page']        = 'graph';
 $wo['title']       = $wo['config']['siteTitle'];
 $wo['content']     = Wo_LoadPage('graph/data-request');
+echo Wo_LoadPage('container');
+mysqli_close($sqlConnect);
+exit();
