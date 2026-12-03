@@ -202,7 +202,9 @@
 					</label>
 					<?php if($wo['config']['reCaptcha'] == 1) {?>
 						<div class="form-group">
-							<div class="g-recaptcha" data-sitekey="<?php echo $wo['config']['reCaptchaKey']?>"></div>
+							<div class="g-recaptcha" data-sitekey="<?php echo $wo['config']['reCaptchaKey']?>" data-callback="bcCaptchaDone" data-expired-callback="bcCaptchaExpired"></div>
+							<div class="bc-captcha-note" style="display:none;margin-top:6px;font-size:13.5px;font-weight:600;color:#e8336e;"></div>
+							<input type="hidden" name="bc_rc_client_len" id="bc_rc_client_len" value="">
 						</div>
 					<?php } ?>
 					<?php if(!empty( $_GET['last_url'])){?>
@@ -357,8 +359,19 @@ $(function() {
         uploadProgress: function() {
             // Handle upload progress if needed
         },
-        beforeSubmit: function() {
-            // Additional validation can be added here if needed
+        beforeSubmit: function(arr) {
+            // Captcha must be completed before sending (and answers expire after 2 minutes)
+            if (document.querySelector('#register .g-recaptcha') && window.grecaptcha && typeof grecaptcha.getResponse === 'function') {
+                var tok = '';
+                try { tok = grecaptcha.getResponse() || ''; } catch (e) {}
+                for (var i = 0; i < arr.length; i++) { if (arr[i].name === 'bc_rc_client_len') { arr[i].value = String(tok.length); } }
+                if (!tok) {
+                    bcCaptchaNote('Please tick \u201cI\u2019m not a robot\u201d (and finish the picture check if one appears), then press the button again.');
+                    var w = document.querySelector('#register .g-recaptcha');
+                    if (w && w.scrollIntoView) { w.scrollIntoView({behavior: 'smooth', block: 'center'}); }
+                    return false;
+                }
+            }
             return true;
         },
 		url: Wo_Ajax_Requests_File() + '?f=register',
@@ -404,6 +417,13 @@ $(function() {
 		}
 	});
 });
+
+function bcCaptchaNote(msg) {
+    var n = document.querySelector('#register .bc-captcha-note');
+    if (n) { n.textContent = msg || ''; n.style.display = msg ? 'block' : 'none'; }
+}
+function bcCaptchaDone() { bcCaptchaNote(''); }
+function bcCaptchaExpired() { bcCaptchaNote('The \u201cI\u2019m not a robot\u201d check expired. Please tick it again.'); }
 
 function activateButton(element) {
 	if(element.checked) {
