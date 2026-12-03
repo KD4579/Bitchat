@@ -5584,14 +5584,18 @@ function Wo_CreateSession() {
     return $hash;
 }
 function Wo_CheckSession($hash = "") {
-    if (!isset($_SESSION["hash_id"]) || empty($_SESSION["hash_id"])) {
-        return false;
-    }
-    if (empty($hash)) {
+    if (empty($hash) || !is_string($hash)) {
         return false;
     }
     // Use hash_equals() instead of == for timing-safe comparison
-    if (hash_equals($_SESSION["hash_id"], $hash)) {
+    if (!empty($_SESSION["hash_id"]) && hash_equals($_SESSION["hash_id"], $hash)) {
+        return true;
+    }
+    // Either per-login token is accepted (both are secret and only printed in the member's own
+    // pages). The March 2026 security pass mixed the two types up across handlers and pages,
+    // which made Send TRDC, staking, profile picture/cover, 2-step login and more fail with
+    // "Not authorized" / "Invalid security token".
+    if (!empty($_SESSION["main_hash_id"]) && is_string($hash) && hash_equals($_SESSION["main_hash_id"], $hash)) {
         return true;
     }
     return false;
@@ -5608,14 +5612,15 @@ function Wo_CreateMainSession() {
     return $hash;
 }
 function Wo_CheckMainSession($hash = "") {
-    if (!isset($_SESSION["main_hash_id"]) || empty($_SESSION["main_hash_id"])) {
-        return false;
-    }
-    if (empty($hash)) {
+    if (empty($hash) || !is_string($hash)) {
         return false;
     }
     // Use hash_equals() instead of == for timing-safe comparison
-    if (hash_equals($_SESSION["main_hash_id"], $hash)) {
+    if (!empty($_SESSION["main_hash_id"]) && hash_equals($_SESSION["main_hash_id"], $hash)) {
+        return true;
+    }
+    // Either per-login token is accepted (see Wo_CheckSession)
+    if (!empty($_SESSION["hash_id"]) && is_string($hash) && hash_equals($_SESSION["hash_id"], $hash)) {
         return true;
     }
     return false;

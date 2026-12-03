@@ -109,7 +109,7 @@ tinymce.init({
 	images_upload_credentials: true,
 	paste_data_images: true,
 	entity_encoding : "raw",
-	images_upload_url: Wo_Ajax_Requests_File() + '?f=upload-blog-image',
+	images_upload_url: Wo_Ajax_Requests_File() + '?f=upload-blog-image&hash=<?php echo Wo_CreateMainSession(); ?>',
 	toolbar: "undo redo | styleselect | bold italic | alignleft aligncenter alignright alignjustify | bullist numlist outdent indent | link media image | forecolor backcolor",
 	contextmenu: 'inserttable | cell row column deletetable',
 	plugins: [

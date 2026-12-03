@@ -311,6 +311,31 @@ if (mysqli_query($wo['sqlConnect'], "DESCRIBE `wondertage_settings`" )) {
 		<?php } ?>
 
 		<script src="<?php echo $wo['config']['theme_url'];?>/javascript/jquery-3.1.1.min.js<?php echo bc_v('javascript/jquery-3.1.1.min.js'); ?>"></script>
+		<script>
+		/* Every jQuery request to requests.php carries the session token unless it already has one.
+		   Uploads (FormData), ajaxForm and string-data requests used to go out without it and failed
+		   with "Not authorized" / "Invalid security token". */
+		(function ($) {
+			if (!$ || !$.ajaxPrefilter) return;
+			var fallback = '<?php echo Wo_CreateMainSession(); ?>';
+			$.ajaxPrefilter(function (o) {
+				try {
+					var u = String(o.url || '');
+					// Never send the token to other websites (the site-wide ajaxSetup adds it to every request)
+					if (o.crossDomain) { if (typeof o.data === 'string') { o.data = o.data.replace(/(^|&)hash=[^&]*/g, '').replace(/^&/, ''); } return; }
+					if (u.indexOf('requests.php') === -1) return;
+					if (/[?&]hash(_id)?=/.test(u)) return;
+					var d = o.data;
+					if (typeof d === 'string' && /(^|&)hash(_id)?=/.test(d)) return;
+					if (window.FormData && d instanceof FormData && (d.has && (d.has('hash_id') || d.has('hash')))) return;
+					var el = document.querySelector('.main_session');
+					var h = (el && el.value) || fallback;
+					if (!h) return;
+					o.url = u + (u.indexOf('?') === -1 ? '?' : '&') + 'hash=' + encodeURIComponent(h);
+				} catch (e) {}
+			});
+		})(window.jQuery);
+		</script>
 		<?php if ($wo['page'] != 'welcome') { ?>
 			<script src="<?php echo $wo['config']['theme_url'];?>/javascript/jquery.ui.touch-punch.min.js<?php echo bc_v('javascript/jquery.ui.touch-punch.min.js'); ?>"></script>
 		<?php } ?>

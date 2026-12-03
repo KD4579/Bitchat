@@ -136,7 +136,7 @@ tinymce.init({
 	images_upload_credentials: true,
 	paste_data_images: true,
 	entity_encoding : "raw",
-	images_upload_url: Wo_Ajax_Requests_File() + '?f=upload-blog-image',
+	images_upload_url: Wo_Ajax_Requests_File() + '?f=upload-blog-image&hash=<?php echo Wo_CreateMainSession(); ?>',
 	toolbar: "undo redo | styleselect | bold italic | alignleft aligncenter alignright alignjustify | bullist numlist outdent indent | link image | forecolor backcolor",
 	insert_toolbar: 'image hr quicktable pagebreak | numlist bullist | h2 h3 | media link',
 	selection_toolbar: 'undo redo | bold italic underline | strikethrough forecolor | h2 h3 | alignleft aligncenter alignright | blockquote quicklink',

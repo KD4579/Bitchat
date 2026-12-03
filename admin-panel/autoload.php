@@ -244,6 +244,31 @@ if (!empty($_COOKIE['mode']) && $_COOKIE['mode'] == 'night') {
     <link rel="stylesheet" href="<?php echo(Wo_LoadAdminLink('assets/css/app.css')) ?>?v=<?php echo @filemtime(dirname(__FILE__) . '/assets/css/app.css') ?: time(); ?>" type="text/css">
     <!-- Main scripts -->
 <script src="<?php echo(Wo_LoadAdminLink('vendors/bundle.js')) ?>"></script>
+<script>
+/* Every jQuery request to requests.php carries the session token unless it already has one.
+   Uploads (FormData), ajaxForm and string-data requests used to go out without it and failed
+   with "Not authorized" / "Invalid security token". */
+(function ($) {
+	if (!$ || !$.ajaxPrefilter) return;
+	var fallback = '<?php echo Wo_CreateMainSession(); ?>';
+	$.ajaxPrefilter(function (o) {
+		try {
+			var u = String(o.url || '');
+			// Never send the token to other websites (the site-wide ajaxSetup adds it to every request)
+			if (o.crossDomain) { if (typeof o.data === 'string') { o.data = o.data.replace(/(^|&)hash=[^&]*/g, '').replace(/^&/, ''); } return; }
+			if (u.indexOf('requests.php') === -1) return;
+			if (/[?&]hash(_id)?=/.test(u)) return;
+			var d = o.data;
+			if (typeof d === 'string' && /(^|&)hash(_id)?=/.test(d)) return;
+			if (window.FormData && d instanceof FormData && (d.has && (d.has('hash_id') || d.has('hash')))) return;
+			var el = document.querySelector('.main_session');
+			var h = (el && el.value) || fallback;
+			if (!h) return;
+			o.url = u + (u.indexOf('?') === -1 ? '?' : '&') + 'hash=' + encodeURIComponent(h);
+		} catch (e) {}
+	});
+})(window.jQuery);
+</script>
 
     <!-- Apex chart -->
     <script src="<?php echo(Wo_LoadAdminLink('vendors/charts/apex/apexcharts.min.js')) ?>"></script>
