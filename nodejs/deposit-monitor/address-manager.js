@@ -21,7 +21,19 @@ function deriveAddress(seedPhrase, derivationIndex) {
  * Get or create a deposit address for a user.
  * Returns { address, derivation_index, created }.
  */
-async function getOrCreateAddress(seedPhrase, userId) {
+/**
+ * Derive only the public address. `source` is a seed phrase string, or
+ * { xpub } / { seedPhrase }. The xpub must be the neutered node at m/44'/60'/0'/0.
+ */
+function derivePublicAddress(source, derivationIndex) {
+    if (source && typeof source === 'object' && source.xpub) {
+        return ethers.HDNodeWallet.fromExtendedKey(source.xpub).deriveChild(derivationIndex).address;
+    }
+    const seed = (source && typeof source === 'object') ? source.seedPhrase : source;
+    return deriveAddress(seed, derivationIndex).address;
+}
+
+async function getOrCreateAddress(source, userId) {
     const db = getDbPool();
 
     // Check if user already has an address
@@ -41,7 +53,7 @@ async function getOrCreateAddress(seedPhrase, userId) {
     const nextIndex = maxRow[0].max_idx + 1;
 
     // Derive address
-    const { address } = deriveAddress(seedPhrase, nextIndex);
+    const address = derivePublicAddress(source, nextIndex);
     const now = Math.floor(Date.now() / 1000);
 
     // Insert (handle race condition with IGNORE)
@@ -85,4 +97,4 @@ function getWalletForIndex(seedPhrase, derivationIndex, provider) {
     return new ethers.Wallet(privateKey, provider);
 }
 
-module.exports = { deriveAddress, getOrCreateAddress, loadAllAddresses, getWalletForIndex };
+module.exports = { deriveAddress, derivePublicAddress, getOrCreateAddress, loadAllAddresses, getWalletForIndex };

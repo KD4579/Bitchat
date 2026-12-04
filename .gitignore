@@ -127,3 +127,6 @@ composer.phar
 /sitemap.xml
 /sitemap-index.xml
 /sitemaps/
+
+# Deposit HD extended public key (privacy: reveals all deposit addresses)
+nodejs/deposit-monitor/xpub.txt
