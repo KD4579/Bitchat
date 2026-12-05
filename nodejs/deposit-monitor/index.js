@@ -11,6 +11,9 @@ const { processSweeps } = require('./sweeper');
 
 const POLL_INTERVAL = 15000; // 15 seconds
 const MAX_BLOCKS_PER_SCAN = 50;
+const HEAD_LAG = 3;              // blocks kept behind the RPC's head
+// Hot wallet BNB needed to sweep. A token sweep costs ~0.000006 BNB gas at 0.05 gwei.
+const MIN_SWEEP_BNB = 0.002;
 const CATCH_UP_THRESHOLD = 500;   // blocks behind before switching to catch-up mode
 const CATCH_UP_WINDOW = 1000;     // blocks per eth_getLogs in catch-up (public RPC limit)
 
@@ -76,6 +79,7 @@ async function main() {
     const hotWallet = new ethers.Wallet(hotWalletKey, provider);
 
     log.info(`Hot Wallet: ${hotWallet.address}`);
+    const hotSweepTarget = await getConfig('deposit_hot_wallet', '');
 
     // Verify BSC mainnet
     const network = await provider.getNetwork();
@@ -89,9 +93,9 @@ async function main() {
     const bnbBalance = ethers.formatEther(await provider.getBalance(hotWallet.address));
     log.info(`Hot wallet BNB balance: ${bnbBalance} BNB`);
 
-    let sweepingEnabled = parseFloat(bnbBalance) >= 0.01;
+    let sweepingEnabled = parseFloat(bnbBalance) >= MIN_SWEEP_BNB;
     if (!sweepingEnabled) {
-        log.warn(`Sweeping disabled (${bnbBalance} BNB < 0.01). Monitoring and crediting will continue. Fund ${hotWallet.address} with 0.05+ BNB to enable sweeping.`);
+        log.warn(`Sweeping disabled (${bnbBalance} BNB < ${MIN_SWEEP_BNB}). Monitoring and crediting will continue. Fund ${hotWallet.address} with 0.01+ BNB to enable sweeping.`);
     }
 
     // Validate HD seed
@@ -150,7 +154,9 @@ async function main() {
                 continue;
             }
 
-            const currentBlock = await getBlockNumber();
+            // A few blocks behind head: load-balanced RPC nodes lag each other
+            // ("block range extends beyond current head") and it is reorg-safer.
+            const currentBlock = (await getBlockNumber()) - HEAD_LAG;
 
             const fromBlock = lastBlock + 1;
             if (fromBlock > currentBlock) {
@@ -174,7 +180,7 @@ async function main() {
                 log.info(`Scanning blocks ${fromBlock}-${toBlock} (${addressMap.size} addresses, RPC: ${currentRpcUrl()})`);
             }
 
-            const scan = await scanBlocks(provider, addressMap, fromBlock, toBlock, { nativeMode });
+            const scan = await scanBlocks(provider, addressMap, fromBlock, toBlock, { nativeMode, ignoreFrom: [hotWallet.address, hotSweepTarget] });
 
             if (scan.found > 0) log.info(`Found ${scan.found} new deposit(s)`);
 
@@ -229,11 +235,11 @@ async function main() {
                 if (swept > 0) log.info(`Swept ${swept} deposit(s) to hot wallet`);
             } else if (cycleCount % 20 === 0) {
                 const bnb = parseFloat(ethers.formatEther(await provider.getBalance(hotWallet.address)));
-                if (bnb >= 0.01) {
+                if (bnb >= MIN_SWEEP_BNB) {
                     log.info(`Hot wallet funded (${bnb} BNB). Sweeping enabled.`);
                     sweepingEnabled = true;
                 } else if (cycleCount % 240 === 0) {
-                    log.warn(`Sweeping disabled — ${bnb} BNB. Fund ${hotWallet.address} with 0.05+ BNB.`);
+                    log.warn(`Sweeping disabled — ${bnb} BNB. Fund ${hotWallet.address} with 0.01+ BNB.`);
                 }
             }
 

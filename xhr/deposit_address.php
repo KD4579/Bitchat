@@ -87,7 +87,7 @@ if ($f == 'deposit_address') {
 
     // ---- BALANCES (BNB, USDT, TRDC) from deposit address ----
     if ($action === 'balances') {
-        $q = mysqli_query($sqlConnect, "SELECT balance_bnb, balance_usdt FROM " . T_USERS . " WHERE user_id = {$userId} LIMIT 1");
+        $q = mysqli_query($sqlConnect, "SELECT wallet, balance_bnb, balance_usdt FROM " . T_USERS . " WHERE user_id = {$userId} LIMIT 1");
         $row = $q ? mysqli_fetch_assoc($q) : null;
 
         $data = array(
@@ -95,7 +95,8 @@ if ($f == 'deposit_address') {
             'balances' => array(
                 'bnb'  => $row ? number_format(floatval($row['balance_bnb']), 8) : '0',
                 'usdt' => $row ? number_format(floatval($row['balance_usdt']), 4) : '0',
-                'trdc' => number_format(floatval($wo['setting']['balance'] ?? 0), 4),
+                // TRDC deposits are credited to Wo_Users.wallet ($wo['setting'] is not set in XHR)
+                'trdc' => $row ? number_format(floatval($row['wallet']), 4) : '0',
             ),
         );
         header("Content-type: application/json");

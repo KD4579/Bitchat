@@ -209,6 +209,7 @@ async function scanBlocks(provider, addressMap, fromBlock, toBlock, opts = {}) {
     }
 
     // Balances changed (or unknown): read the blocks to find the transactions
+    const ignoreFrom = new Set((opts.ignoreFrom || []).filter(Boolean).map(a => a.toLowerCase()));
     try {
         for (let blockNum = fromBlock; blockNum <= toBlock; blockNum++) {
             const hexNum = '0x' + blockNum.toString(16);
@@ -219,6 +220,8 @@ async function scanBlocks(provider, addressMap, fromBlock, toBlock, opts = {}) {
                 if (!tx.to) continue;
                 const toAddr = tx.to.toLowerCase();
                 if (!addressMap.has(toAddr)) continue;
+                // Gas the hot wallet sends for token sweeps is not a user deposit
+                if (tx.from && ignoreFrom.has(tx.from.toLowerCase())) continue;
 
                 const value = BigInt(tx.value);
                 if (value === 0n) continue;
@@ -283,15 +286,7 @@ async function processConfirmations(provider) {
         }
 
         if (confirmations >= requiredConf && (deposit.status === 'detected' || deposit.status === 'confirmed')) {
-            const success = await creditUser(db, deposit, now);
-            if (success) {
-                credited++;
-                await db.execute(
-                    `INSERT INTO Wo_Sweep_Queue (deposit_id, address, token, amount, status, created_at, updated_at)
-                     VALUES (?, ?, ?, ?, 'pending', ?, ?)`,
-                    [deposit.id, deposit.address, deposit.token, deposit.amount, now, now]
-                );
-            }
+            if (await creditUser(db, deposit, now)) credited++;
         }
     }
 
@@ -300,49 +295,71 @@ async function processConfirmations(provider) {
 
 /**
  * Credit a confirmed deposit to the user's balance.
+ * One DB transaction: claim the deposit (status -> credited) FIRST, then add the
+ * balance and queue the sweep. A crash or a second process can never credit twice,
+ * and a credited deposit always has its sweep queued.
  */
 async function creditUser(db, deposit, now) {
-    let balanceColumn;
+    let balanceExpr;
     switch (deposit.token) {
-        case 'TRDC': balanceColumn = 'wallet'; break;
-        case 'USDT': balanceColumn = 'balance_usdt'; break;
-        case 'BNB':  balanceColumn = 'balance_bnb'; break;
+        // wallet is VARCHAR(20): keep the stored value short and exact
+        case 'TRDC': balanceExpr = 'wallet = ROUND(CAST(wallet AS DECIMAL(30,8)) + ?, 8)'; break;
+        case 'USDT': balanceExpr = 'balance_usdt = balance_usdt + ?'; break;
+        case 'BNB':  balanceExpr = 'balance_bnb = balance_bnb + ?'; break;
         default:
             log.error(`Unknown token ${deposit.token} for deposit #${deposit.id}`);
             return false;
     }
 
-    await db.execute(
-        `UPDATE Wo_Users SET ${balanceColumn} = ${balanceColumn} + ? WHERE user_id = ?`,
-        [deposit.amount, deposit.user_id]
-    );
+    const conn = await db.getConnection();
+    try {
+        await conn.beginTransaction();
 
-    const [result] = await db.execute(
-        "UPDATE Wo_Deposits SET status = 'credited', credited_at = ?, updated_at = ? WHERE id = ? AND status IN ('detected', 'confirmed')",
-        [now, now, deposit.id]
-    );
+        const [claim] = await conn.execute(
+            "UPDATE Wo_Deposits SET status = 'credited', credited_at = ?, updated_at = ? WHERE id = ? AND status IN ('detected', 'confirmed')",
+            [now, now, deposit.id]
+        );
+        if (claim.affectedRows === 0) { await conn.rollback(); return false; }
 
-    if (result.affectedRows > 0) {
-        log.info(`Credited ${deposit.amount} ${deposit.token} to user ${deposit.user_id} (deposit #${deposit.id})`);
+        const [upd] = await conn.execute(
+            `UPDATE Wo_Users SET ${balanceExpr} WHERE user_id = ?`,
+            [deposit.amount, deposit.user_id]
+        );
+        if (upd.affectedRows === 0) throw new Error(`user ${deposit.user_id} not found`);
 
         const notes = JSON.stringify({ deposit_id: deposit.id, tx_hash: deposit.tx_hash, token: deposit.token });
-        await db.execute(
+        await conn.execute(
             "INSERT INTO Wo_Payment_Transactions (userid, kind, amount, notes) VALUES (?, 'DEPOSIT_CREDITED', ?, ?)",
             [deposit.user_id, deposit.amount, notes]
         );
+        await conn.execute(
+            `INSERT INTO Wo_Sweep_Queue (deposit_id, address, token, amount, status, created_at, updated_at)
+             VALUES (?, ?, ?, ?, 'pending', ?, ?)`,
+            [deposit.id, deposit.address, deposit.token, deposit.amount, now, now]
+        );
+        await conn.commit();
+    } catch (e) {
+        try { await conn.rollback(); } catch (_) { /* ignore */ }
+        log.error(`Credit of deposit #${deposit.id} failed, will retry: ${e.message}`);
+        return false;
+    } finally {
+        conn.release();
+    }
 
-        // Notify user — provide all NOT NULL columns
+    log.info(`Credited ${deposit.amount} ${deposit.token} to user ${deposit.user_id} (deposit #${deposit.id})`);
+
+    // Notification is best-effort: never undo a credit because of it
+    try {
         await db.execute(
             `INSERT INTO Wo_Notifications
              (notifier_id, recipient_id, post_id, page_id, group_id, group_chat_id, event_id, thread_id, blog_id, story_id, type, type2, text, url, full_link, seen, sent_push, admin, time)
              VALUES (0, ?, 0, 0, 0, 0, 0, 0, 0, 0, 'deposit', '', ?, '/wallet', '', 0, 0, 0, ?)`,
             [deposit.user_id, `Your ${deposit.token} deposit of ${deposit.amount} has been credited to your account.`, now]
         );
-
-        return true;
+    } catch (e) {
+        log.warn(`Notification for deposit #${deposit.id} failed: ${e.message}`);
     }
-
-    return false;
+    return true;
 }
 
-module.exports = { scanBlocks, processConfirmations, setRpcUrl, addressesProvenEmpty, classifyRpcError };
+module.exports = { scanBlocks, processConfirmations, setRpcUrl, addressesProvenEmpty, classifyRpcError, creditUser };

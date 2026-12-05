@@ -18,10 +18,6 @@ function deriveAddress(seedPhrase, derivationIndex) {
 }
 
 /**
- * Get or create a deposit address for a user.
- * Returns { address, derivation_index, created }.
- */
-/**
  * Derive only the public address. `source` is a seed phrase string, or
  * { xpub } / { seedPhrase }. The xpub must be the neutered node at m/44'/60'/0'/0.
  */
@@ -33,6 +29,10 @@ function derivePublicAddress(source, derivationIndex) {
     return deriveAddress(seed, derivationIndex).address;
 }
 
+/**
+ * Get or create a deposit address for a user.
+ * Returns { address, derivation_index, created }.
+ */
 async function getOrCreateAddress(source, userId) {
     const db = getDbPool();
 
@@ -46,34 +46,34 @@ async function getOrCreateAddress(source, userId) {
         return { address: existing[0].address, derivation_index: existing[0].derivation_index, created: false };
     }
 
-    // Get next derivation index
-    const [maxRow] = await db.execute(
-        'SELECT COALESCE(MAX(derivation_index), -1) AS max_idx FROM Wo_Deposit_Addresses'
-    );
-    const nextIndex = maxRow[0].max_idx + 1;
+    for (let attempt = 0; attempt < 5; attempt++) {
+        // Next derivation index; a concurrent request may take it first (unique key)
+        const [maxRow] = await db.execute(
+            'SELECT COALESCE(MAX(derivation_index), -1) AS max_idx FROM Wo_Deposit_Addresses'
+        );
+        const nextIndex = Number(maxRow[0].max_idx) + 1;
+        const address = derivePublicAddress(source, nextIndex);
+        const now = Math.floor(Date.now() / 1000);
 
-    // Derive address
-    const address = derivePublicAddress(source, nextIndex);
-    const now = Math.floor(Date.now() / 1000);
-
-    // Insert (handle race condition with IGNORE)
-    const [result] = await db.execute(
-        `INSERT IGNORE INTO Wo_Deposit_Addresses (user_id, address, derivation_index, created_at)
-         VALUES (?, ?, ?, ?)`,
-        [userId, address, nextIndex, now]
-    );
-
-    if (result.affectedRows === 0) {
-        // Race condition — another process created it. Fetch again.
+        const [result] = await db.execute(
+            `INSERT IGNORE INTO Wo_Deposit_Addresses (user_id, address, derivation_index, created_at)
+             VALUES (?, ?, ?, ?)`,
+            [userId, address, nextIndex, now]
+        );
+        if (result.affectedRows > 0) {
+            log.info(`Created deposit address for user ${userId}: ${address} (index ${nextIndex})`);
+            return { address, derivation_index: nextIndex, created: true };
+        }
+        // Either this user got an address meanwhile, or the index was taken: re-check
         const [retry] = await db.execute(
             'SELECT address, derivation_index FROM Wo_Deposit_Addresses WHERE user_id = ?',
             [userId]
         );
-        return { address: retry[0].address, derivation_index: retry[0].derivation_index, created: false };
+        if (retry.length > 0) {
+            return { address: retry[0].address, derivation_index: retry[0].derivation_index, created: false };
+        }
     }
-
-    log.info(`Created deposit address for user ${userId}: ${address} (index ${nextIndex})`);
-    return { address, derivation_index: nextIndex, created: true };
+    throw new Error('Could not allocate a deposit address, please retry');
 }
 
 /**

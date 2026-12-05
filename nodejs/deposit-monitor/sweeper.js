@@ -84,8 +84,12 @@ async function sweepBnb(db, hotWallet, provider, seedPhrase, sweep, hotAddress, 
     if (balance <= gasCost) {
         log.info(`Sweep #${sweep.id}: BNB balance ${ethers.formatEther(balance)} <= gas cost, skipping`);
         await db.execute(
-            "UPDATE Wo_Sweep_Queue SET status = 'completed', updated_at = ? WHERE id = ?",
+            "UPDATE Wo_Sweep_Queue SET status = 'completed', failure_reason = 'dust below gas cost', updated_at = ? WHERE id = ?",
             [now, sweep.id]
+        );
+        await db.execute(
+            "UPDATE Wo_Deposits SET status = 'swept', updated_at = ? WHERE id = ?",
+            [now, sweep.deposit_id]
         );
         return;
     }
