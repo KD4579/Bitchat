@@ -12,7 +12,6 @@ if (isset($_POST['game'])) {
         $reg = '#^https://([A-Za-z0-9_-]+)\.miniclip\.com/games/([A-Za-z0-9_-]+)/([A-Za-z0-9_-]+)#'; // SECURITY: escaped dots, forced https, anchored
         if (preg_match($reg, $_POST['game'], $match)) {
           // SECURITY: only fetch https:// URLs to prevent file:// and other protocol SSRF
-          if (strncmp($_POST['game'], 'https://', 8) !== 0) { break; }
           $upload = true;
           include_once("assets/libraries/simple_html_dom.inc.php");
           $get_content = str_get_html(file_get_contents($_POST['game']));
@@ -82,6 +81,14 @@ if (isset($_POST['game'])) {
        }
     } else {
        $error = '<i class="fa fa-fw fa-exclamation-triangle"></i> ' . $wo['lang']['please_add_a_game'];
+    }
+}
+if (isset($_POST['import_provider'])) {
+    $import = Wo_ImportGamesFromFeed($_POST['import_provider'] == 'gamepix' ? 'gamepix' : 'gamemonetize', (int) $_POST['import_amount'], !empty($_POST['import_sid']) ? $_POST['import_sid'] : '');
+    if (!empty($import['error'])) {
+        $error = '<i class="fa fa-fw fa-exclamation-triangle"></i> ' . htmlspecialchars($import['error']);
+    } else {
+        $succuss = '<i class="fa fa-fw fa-check"></i> Imported ' . (int) $import['added'] . ' games (' . (int) $import['skipped'] . ' already existed).';
     }
 }
 if (!empty($_GET['delete_ip'])) {
@@ -156,6 +163,32 @@ if (!empty($_GET['delete_ip'])) {
                         </div>
                         <input type="hidden" name="hash_id" value="<?php echo Wo_CreateSession();?>">
                         <button type="submit" class="btn btn-primary m-t-15 waves-effect">Add Game</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-6 col-md-6">
+            <div class="card">
+                <div class="card-body">
+                    <h6 class="card-title">Import free games (play inside Bitchat, no redirect)</h6>
+                    <form method="POST">
+                        <div class="form-group form-float">
+                            <label class="form-label">Provider</label>
+                            <select name="import_provider" class="form-control">
+                                <option value="gamemonetize">GameMonetize (no key needed)</option>
+                                <option value="gamepix">GamePix (needs partner SID)</option>
+                            </select>
+                        </div>
+                        <div class="form-group form-float">
+                            <label class="form-label">How many (GamePix: 12, 24, 48 or 96)</label>
+                            <input type="number" name="import_amount" class="form-control" value="48" min="12" max="100">
+                        </div>
+                        <div class="form-group form-float">
+                            <label class="form-label">GamePix SID (GamePix only)</label>
+                            <input type="text" name="import_sid" class="form-control">
+                        </div>
+                        <input type="hidden" name="hash_id" value="<?php echo Wo_CreateSession();?>">
+                        <button type="submit" class="btn btn-primary m-t-15 waves-effect">Import games</button>
                     </form>
                 </div>
             </div>

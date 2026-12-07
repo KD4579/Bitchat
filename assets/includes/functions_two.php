@@ -3525,6 +3525,62 @@ function Wo_AddGame($data = array()) {
         return false;
     }
 }
+// Import free embeddable HTML5 games from a provider feed (games play in our own iframe, no redirect).
+// $provider: 'gamemonetize' | 'gamepix'. Returns array('added' => n, 'skipped' => n, 'error' => string).
+function Wo_ImportGamesFromFeed($provider = 'gamemonetize', $amount = 50, $sid = '') {
+    global $wo, $sqlConnect;
+    $result = array('added' => 0, 'skipped' => 0, 'error' => '');
+    $amount = max(1, min(100, (int) $amount));
+    $games  = array(); // each: name, link, thumb
+    if ($provider == 'gamepix') {
+        $sid = preg_replace('/[^A-Za-z0-9_-]/', '', $sid);
+        if (empty($sid)) {
+            $result['error'] = 'GamePix partner SID is required.';
+            return $result;
+        }
+        $pagination = in_array($amount, array(12, 24, 48, 96)) ? $amount : 24;
+        $raw        = fetchDataFromURL('https://feeds.gamepix.com/v2/json?order=quality&page=1&pagination=' . $pagination . '&sid=' . urlencode($sid));
+        $json       = json_decode($raw, true);
+        if (empty($json['items'])) {
+            $result['error'] = 'Could not read the GamePix feed.';
+            return $result;
+        }
+        foreach ($json['items'] as $item) {
+            if (empty($item['url']) || empty($item['title']) || strpos($item['url'], 'https://play.gamepix.com/') !== 0) {
+                continue;
+            }
+            $games[] = array('name' => $item['title'], 'link' => $item['url'], 'thumb' => !empty($item['image']) ? $item['image'] : '');
+        }
+    } else {
+        $raw  = fetchDataFromURL('https://gamemonetize.com/rssfeed.php?format=json&category=All&type=html5&popularity=newest&company=All&amount=' . $amount);
+        $json = json_decode($raw, true);
+        if (empty($json) || !is_array($json)) {
+            $result['error'] = 'Could not read the GameMonetize feed.';
+            return $result;
+        }
+        foreach ($json as $item) {
+            if (empty($item['url']) || empty($item['title']) || !preg_match('#^https://[A-Za-z0-9.-]*gamemonetize\.co/#', $item['url'])) {
+                continue;
+            }
+            $games[] = array('name' => html_entity_decode($item['title'], ENT_QUOTES), 'link' => $item['url'], 'thumb' => !empty($item['thumb']) ? $item['thumb'] : '');
+        }
+    }
+    foreach ($games as $game) {
+        $link   = Wo_Secure($game['link']);
+        $exists = mysqli_query($sqlConnect, "SELECT `id` FROM " . T_GAMES . " WHERE `game_link` = '{$link}' LIMIT 1");
+        if ($exists && mysqli_num_rows($exists) > 0) {
+            $result['skipped']++;
+            continue;
+        }
+        $img    = !empty($game['thumb']) ? Wo_ImportImageFromUrl($game['thumb']) : false;
+        $avatar = !empty($img) ? $img : 'upload/photos/game-icon.png';
+        $added  = Wo_AddGame(array('game_avatar' => Wo_Secure($avatar), 'game_name' => Wo_Secure($game['name']), 'game_link' => $link, 'time' => time()));
+        if ($added === true) {
+            $result['added']++;
+        }
+    }
+    return $result;
+}
 function Wo_GetAllGifts($limit = 5, $after = 0) {
     global $wo, $sqlConnect;
     $data      = array();
