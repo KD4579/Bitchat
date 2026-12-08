@@ -426,14 +426,16 @@ function Wo_McBatchAllowance() {
 }
 
 /**
- * Auto-pause on bad signals from the last 100 sends (bounce data comes from bounce_sync.php).
+ * Auto-pause on bad signals from the last 100 sends of the past 3 days, so
+ * bounces from before a pause don't re-pause it on resume (bounce data comes
+ * from bounce_sync.php; bounced addresses are suppressed for good).
  */
 function Wo_McHealthCheck($cid) {
     global $sqlConnect;
     $cid = intval($cid);
     $r = mysqli_fetch_assoc(mysqli_query($sqlConnect, "SELECT COUNT(*) n, SUM(status = 'bounced') b, SUM(status = 'failed') f, SUM(deferrals > 0) d
         FROM (SELECT status, deferrals FROM " . T_MAIL_QUEUE . " WHERE campaign_id = {$cid} AND status IN ('sent','bounced','failed')
-              ORDER BY sent_at DESC LIMIT 100) t"));
+              AND sent_at > " . (time() - 3 * 86400) . " ORDER BY sent_at DESC LIMIT 100) t"));
     $n = intval($r['n']);
     $bad = intval($r['b']) + intval($r['f']);
     if ($n < 50) {
