@@ -382,14 +382,19 @@ function Wo_McCampaignStats($id) {
 
 /**
  * Domain warm-up: daily cap by day index since the first campaign email.
+ * Slow ramp (2026-12-08): the first fast ramp landed in Gmail spam, so this
+ * takes ~2 weeks to reach 1,000/day and then grows 10% a day.
  */
 function Wo_McDailyCap() {
     $start = intval(Wo_McConfig('campaign_warmup_start'));
     $day   = $start > 0 ? max(0, intval(floor((strtotime('today') - $start) / 86400))) : 0;
-    $ramp  = array(50, 100, 200, 350, 500, 750, 1000);
-    $cap   = $day < count($ramp) ? $ramp[$day] : intval(round(1000 * pow(1.25, $day - count($ramp) + 1)));
+    $ramp  = array(30, 40, 55, 75, 100, 130, 170, 220, 280, 350, 450, 550, 700, 850, 1000);
+    $cap   = $day < count($ramp) ? $ramp[$day] : intval(round(1000 * pow(1.10, $day - count($ramp) + 1)));
     return min($cap, intval(Wo_McConfig('campaign_daily_max')));
 }
+
+/** Minimum days between two campaign emails to the same address. */
+define('MC_RECIPIENT_GAP_DAYS', 7);
 
 function Wo_McSentSince($since) {
     global $sqlConnect;
@@ -460,7 +465,10 @@ function Wo_McCronTick() {
     if (!Wo_McTablesReady()) {
         return 0;
     }
-    $c = mysqli_query($sqlConnect, "SELECT * FROM " . T_MAIL_CAMPAIGNS . " WHERE status = 'sending' ORDER BY id ASC LIMIT 1");
+    // Several campaigns may send at once: they share the daily cap and take
+    // turns, each tick going to the one that sent least recently.
+    $c = mysqli_query($sqlConnect, "SELECT c.* FROM " . T_MAIL_CAMPAIGNS . " c WHERE c.status = 'sending'
+        ORDER BY (SELECT COALESCE(MAX(q.sent_at), 0) FROM " . T_MAIL_QUEUE . " q WHERE q.campaign_id = c.id) ASC, c.id ASC LIMIT 1");
     if (!$c || !mysqli_num_rows($c)) {
         return 0;
     }
@@ -473,10 +481,14 @@ function Wo_McCronTick() {
     if ($allow <= 0) {
         return 0;
     }
+    // Skip (for now) anyone who got another campaign email recently; they stay pending.
+    $gap_since = time() - MC_RECIPIENT_GAP_DAYS * 86400;
     $q = mysqli_query($sqlConnect, "SELECT q.id qid, u.user_id, u.username, u.first_name, u.last_name, q.email,
                u.banned, u.emailNotification
         FROM " . T_MAIL_QUEUE . " q JOIN " . T_USERS . " u ON u.user_id = q.user_id
         WHERE q.campaign_id = {$cid} AND q.status = 'pending'
+          AND NOT EXISTS (SELECT 1 FROM " . T_MAIL_QUEUE . " r WHERE r.email = q.email AND r.campaign_id <> {$cid}
+                          AND r.status IN ('sent','sending','bounced') AND r.sent_at > {$gap_since})
         ORDER BY q.priority DESC LIMIT {$allow}");
     if (!$q || !mysqli_num_rows($q)) {
         $pending = mysqli_fetch_assoc(mysqli_query($sqlConnect, "SELECT COUNT(*) c FROM " . T_MAIL_QUEUE . " WHERE campaign_id = {$cid} AND status = 'pending'"));

@@ -4684,8 +4684,6 @@ if ($f == 'admin_setting' AND (Wo_IsAdmin() || Wo_IsModerator())) {
             if ($c['audience'] == 'selected' && empty($mc_ids)) $errors[] = 'Select at least one user.';
             if ($c['bonus_trdc'] > 0 && $c['bonus_until'] <= time()) $errors[] = 'Bonus deadline must be in the future.';
             if ($c['bonus_trdc'] > 10000) $errors[] = 'Bonus looks too large (max 10,000 TRDC per user).';
-            $busy = mysqli_query($sqlConnect, "SELECT id FROM " . T_MAIL_CAMPAIGNS . " WHERE status = 'sending' LIMIT 1");
-            if ($busy && mysqli_num_rows($busy)) $errors[] = 'Another campaign is still sending. Pause or cancel it first.';
             if ($errors) {
                 echo json_encode(array('status' => 400, 'message' => implode(' ', $errors)));
                 exit();
@@ -4705,13 +4703,7 @@ if ($f == 'admin_setting' AND (Wo_IsAdmin() || Wo_IsModerator())) {
         if (in_array($s, array('campaign_pause', 'campaign_resume', 'campaign_cancel'))) {
             $map = array('campaign_pause' => 'paused', 'campaign_resume' => 'sending', 'campaign_cancel' => 'cancelled');
             $id = intval($_POST['id'] ?? 0);
-            if ($s == 'campaign_resume') {
-                $busy = mysqli_query($sqlConnect, "SELECT id FROM " . T_MAIL_CAMPAIGNS . " WHERE status = 'sending' AND id <> {$id} LIMIT 1");
-                if ($busy && mysqli_num_rows($busy)) {
-                    echo json_encode(array('status' => 400, 'message' => 'Another campaign is sending. Pause it first.'));
-                    exit();
-                }
-            }
+            // Campaigns may run side by side: the cron tick shares the daily cap between them.
             Wo_McSetStatus($id, $map[$s], $s == 'campaign_pause' ? 'Paused by admin' : ($s == 'campaign_cancel' ? 'Cancelled by admin' : ''));
             if ($s == 'campaign_cancel') {
                 mysqli_query($sqlConnect, "UPDATE " . T_MAIL_QUEUE . " SET status = 'skipped', error = 'campaign cancelled' WHERE campaign_id = {$id} AND status = 'pending'");
