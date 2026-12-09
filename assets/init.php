@@ -13,6 +13,13 @@ error_reporting(E_ALL & ~E_NOTICE & ~E_DEPRECATED);
 @ini_set('session.cookie_httponly', 1);
 @ini_set('session.use_only_cookies', 1);
 @ini_set('session.gc_maxlifetime', 2592000); // 30 days session lifetime
+// A request that arrives without a session cookie (new visitor, or a crawler that never
+// returns cookies) gets a 1-hour session. The visitor's next request carries the cookie and
+// refreshes the TTL to 30 days, so real users are unaffected; cookieless bots no longer
+// leave a 30-day session in Redis per hit (they had grown to ~4M keys).
+if (empty($_COOKIE[session_name()])) {
+    @ini_set('session.gc_maxlifetime', 3600);
+}
 @ini_set('session.cookie_lifetime', 2592000); // 30 days cookie lifetime
 @ini_set('session.cookie_samesite', 'Lax'); // Allow cookies with same-site AJAX requests
 @ini_set('session.cookie_secure', isset($_SERVER['HTTPS']) ? 1 : 0); // Secure cookies when on HTTPS

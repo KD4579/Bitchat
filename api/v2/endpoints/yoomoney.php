@@ -1,4 +1,8 @@
 <?php
+if (!Wo_PaymentGatewayReady('yoomoney')) { // SECURITY: disabled gateway / empty secret = forgeable signatures
+    echo json_encode(array('api_status' => '400', 'errors' => array('error_id' => 8, 'error_text' => 'YooMoney is not enabled')), JSON_PRETTY_PRINT);
+    exit();
+}
 if ($_POST['type'] == 'create') {
 	try {
 		yoomoneyCreateValidation();
@@ -37,6 +41,9 @@ if ($_POST['type'] == 'create') {
 if ($_POST['type'] == 'success') {
 	try {
 		yoomoneySuccessValidation();
+		if (!Wo_ClaimPaymentTxn('yoomoney', $_POST['operation_id'], $wo['user']->user_id)) { // SECURITY: replay protection
+			throw new Exception("This payment was already processed");
+		}
 
 		$amount = Wo_Secure($_POST['amount']);
 		$db->where('user_id', $wo['user']->user_id)->update(T_USERS, array(

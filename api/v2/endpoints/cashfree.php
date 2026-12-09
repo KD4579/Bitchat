@@ -1,4 +1,8 @@
 <?php
+if (!Wo_PaymentGatewayReady('cashfree')) { // SECURITY: disabled gateway / empty secret = forgeable signatures
+    echo json_encode(array('api_status' => '400', 'errors' => array('error_id' => 8, 'error_text' => 'Cashfree is not enabled')), JSON_PRETTY_PRINT);
+    exit();
+}
 if (empty($_POST['request'])) {
 	$error_code    = 4;
     $error_message = 'request can not be empty';
@@ -211,6 +215,10 @@ else{
 			$hash_hmac = hash_hmac('sha256', $data, $wo['config']['cashfree_secret_key'], true) ;
 			$computedSignature = base64_encode($hash_hmac);
 			if (hash_equals($computedSignature, $signature)) { // SECURITY: was == — timing attack
+				if (!Wo_ClaimPaymentTxn('cashfree', $orderId, isset($wo['user']['user_id']) ? $wo['user']['user_id'] : 0)) { // SECURITY: replay protection
+					echo json_encode(array('api_status' => '400', 'errors' => array('error_id' => 9, 'error_text' => 'This payment was already processed')), JSON_PRETTY_PRINT);
+					exit();
+				}
 	        	$is_pro = 1;
 	        }
 	        else{
@@ -351,8 +359,12 @@ else{
 		$hash_hmac = hash_hmac('sha256', $data, $wo['config']['cashfree_secret_key'], true) ;
 		$computedSignature = base64_encode($hash_hmac);
 		if (hash_equals($computedSignature, $signature)) { // SECURITY: was == — timing attack
+				if (!Wo_ClaimPaymentTxn('cashfree', $orderId, isset($wo['user']['user_id']) ? $wo['user']['user_id'] : 0)) { // SECURITY: replay protection
+					echo json_encode(array('api_status' => '400', 'errors' => array('error_id' => 9, 'error_text' => 'This payment was already processed')), JSON_PRETTY_PRINT);
+					exit();
+				}
+            $_POST['amount'] = floatval($orderAmount); // SECURITY: credit the HMAC-signed amount, never a client-supplied one
             if (Wo_ReplenishingUserBalance($_POST['amount'])) {
-                $_POST['amount'] = floatval($_POST['amount']);
                 // SECURITY: was $wo['user']['user_id'] (wrong field — null). amount is floatval'd on line above — safe.
                 $create_payment_log = mysqli_query($sqlConnect, "INSERT INTO " . T_PAYMENT_TRANSACTIONS . " (`userid`, `kind`, `amount`, `notes`) VALUES ('" . $wo['user']['user_id'] . "', 'WALLET', '" . $_POST['amount'] . "', 'Cashfree')");
                 $_SESSION['replenished_amount'] = $_POST['amount'];
@@ -394,6 +406,10 @@ else{
 		$hash_hmac = hash_hmac('sha256', $data, $wo['config']['cashfree_secret_key'], true) ;
 		$computedSignature = base64_encode($hash_hmac);
 		if (hash_equals($computedSignature, $signature)) { // SECURITY: was == — timing attack
+				if (!Wo_ClaimPaymentTxn('cashfree', $orderId, isset($wo['user']['user_id']) ? $wo['user']['user_id'] : 0)) { // SECURITY: replay protection
+					echo json_encode(array('api_status' => '400', 'errors' => array('error_id' => 9, 'error_text' => 'This payment was already processed')), JSON_PRETTY_PRINT);
+					exit();
+				}
     		$fund_id = Wo_Secure($_POST['fund_id']);
 	    	$amount = Wo_Secure($_POST['amount']);
 	    	$fund = $db->where('id',$fund_id)->getOne(T_FUNDING);

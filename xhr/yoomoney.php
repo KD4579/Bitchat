@@ -1,5 +1,9 @@
 <?php
 if ($f == "yoomoney") {
+	if (!Wo_PaymentGatewayReady('yoomoney')) { // SECURITY: disabled gateway / empty secret = forgeable signatures
+		header("Location: " . Wo_SeoLink('index.php?link1=wallet'));
+		exit();
+	}
 	if ($s == 'create') {
 		if (!empty($_GET['amount']) && is_numeric($_GET['amount']) && $_GET['amount'] > 0) {
 			$amount = Wo_Secure($_GET['amount']);
@@ -40,7 +44,7 @@ if ($f == "yoomoney") {
 		$_POST['codepro'] = (is_string($_POST['codepro']) && strtolower($_POST['codepro']) == 'true' ? true : false);
 		
 
-		if ($_POST['sha1_hash'] != $hash || $_POST['codepro'] == true) {
+		if (!is_string($_POST['sha1_hash'] ?? null) || !hash_equals($hash, $_POST['sha1_hash']) || $_POST['codepro'] == true) { // SECURITY: hash_equals
 			header("Location: " . Wo_SeoLink('index.php?link1=wallet'));
             exit();
 		}
@@ -50,6 +54,10 @@ if ($f == "yoomoney") {
 			if (!empty($_POST['label'])) {
 				$user = $db->where('user_id',Wo_Secure($_POST['label']))->getOne(T_USERS);
 				if (!empty($user)) {
+					if (!Wo_ClaimPaymentTxn('yoomoney', $_POST['operation_id'] ?? '', $user->user_id)) { // SECURITY: replay protection
+						header("Location: " . Wo_SeoLink('index.php?link1=wallet'));
+						exit();
+					}
 					$amount = Wo_Secure($_POST['amount']);
 					$db->where('user_id', $user->user_id)->update(T_USERS, array(
                         'wallet' => $db->inc($amount)

@@ -2720,3 +2720,51 @@ function Bc_LookupIpLocation($ip) {
         'query'       => $ip,
     );
 }
+
+/**
+ * SECURITY: a payment gateway may only process callbacks when the admin has
+ * enabled it AND every secret it signs with is configured. An empty secret
+ * makes HMAC/SHA1 signatures forgeable by anyone.
+ */
+function Wo_PaymentGatewayReady($gateway) {
+    global $wo;
+    $map = array(
+        'cashfree' => array('enabled' => 'cashfree_payment', 'secrets' => array('cashfree_client_key', 'cashfree_secret_key')),
+        'yoomoney' => array('enabled' => 'yoomoney_payment', 'secrets' => array('yoomoney_wallet_id', 'yoomoney_notifications_secret')),
+    );
+    if (!isset($map[$gateway])) {
+        return false;
+    }
+    $enabled = isset($wo['config'][$map[$gateway]['enabled']]) ? strtolower(trim((string) $wo['config'][$map[$gateway]['enabled']])) : '';
+    if (!in_array($enabled, array('1', 'yes', 'on'), true)) {
+        return false;
+    }
+    foreach ($map[$gateway]['secrets'] as $key) {
+        if (!isset($wo['config'][$key]) || trim((string) $wo['config'][$key]) === '') {
+            return false;
+        }
+    }
+    return true;
+}
+
+/**
+ * SECURITY: replay protection for payment callbacks. Atomically records the
+ * gateway's transaction id; returns true only the first time an id is seen.
+ */
+function Wo_ClaimPaymentTxn($gateway, $txn_id, $user_id = 0) {
+    global $sqlConnect;
+    $txn_id = trim((string) $txn_id);
+    if ($txn_id === '' || strlen($txn_id) > 128) {
+        return false;
+    }
+    $stmt = mysqli_prepare($sqlConnect, "INSERT IGNORE INTO `Wo_Payment_Txn_Claims` (`gateway`, `txn_id`, `user_id`, `created`) VALUES (?, ?, ?, ?)");
+    if (!$stmt) {
+        return false;
+    }
+    $uid = intval($user_id);
+    $now = time();
+    mysqli_stmt_bind_param($stmt, 'ssii', $gateway, $txn_id, $uid, $now);
+    $ok = mysqli_stmt_execute($stmt) && mysqli_stmt_affected_rows($stmt) === 1;
+    mysqli_stmt_close($stmt);
+    return $ok;
+}

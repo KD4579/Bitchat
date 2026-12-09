@@ -13,4 +13,8 @@ Disallow: /api.php
 Disallow: /xml
 Disallow: /system_status.php
 Disallow: /nodejs
+# Guest redirect URLs (/welcome/?last_url=...&lang=...) form an endless crawl space
+Disallow: /welcome?
+Disallow: /welcome/?
+Disallow: /ffmpeg/
 Sitemap: https://bitchat.social/sitemap.xml

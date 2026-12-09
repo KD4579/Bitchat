@@ -1,5 +1,9 @@
 <?php 
 if ($f == 'cashfree') {
+    if (!Wo_PaymentGatewayReady('cashfree')) { // SECURITY: disabled gateway / empty secret = forgeable signatures
+        header("Location: " . Wo_SeoLink('index.php?link1=oops'));
+        exit();
+    }
     if ($s == 'initialize') {
     	$types = array(
 	        'week',
@@ -176,6 +180,10 @@ if ($f == 'cashfree') {
 			$hash_hmac = hash_hmac('sha256', $data, $wo['config']['cashfree_secret_key'], true) ;
 			$computedSignature = base64_encode($hash_hmac);
 			if (hash_equals($computedSignature, $signature)) { // SECURITY: was == — timing attack
+				if (!Wo_ClaimPaymentTxn('cashfree', $orderId, isset($wo['user']['user_id']) ? $wo['user']['user_id'] : 0)) { // SECURITY: replay protection
+					header("Location: " . Wo_SeoLink('index.php?link1=oops'));
+					exit();
+				}
 	        	$is_pro = 1;
 	        }
 	        else{
@@ -306,6 +314,10 @@ if ($f == 'cashfree') {
 			$hash_hmac = hash_hmac('sha256', $data, $wo['config']['cashfree_secret_key'], true) ;
 			$computedSignature = base64_encode($hash_hmac);
 			if (hash_equals($computedSignature, $signature)) { // SECURITY: was == — timing attack
+				if (!Wo_ClaimPaymentTxn('cashfree', $orderId, isset($wo['user']['user_id']) ? $wo['user']['user_id'] : 0)) { // SECURITY: replay protection
+					header("Location: " . Wo_SeoLink('index.php?link1=oops'));
+					exit();
+				}
 				$wo["loggedin"] = true;
 				// SECURITY: use HMAC-verified $orderAmount, not client-supplied $_GET['amount']
 				$verified_amount = floatval($orderAmount);
@@ -354,6 +366,10 @@ if ($f == 'cashfree') {
 		$hash_hmac = hash_hmac('sha256', $data, $wo['config']['cashfree_secret_key'], true) ;
 		$computedSignature = base64_encode($hash_hmac);
 		if (hash_equals($computedSignature, $signature)) { // SECURITY: was == — timing attack
+				if (!Wo_ClaimPaymentTxn('cashfree', $orderId, isset($wo['user']['user_id']) ? $wo['user']['user_id'] : 0)) { // SECURITY: replay protection
+					header("Location: " . Wo_SeoLink('index.php?link1=oops'));
+					exit();
+				}
     		$fund_id = Wo_Secure($_GET['fund_id']);
 	    	// SECURITY: use HMAC-verified $orderAmount, not client-supplied $_GET['amount']
 	    	$amount = floatval($orderAmount);
