@@ -19,6 +19,7 @@ if (!empty($_GET['user']) && empty($_GET['page'])) {
 			<div class="tag_msg_user_list">
 				<div class="valign tag_msg_header">
 					<div class="dropdown valign tag_msg_toolbar">
+						<button type="button" class="chat_navigation" aria-label="Back" onclick="bcLeaveMessages();"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24"><path d="M20,11V13H8L13.5,18.5L12.08,19.92L4.16,12L12.08,4.08L13.5,5.5L8,11H20Z" fill="currentColor"></path></svg></button>
 						<button type="button" class="btn" data-toggle="dropdown" role="button" aria-expanded="false"><img src="<?php echo $wo['user']['avatar'];?>" alt="<?php echo $wo['user']['name'];?>"></button>
 						<ul class="dropdown-menu tag_create_menu" role="menu">
 							<li>
@@ -127,7 +128,7 @@ if (!empty($_GET['user']) && empty($_GET['page'])) {
 				<div class="text-sender-container">
 					<div class="valign tag_msg_header msg_usr_info_top_list">
 						<div class="tag_msg_participant">
-							<button type="button" class="btn chat_navigation" onclick="$('#tag_msg_right_prt').fadeOut(100);"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24"><path d="M20,11V13H8L13.5,18.5L12.08,19.92L4.16,12L12.08,4.08L13.5,5.5L8,11H20Z" fill="currentColor"></path></svg></button>
+							<button type="button" class="btn chat_navigation" aria-label="Back" onclick="bcChatBack();"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24"><path d="M20,11V13H8L13.5,18.5L12.08,19.92L4.16,12L12.08,4.08L13.5,5.5L8,11H20Z" fill="currentColor"></path></svg></button>
 							<div class="avatar" id="user-avatar-right">
 								<img src="<?php echo $wo['user']['avatar'];?>" width="42" height="42" alt="User" class="rounded-circle hidden">
 							</div>
@@ -150,9 +151,10 @@ if (!empty($_GET['user']) && empty($_GET['page'])) {
 								<div class="no-messages valign empty_state">
 									<img src="<?php echo $wo['config']['theme_url'];?>/img/select-message.png">
 									<?php echo $wo['lang']['choose_one_of_your_friends']; ?> <?php echo $wo['lang']['and_say_hello']; ?>
-									<button type="button" class="btn btn-main btn-mat btn-message-select" onclick="$('#tag_msg_right_prt').fadeOut(100);"><?php echo $wo['lang']['friends_btn']; ?></button>
+									<button type="button" class="btn btn-main btn-mat btn-message-select" onclick="bcChatBack();"><?php echo $wo['lang']['friends_btn']; ?></button>
 								</div>
 							</div>
+							<div class="bc-typing" style="display:none"><img alt=""><div class="typing_loader_prnt"><div class="typing_loader"></div></div></div>
 						</div>
 						<div class="tag_msg_write hidden">
 							<form method="post" class="sendMessages" enctype="multipart/form-data">
@@ -391,6 +393,83 @@ if (window.matchMedia('(max-width: 780px)').matches) {
 }
 <?php } ?>
 
+// ---- Back button -------------------------------------------------------------
+// On phones a chat opened from the list is one step in the history, so the arrow, the Android
+// back button and the iPhone swipe all return to the list, and from there to the previous page.
+var bcDirectChat = <?php echo (!empty($user['user_id']) || (!empty($_GET['page']) && !empty($_GET['user']))) ? 'true' : 'false'; ?>;
+var bcListUrl = "<?php echo $wo['config']['site_url']; ?>/messages";
+function bcIsPhone() { return window.matchMedia('(max-width: 780px)').matches; }
+
+// row: the list row of this chat. url: its address, or null when it has none of its own
+function bcChatOpened(row, url) {
+	var state = window.history.state || {};
+	bcHideTyping();
+	bcAtBottom = true;
+	if (bcIsPhone()) { $('#tag_msg_right_prt').stop(true, true).show(); }
+	if (bcDirectChat) {
+		// This page was opened on the chat itself: adding it again would trap the back button
+		bcDirectChat = false;
+		window.history.replaceState({bcChat: row, bcFromList: !!state.bcFromList}, '');
+	} else if (state.bcChat === row) {
+		return;
+	} else if (!bcIsPhone()) {
+		if (url && url !== window.location.href) { window.history.pushState({state: 'new'}, '', url); }
+	} else if (state.bcChat) {
+		window.history.replaceState({bcChat: row, bcFromList: !!state.bcFromList}, '', url || bcListUrl);
+	} else {
+		window.history.pushState({bcChat: row, bcFromList: true}, '', url || bcListUrl);
+	}
+}
+
+// Back to the list. The chat is really closed, so new messages are not marked as seen
+function bcChatClose() {
+	$('#sendMessage').blur();
+	$('#tag_msg_right_prt').stop(true, true).hide();
+	$('#user-id, #messages-group-id, #messages-page-id, #messages-from-id').attr('value', 0);
+	$('.messages-recipients-list').removeClass('active');
+	$('.messages-container').empty();
+	$('.view-more-wrapper').hide();
+	bcHideTyping();
+	<?php if ($wo['config']['node_socket_flow'] == "1") { ?>
+	socket.emit("active-message-user-change", {from_id: _getCookie("user_id"), user_id: 0});
+	<?php } ?>
+}
+
+function bcChatBack() {
+	bcDirectChat = false;
+	var state = window.history.state || {};
+	if (state.bcChat && state.bcFromList) {
+		window.history.back();
+	} else {
+		window.history.replaceState(null, '', bcListUrl);
+		bcChatClose();
+	}
+}
+
+function bcLeaveMessages() {
+	if (window.history.length > 1 && document.referrer.indexOf(window.location.origin + '/') === 0) {
+		window.history.back();
+	} else {
+		window.location.href = "<?php echo $wo['config']['site_url']; ?>";
+	}
+}
+
+if (!window.bcMessagesPopstate) {
+	window.bcMessagesPopstate = true;
+	// Capture: runs before the site-wide handler, which reloads the page
+	window.addEventListener('popstate', function (e) {
+		if (!$('.tag_messages').length || !bcIsPhone()) { return; }
+		var row = e.state && e.state.bcChat;
+		if (row && $(row).length) {
+			e.stopImmediatePropagation();
+			$(row).click();
+		} else if (!row && window.location.href.split('#')[0].replace(/\/$/, '') === bcListUrl) {
+			e.stopImmediatePropagation();
+			bcChatClose();
+		}
+	}, true);
+}
+
 $(document).on('click','.mobileopenlist',function(){
 	$('.tag_msg_user_chat').fadeIn(100);
 });
@@ -408,6 +487,7 @@ $(document).on('keyup', '.tag_msg_write_tarea', function() {
 $(function () {
 	<?php if (!empty($user['user_id'])) { ?>
 		setTimeout(function () {
+		if (!bcDirectChat) { return; }
 		Wo_GetUserMessages(<?php echo $user['user_id'] ?>, "<?php echo $user['name']?>", "<?php echo $user['username']?>");
 		}, 1000);
 	<?php } ?>
@@ -421,6 +501,7 @@ $(function () {
 		}
 	?>
 		setTimeout(function () {
+		if (!bcDirectChat) { return; }
 		Wo_GetPageMessages(<?php echo intval($_GET['page']) ?>, "<?php echo htmlspecialchars($_GET['user'], ENT_QUOTES, 'UTF-8')?>","<?php echo($page_info['page_name']) ?>","<?php echo($user_id) ?>");
 		}, 1000);
 	<?php } ?>
@@ -888,31 +969,43 @@ function Wo_GetMessagesUsers(query) {
 	});
 }
 
+// Keep the newest message in view when the space for messages changes, unless the reader scrolled up
+var bcAtBottom = true;
+function bcStayAtBottom() {
+	var box = $('.messages-container')[0];
+	if (box && bcAtBottom) { box.scrollTop = box.scrollHeight; }
+}
+window.addEventListener('resize', bcStayAtBottom);
+
+var bcTypingTimer = null;
+function bcShowTyping(img) {
+	clearTimeout(bcTypingTimer);
+	// If the "stopped typing" signal is lost, the dots still go away
+	bcTypingTimer = setTimeout(bcHideTyping, 6000);
+	$('.bc-typing img').attr('src', img);
+	$('.bc-typing').show();
+	bcStayAtBottom();
+}
+function bcHideTyping() {
+	clearTimeout(bcTypingTimer);
+	$('.bc-typing').hide();
+}
+
+var bcTypingDots = '<span class="bc-typing-dots"><svg width="25" height="20" viewBox="0 0 120 30" xmlns="http://www.w3.org/2000/svg" fill="currentColor"> <circle cx="15" cy="15" r="15"> <animate attributeName="r" from="15" to="15" begin="0s" dur="0.8s" values="15;9;15" calcMode="linear" repeatCount="indefinite"></animate> <animate attributeName="fill-opacity" from="1" to="1" begin="0s" dur="0.8s" values="1;.5;1" calcMode="linear" repeatCount="indefinite"></animate> </circle> <circle cx="60" cy="15" r="9" fill-opacity="0.3"> <animate attributeName="r" from="9" to="9" begin="0s" dur="0.8s" values="9;15;9" calcMode="linear" repeatCount="indefinite"></animate> <animate attributeName="fill-opacity" from="0.5" to="0.5" begin="0s" dur="0.8s" values=".5;1;.5" calcMode="linear" repeatCount="indefinite"></animate> </circle> <circle cx="105" cy="15" r="15"> <animate attributeName="r" from="15" to="15" begin="0s" dur="0.8s" values="15;9;15" calcMode="linear" repeatCount="indefinite"></animate> <animate attributeName="fill-opacity" from="1" to="1" begin="0s" dur="0.8s" values="1;.5;1" calcMode="linear" repeatCount="indefinite"></animate> </circle> </svg></span>';
 function messageTyping(){
-  // console.log("Typing registered")
   socket.on("typing",(data)=>{
-   
-    var user_id = $("#user-id").val()
-	if (typeof $("#messages-recipient-" + data.sender_id).attr("data-content") === 'undefined') {
-    	$("#messages-recipient-" + data.sender_id).attr("data-content", $("#messages-recipient-" + data.sender_id).find('p').text());
-    }
-	
-	var last_message = $("#messages-recipient-" + data.sender_id).find('p').html();
-	if ( data.sender_id === +user_id && data.is_typing == 200) {
-      $('.message-contnaier:last').find('.message-typing').html('<img class="user-avatar-left" src="' + data.img + '" alt="Profile Picture"><div class="typing_loader_prnt"><div class="typing_loader"></div></div>').fadeIn(300);
-      if ($("#messages-recipient-" + data.sender_id).find('svg').length == 0 ) {
-      	 $("#messages-recipient-" + data.sender_id).find('p').html('<svg width="25" height="20" viewBox="0 0 120 30" xmlns="http://www.w3.org/2000/svg" fill="currentColor"> <circle cx="15" cy="15" r="15"> <animate attributeName="r" from="15" to="15" begin="0s" dur="0.8s" values="15;9;15" calcMode="linear" repeatCount="indefinite"></animate> <animate attributeName="fill-opacity" from="1" to="1" begin="0s" dur="0.8s" values="1;.5;1" calcMode="linear" repeatCount="indefinite"></animate> </circle> <circle cx="60" cy="15" r="9" fill-opacity="0.3"> <animate attributeName="r" from="9" to="9" begin="0s" dur="0.8s" values="9;15;9" calcMode="linear" repeatCount="indefinite"></animate> <animate attributeName="fill-opacity" from="0.5" to="0.5" begin="0s" dur="0.8s" values=".5;1;.5" calcMode="linear" repeatCount="indefinite"></animate> </circle> <circle cx="105" cy="15" r="15"> <animate attributeName="r" from="15" to="15" begin="0s" dur="0.8s" values="15;9;15" calcMode="linear" repeatCount="indefinite"></animate> <animate attributeName="fill-opacity" from="1" to="1" begin="0s" dur="0.8s" values="1;.5;1" calcMode="linear" repeatCount="indefinite"></animate> </circle> </svg>'); 
-      }
-    } else if (data.is_typing == 300) {
-    	$("#messages-recipient-" + data.sender_id).find('p').html($("#messages-recipient-" + data.sender_id).attr("data-content"));
-    } else {
-    	if ($("#messages-recipient-" + data.sender_id).find('svg').length == 0 ) {
-    	  $("#messages-recipient-" + data.sender_id).find('p').html('<svg width="25" height="20" viewBox="0 0 120 30" xmlns="http://www.w3.org/2000/svg" fill="currentColor"> <circle cx="15" cy="15" r="15"> <animate attributeName="r" from="15" to="15" begin="0s" dur="0.8s" values="15;9;15" calcMode="linear" repeatCount="indefinite"></animate> <animate attributeName="fill-opacity" from="1" to="1" begin="0s" dur="0.8s" values="1;.5;1" calcMode="linear" repeatCount="indefinite"></animate> </circle> <circle cx="60" cy="15" r="9" fill-opacity="0.3"> <animate attributeName="r" from="9" to="9" begin="0s" dur="0.8s" values="9;15;9" calcMode="linear" repeatCount="indefinite"></animate> <animate attributeName="fill-opacity" from="0.5" to="0.5" begin="0s" dur="0.8s" values=".5;1;.5" calcMode="linear" repeatCount="indefinite"></animate> </circle> <circle cx="105" cy="15" r="15"> <animate attributeName="r" from="15" to="15" begin="0s" dur="0.8s" values="15;9;15" calcMode="linear" repeatCount="indefinite"></animate> <animate attributeName="fill-opacity" from="1" to="1" begin="0s" dur="0.8s" values="1;.5;1" calcMode="linear" repeatCount="indefinite"></animate> </circle> </svg>'); 
-    	}
-       for (let a of $('.message-contnaier')) {
-         $(a).find('.message-typing').empty()
-       }
-    } 
+	var preview = $("#messages-recipient-" + data.sender_id).find('p').first();
+	var started = data.is_typing == 200;
+	// In the list: swap the last message for dots, and put it back afterwards.
+	// A message that arrives meanwhile replaces the dots, so there is nothing to put back.
+	if (started && preview.length && !preview.find('.bc-typing-dots').length) {
+		preview.data('bcBefore', preview.html()).html(bcTypingDots);
+	} else if (!started && preview.find('.bc-typing-dots').length) {
+		preview.html(preview.data('bcBefore'));
+	}
+	if (+data.sender_id === +$("#user-id").val()) {
+		started ? bcShowTyping(data.img) : bcHideTyping();
+	}
   })
 }
 
@@ -978,6 +1071,8 @@ function Wo_DeleteConversation(user_id) {
 }
 
 function Wo_GetUserMessages(user_id, user_name, userlink) {
+	bcChatOpened('#messages-recipient-' + user_id, bcListUrl + '/' + user_id);
+	$('#messages-page-id, #messages-from-id').attr('value', 0);
 	var old_user = $('#user-id').val();
 	if ($('#user-id').val() > 0 && $('#user-id').val() != user_id) {
 		$('#story_id').val('0');
@@ -1011,8 +1106,9 @@ function Wo_GetUserMessages(user_id, user_name, userlink) {
 		s: 'get_user_messages',
 		user_id: user_id
 	}, function (data) {
+		// Closed, or another chat opened, before this one finished loading
+		if (+$('#user-id').val() !== +user_id) { return; }
 		if(data.status == 200) {
-			window.history.pushState({state:'new'},'', "<?php echo($wo['config']['site_url']) ?>/messages/"+user_id);
 			$('.send-button').css('background-color', data.color);
 			$('.tag_msg_select_clr').css('color', data.color);
 			$('#user-avatar-right img').attr('src', data.avatar).removeClass('hidden');
@@ -1082,6 +1178,8 @@ function Wo_GetUserMessages(user_id, user_name, userlink) {
 }
 
 function Wo_GetGroupMessages(group_id, group_name) {
+	bcChatOpened('#messages-group-' + group_id, null);
+	$('#messages-page-id, #messages-from-id').attr('value', 0);
 	$('#story_id').val('0');
     $('.message_reply_story_text').remove();
 	Wo_ClearReplyMessage()
@@ -1115,6 +1213,8 @@ function Wo_GetGroupMessages(group_id, group_name) {
 		s: 'get_group_messages',
 		group_id: group_id
 	}, function (data) {
+		// Closed, or another chat opened, before this one finished loading
+		if (+$('#messages-group-id').val() !== +group_id) { return; }
 		if(data.status == 200) {
 			$('#user-avatar-right img').attr('src', $('#messages-group-'+group_id).find('img').attr('src')).removeClass('hidden');
 			$('.send-button').css('background-color', '<?php echo $wo['config']['btn_background_color'];?>');
@@ -1183,6 +1283,8 @@ function Wo_DeleteGroupChat(id = false){
 }
 
 function Wo_GetPageMessages(page_id, page_user_id,page_name,user_id) {
+	bcChatOpened('#messages-recipient-' + user_id, null);
+	$('#messages-group-id').attr('value', 0);
 	$('#story_id').val('0');
     $('.message_reply_story_text').remove();
 	Wo_ClearReplyMessage()
@@ -1215,6 +1317,8 @@ function Wo_GetPageMessages(page_id, page_user_id,page_name,user_id) {
 		page_user_id: page_user_id,
 		page_id: page_id
 	}, function (data) {
+		// Closed, or another chat opened, before this one finished loading
+		if (+$('#messages-page-id').val() !== +page_id) { return; }
 		if(data.status == 200) {
 			$('.send-button').css('background-color', '<?php echo $wo['config']['btn_background_color'];?>');
 			$('.tag_msg_select_clr').css('color', '<?php echo $wo['config']['btn_background_color'];?>');
@@ -1295,7 +1399,7 @@ function Wo_getNewMessages() {
           if(+user_id === +data.sender || +data.id === +user_id) { $(".messages-container .no-messages").remove(); }
           if(!$(".messages-container").find(".no-messages").length){
 			if(+user_id === +data.sender || ((+data.id === +user_id))){
-              $('.message-contnaier:last').find('.message-typing').empty()
+              if (data.sender != <?php echo $wo['user']['user_id']; ?>) { bcHideTyping(); }
               $(".messages-container").append(data.html);
               setTimeout(function(){
               	$(".messages-container").animate({
@@ -1334,7 +1438,7 @@ function Wo_getNewMessages() {
           if(+group_id === +data.id) { $(".messages-container .no-messages").remove(); }
           if(!$(".messages-container").find(".no-messages").length){
             if(+group_id === +data.id || (data.self && (+data.id === +group_id))){
-              $('.message-contnaier:last').find('.message-typing').empty()
+              if (data.sender != <?php echo $wo['user']['user_id']; ?>) { bcHideTyping(); }
               $(".messages-container").append(data.html);
               setTimeout(function(){
               	$(".messages-container").animate({
@@ -1384,16 +1488,9 @@ function Wo_getNewMessages() {
 				}
 			}
 			if ( data.is_typing == 200) {
-			  $('.message-contnaier:last').find('.message-typing').html('<img class="user-avatar-left" src="' + data.img + '" alt="Profile Picture"><div class="typing_loader_prnt"><div class="typing_loader"></div></div>').fadeIn(300);
-			  setTimeout(function(){
-						$(".messages-container").animate({
-						scrollTop: $('.messages-container')[0].scrollHeight
-					  }, 200);
-					  }, 100);
+				bcShowTyping(data.img);
 			} else {
-			   for (let a of $('.message-contnaier')) {
-				 $(a).find('.message-typing').empty()
-			   }
+				bcHideTyping();
 			}
 			if (data.color) {
 				$('.send-button').css('background-color', data.color);
@@ -1832,26 +1929,17 @@ function Wo_ResizeVideoPlayer(message_id) {
 	message_container.find('.message-media').toggleClass('full-size');
 }
 
-// Hide Header on on scroll down
+// "View more messages" belongs to the top of the conversation; further down it covers messages
 $(function(){
-    var lastScrollTop = 0, delta = 5;
-    $('.messages-container').scroll(function(event){
-		var st = $(this).scrollTop();
-		if(Math.abs(lastScrollTop - st) <= delta)
-		return;
-       
-		if (st > lastScrollTop){
-			$(".messages-load-more-messages").addClass("above_header")
-			.hover(
-				function() {
-					$(".messages-load-more-messages").removeClass("above_header");
-				}
-			)
-		} else {
-			$(".messages-load-more-messages").removeClass("above_header");
-		}
-       lastScrollTop = st;
-    });
+	$('.messages-container').on('scroll', function(){
+		bcAtBottom = this.scrollHeight - this.scrollTop - this.clientHeight < 80;
+		$(".messages-load-more-messages").toggleClass("above_header", this.scrollTop > 60);
+	});
+	// The characters-left number takes room in a small typing box: show it only near the limit
+	$('#sendMessage').on('input keyup focus', function(){
+		var left = parseInt($('#charsLeft').text(), 10);
+		$('.charsLeft-message').toggleClass('bc-near-limit', left <= 50);
+	});
 });
 
 function Wo_CreateGChat(e){

@@ -10417,3 +10417,34 @@ html.bc-dark-mode .bc-fixdark, html.night-mode .bc-fixdark, body.night_mode .bc-
   }
   .tag_header > .search-container.bc-search-open { padding: calc(6px + env(safe-area-inset-top, 0px)) 12px 6px 52px !important; }
 }
+
+/* ==========================================================================
+   Messenger: typing dots, typing box and spacing
+   ========================================================================== */
+.bc-typing { flex-shrink: 0; padding: 4px 25px 6px; }
+.bc-typing::after { content: ""; display: block; clear: both; }
+.bc-typing img { float: left; width: 30px; height: 30px; margin-right: 9px; border-radius: 50%; object-fit: cover; }
+.messages-load-more-messages { transition: transform 230ms ease-out, opacity 150ms; }
+.messages-load-more-messages.above_header { opacity: 0; pointer-events: none; }
+.chat_navigation[onclick^="bcLeave"] { color: inherit; }
+@media (max-width: 780px) {
+  .bc-typing { padding: 4px 16px 6px; }
+  .messages-container { padding: 60px 16px 10px; }
+  /* Hidden message buttons still took a line of their own under each message */
+  .messages-container .message-contnaier:not(:hover) .tag_chat_opts:not(.show) { display: none; }
+  .tag_msg_emostick .emo-message.dropdown-toggle {
+    left: 0;
+    bottom: -2px;
+    width: 44px;
+    height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .tag_write_msg > textarea { padding: 9px 12px 9px 42px !important; scrollbar-width: none; }
+  .tag_write_msg > textarea::-webkit-scrollbar { display: none; }
+  .tag_write_msg > textarea::placeholder { white-space: nowrap; }
+  .tag_msg_write .message-option-btn, .tag_msg_write .send-button { margin-left: 6px; }
+  .charsLeft-message:not(.bc-near-limit) { display: none !important; }
+  .charsLeft-message.bc-near-limit { bottom: auto; top: -18px; }
+}
