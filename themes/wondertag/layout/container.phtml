@@ -376,17 +376,13 @@ if (mysqli_query($wo['sqlConnect'], "DESCRIBE `wondertage_settings`" )) {
 				OneSignalDeferred.push(async function (OneSignal) {
 					var savedId = <?php echo json_encode((string) $wo['user']['web_device_id']); ?>;
 					var requests = "<?php echo $wo['config']['site_url'].'/requests.php';?>";
-					var sub = OneSignal.User.PushSubscription;
 					function save() {
+						var sub = OneSignal.User.PushSubscription;
 						if (sub.optedIn && sub.id && sub.id !== savedId) {
 							savedId = sub.id;
 							$.get(requests, {f: 'update_user_device_id', id: sub.id});
 						}
 					}
-					sub.addEventListener('change', function (e) {
-						if (e.current.optedIn) { save(); }
-						else if (e.previous.optedIn && e.previous.id === savedId) { savedId = ''; $.get(requests, {f: 'remove_user_device_id'}); }
-					});
 					await OneSignal.init({
 						appId: "<?php echo $wo['config']['web_push_id'] ?>",
 						autoResubscribe: true,
@@ -405,6 +401,10 @@ if (mysqli_query($wo['sqlConnect'], "DESCRIBE `wondertage_settings`" )) {
 							},
 							delay: { pageViews: 1, timeDelay: 20 }
 						}] } }
+					});
+					OneSignal.User.PushSubscription.addEventListener('change', function (e) {
+						if (e.current.optedIn) { save(); }
+						else if (e.previous.optedIn && e.previous.id === savedId) { savedId = ''; $.get(requests, {f: 'remove_user_device_id'}); }
 					});
 					save();
 				});
