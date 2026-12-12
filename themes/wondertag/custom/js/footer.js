@@ -674,8 +674,8 @@ document.addEventListener('DOMContentLoaded', function() {
             showInstallGuide();
         }
         /* Trigger OneSignal push notifications if available */
-        if (window.OneSignal) {
-            OneSignal.push(function() { OneSignal.registerForPushNotifications(); });
+        if (window.OneSignalDeferred) {
+            OneSignalDeferred.push(function(OneSignal) { OneSignal.Slidedown.promptPush(); });
         }
     });
 

@@ -57,6 +57,14 @@ function Wo_SendPushNotification($data = array(), $push_type = 'chat') {
     if (!empty($data['notification']['notification_image'])) {
         $final_request_data['large_icon'] = $data['notification']['notification_image'];
     }
+    if ($push_type == 'web') {
+        // Open the post, profile or page the notification is about, and show the sender's picture
+        $link = !empty($data['notification']['notification_data']['url']) ? $data['notification']['notification_data']['url'] : '';
+        $final_request_data['url'] = preg_match('#^https?://#i', $link) ? $link : Wo_SeoLink($link);
+        if (!empty($data['notification']['notification_image'])) {
+            $final_request_data['chrome_web_icon'] = $data['notification']['notification_image'];
+        }
+    }
     $fields = json_encode($final_request_data);
     $ch     = curl_init();
     curl_setopt($ch, CURLOPT_URL, "https://onesignal.com/api/v1/notifications");
@@ -68,11 +76,11 @@ function Wo_SendPushNotification($data = array(), $push_type = 'chat') {
     curl_setopt($ch, CURLOPT_HEADER, FALSE);
     curl_setopt($ch, CURLOPT_POST, TRUE);
     curl_setopt($ch, CURLOPT_POSTFIELDS, $fields);
-    curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, FALSE);
+    curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, TRUE);
     $response = curl_exec($ch);
     curl_close($ch);
     $response = json_decode($response);
-    if ($response->id) {
+    if (!empty($response->id)) {
         return $response->id;
     }
     return false;

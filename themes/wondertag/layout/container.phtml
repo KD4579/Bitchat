@@ -371,31 +371,42 @@ if (mysqli_query($wo['sqlConnect'], "DESCRIBE `wondertage_settings`" )) {
 			<script>
 			/* OneSignal web push — skip in native app (uses Firebase FCM instead) */
 			if (navigator.userAgent.indexOf('BitchatApp') === -1) {
-				var _osl = document.createElement('link'); _osl.rel='manifest'; _osl.href='<?php echo $wo['config']['theme_url'];?>/javascript/OneSignalSDKFiles/manifest.json'; document.head.appendChild(_osl);
-				var _oss = document.createElement('script'); _oss.src='<?php echo $wo['config']['theme_url'];?>/javascript/OneSignalSDK.js'; _oss.async=true; document.head.appendChild(_oss);
-				var push_user_id = '';
-				var my_id = '<?php echo $wo['user']['web_device_id'] ?>';
-				var OneSignal = window.OneSignal || [];
-				OneSignal.push(["init", {
-					appId: "<?php echo $wo['config']['web_push_id'] ?>",
-					autoRegister: false,
-					notifyButton: { enable: false },
-					persistNotification: false,
-				}]);
-				OneSignal.push(function () {
-					OneSignal.getUserId(function(userId) {
-						push_user_id = userId;
-						if (userId != my_id) {
-							$.get("<?php echo $wo['config']['site_url'].'/requests.php';?>", {f: 'update_user_device_id', id:push_user_id});
+				var _oss = document.createElement('script'); _oss.src='https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js'; _oss.defer=true; document.head.appendChild(_oss);
+				window.OneSignalDeferred = window.OneSignalDeferred || [];
+				OneSignalDeferred.push(async function (OneSignal) {
+					var savedId = <?php echo json_encode((string) $wo['user']['web_device_id']); ?>;
+					var requests = "<?php echo $wo['config']['site_url'].'/requests.php';?>";
+					var sub = OneSignal.User.PushSubscription;
+					function save() {
+						if (sub.optedIn && sub.id && sub.id !== savedId) {
+							savedId = sub.id;
+							$.get(requests, {f: 'update_user_device_id', id: sub.id});
 						}
+					}
+					sub.addEventListener('change', function (e) {
+						if (e.current.optedIn) { save(); }
+						else if (e.previous.optedIn && e.previous.id === savedId) { savedId = ''; $.get(requests, {f: 'remove_user_device_id'}); }
 					});
-					OneSignal.on('subscriptionChange', function (isSubscribed) {
-						if (isSubscribed == false) {
-							$.get("<?php echo $wo['config']['site_url'].'/requests.php';?>", {f: 'remove_user_device_id'});
-						} else {
-							$.get("<?php echo $wo['config']['site_url'].'/requests.php';?>", {f: 'update_user_device_id', id:push_user_id});
-						}
+					await OneSignal.init({
+						appId: "<?php echo $wo['config']['web_push_id'] ?>",
+						autoResubscribe: true,
+						/* Own scope: /sw.js (the install worker) already has "/" and two workers cannot share it */
+						serviceWorkerPath: 'OneSignalSDKWorker.js',
+						serviceWorkerParam: { scope: '/push/onesignal/' },
+						notifyButton: { enable: false },
+						welcomeNotification: { title: 'Bitchat', message: 'Thanks! Notifications are on.' },
+						promptOptions: { slidedown: { prompts: [{
+							type: 'push',
+							autoPrompt: true,
+							text: {
+								actionMessage: 'Get notified when people follow you, comment or react on Bitchat.',
+								acceptButton: 'Allow',
+								cancelButton: 'Later'
+							},
+							delay: { pageViews: 1, timeDelay: 20 }
+						}] } }
 					});
+					save();
 				});
 			}
 			</script>
