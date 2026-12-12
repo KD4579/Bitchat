@@ -998,7 +998,10 @@ $(function() {
         initLoadMore();
     }
     $(document).ajaxComplete(function() { setTimeout(initLoadMore, 300); });
+})();
 
+/* Me panel. Was inside the app-only block above, so it never ran in phone browsers. */
+(function() {
     // --- Part 9: Mobile Profile Panel — close on link tap & backdrop ---
     $(document).on('click', '#bc-mobile-profile-panel.open a[href]:not([href^="javascript"])', function() {
         document.getElementById('bc-mobile-profile-panel').classList.remove('open');

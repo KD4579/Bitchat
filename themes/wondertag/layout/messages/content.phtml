@@ -465,7 +465,9 @@ $(function () {
         
         var hexDigits = new Array("0","1","2","3","4","5","6","7","8","9","a","b","c","d","e","f"); 
         function rgb2hex(rgb) {
-          rgb = rgb.match(/^rgb\((\d+),\s*(\d+),\s*(\d+)\)$/);
+          // The send button can have a gradient, which makes its plain colour transparent
+          rgb = /^rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)$/.exec(rgb || '');
+          if (!rgb || rgb[4] === '0') { return '#e8336e'; }
           return "#" + hex(rgb[1]) + hex(rgb[2]) + hex(rgb[3]);
         }
 
@@ -1496,7 +1498,9 @@ function Wo_getOldMessages(user_id) {
 	let to_id = $(".messages-users-list").find(".active").find(".active").attr("id").substr("messages-recipient-".length)
 	var hexDigits = new Array("0","1","2","3","4","5","6","7","8","9","a","b","c","d","e","f"); 
 	function rgb2hex(rgb) {
-		rgb = rgb.match(/^rgb\((\d+),\s*(\d+),\s*(\d+)\)$/);
+		// The send button can have a gradient, which makes its plain colour transparent
+		rgb = /^rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)$/.exec(rgb || '');
+		if (!rgb || rgb[4] === '0') { return '#e8336e'; }
 		return "#" + hex(rgb[1]) + hex(rgb[2]) + hex(rgb[3]);
 	}
 
@@ -1568,7 +1572,9 @@ function Wo_getOldGroupMessages(group_id) {
 	let from_id = _getCookie("user_id")
 	var hexDigits = new Array("0","1","2","3","4","5","6","7","8","9","a","b","c","d","e","f"); 
 	function rgb2hex(rgb) {
-		rgb = rgb.match(/^rgb\((\d+),\s*(\d+),\s*(\d+)\)$/);
+		// The send button can have a gradient, which makes its plain colour transparent
+		rgb = /^rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)$/.exec(rgb || '');
+		if (!rgb || rgb[4] === '0') { return '#e8336e'; }
 		return "#" + hex(rgb[1]) + hex(rgb[2]) + hex(rgb[3]);
 	}
 

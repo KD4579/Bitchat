@@ -157,7 +157,9 @@ module.exports.registerListeners = async (socket, io, ctx) => {
             }
         }
 
-        socket.join(user_id);
+        // Ids from the browser are text, ids from the database are numbers, and Socket.IO v4 treats
+        // those as different rooms. Join both or private messages and 'typing' never arrive.
+        socket.join([user_id, String(user_id)]);
         //subscribe to all groups
         let groupIds = await funcs.getAllGroupsForUser(ctx, user_id)
         for (let groupId of groupIds) {
@@ -947,7 +949,6 @@ module.exports.registerListeners = async (socket, io, ctx) => {
             callback?.({ error: 'Rate limit exceeded' });
             return;
         }
-        console.log(data)
         if ((!data.msg || data.msg.trim() === "") && !data.mediaId && !data.record && !data.lng && !data.lat) {
             console.log("Message has no text, neither media, skipping")
             return
@@ -1523,7 +1524,6 @@ module.exports.registerListeners = async (socket, io, ctx) => {
             callback?.({ error: 'Rate limit exceeded' });
             return;
         }
-        console.log(data)
 
 
         if ((!data.msg || data.msg.trim() === "") && !data.mediaId && !data.record && !data.lng && !data.lat) {

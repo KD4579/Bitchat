@@ -10342,3 +10342,28 @@ html.bc-dark-mode .bc-bday-title,html.night-mode .bc-bday-title{color:#a3a9b7}
   /* Below 16px iOS zooms the page when the box is tapped */
   .tag_write_msg > textarea { font-size: 16px; }
 }
+
+/* ==========================================================================
+   Tablets (769px and up)
+   ========================================================================== */
+/* Messages has its own header; the price ticker and banner covered it above 768px too */
+body:has(.tag_messages) #bc-market-strip,
+body:has(.tag_messages) .bc-announce-banner { display: none !important; }
+
+/* Invite page picture: "height: auto !important" for all images made it fill the page */
+.tag_aff_usr_head > img { height: 170px !important; width: auto; max-width: 40% !important; object-fit: contain; }
+@media (max-width: 768px) { .tag_aff_usr_head > img { display: none; } }
+
+@media (min-width: 769px) and (max-width: 1150px) {
+  /* Leave room for the 70px contacts strip instead of sliding under it */
+  body:has(.chat-container) .tag_content.tag_chat_content { margin-right: 70px !important; }
+  /* Header icons ran off the right edge and the search box ran underneath them */
+  .tag_hdr_right { left: auto !important; right: 0 !important; width: auto !important; height: 56px; padding: 0 15px !important; }
+  .tag_header { min-height: 56px; }
+  .tag_header .search-container { flex: 0 1 auto; width: calc(100vw - 400px) !important; max-width: 460px !important; }
+}
+/* Messages hides the left menu, so do not keep its empty 280px column */
+body:has(.tag_messages) .tag_content { margin-left: 0 !important; }
+/* Invite page: title spacing, and boxes that stayed white in dark mode */
+h2.tag_page_title:has(+ .wow_sett_content .tag_aff_usr_head) { padding-left: 15px; }
+html.bc-dark-mode .bc-fixdark, html.night-mode .bc-fixdark, body.night_mode .bc-fixdark { --bc-card-bg: #222733; --bc-text-secondary: #a3a9b7; }
