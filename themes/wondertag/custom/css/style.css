@@ -10389,3 +10389,31 @@ html.bc-dark-mode .bc-fixdark, html.night-mode .bc-fixdark, body.night_mode .bc-
   /* Equal columns keep + exactly in the middle whatever the label lengths */
   #bc-mobile-nav .bc-mob-nav-item { flex: 1 1 0; min-width: 0; }
 }
+/* Search on phones: show the results while it is open, and keep the back arrow tappable */
+@media (max-width: 768px) {
+  .tag_header > .search-container.bc-search-open .search-dropdown-container {
+    display: block !important;
+    position: absolute !important;
+    top: 100% !important;
+    bottom: auto !important;
+    height: calc(100vh - 118px) !important;
+    height: calc(100dvh - 118px - env(safe-area-inset-bottom, 0px)) !important;
+    width: 100vw !important;
+    max-width: none !important;
+    padding: 8px 0 !important;
+    transform: none !important;
+    margin: 0 !important;
+    overflow-y: auto !important;
+  }
+  .tag_header > .search-container.bc-search-open .tag_toggle_search {
+    z-index: 3;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    left: 8px;
+    top: calc(6px + env(safe-area-inset-top, 0px));
+    background: none;
+  }
+  .tag_header > .search-container.bc-search-open { padding: calc(6px + env(safe-area-inset-top, 0px)) 12px 6px 52px !important; }
+}

@@ -38,8 +38,9 @@
     }
 
     // --- Part 0b: Mobile search overlay close handler ---
-    $(document).on('click', '.tag_toggle_search', function() {
+    $(document).on('click', '.tag_toggle_search, .search-container.bc-search-open .search-dropdown-container a', function() {
         $('.search-container').removeClass('bc-search-open');
+        $('.search-input').blur();
     });
 
     // --- Part 1: Prevent stuck invisible content area ---
