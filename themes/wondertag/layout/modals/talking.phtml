@@ -19,7 +19,7 @@
 
 <?php if ($wo['config']['agora_chat_video'] == 1) { ?>
 <script src="<?php echo $wo['config']['theme_url'];?>/javascript/agora.js?v=4.22.0"></script>
-<script src="<?php echo $wo['config']['theme_url'];?>/custom/js/bc-call-audio.js?v=1"></script>
+<script src="<?php echo $wo['config']['theme_url'];?>/custom/js/bc-call-audio.js?v=2"></script>
   <script type="text/javascript">
     (function() {
     var agoraAppId = "<?php echo $wo['config']['agora_chat_app_id'];?>";
@@ -28,6 +28,18 @@
     var uid = <?php echo $wo['user']['id'];?>;
     var localAudioTrack = null;
     var agoraClient = null;
+
+    var lostTimer = null;
+    var remoteAudio = null;
+    var ended = false;
+
+    // Works from the first moment, also when the microphone or connection fails
+    $(document).off('click.bcTalk').on('click.bcTalk', '#re-talking-modal .decline-call', function(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      leaveChannel();
+      return false;
+    });
 
     function showStatus(msg, type) {
       type = type || 'info';
@@ -55,12 +67,25 @@
 
     async function startAudioCall() {
       try {
+        // The browser blocked the sound until the screen is touched
+        AgoraRTC.onAutoplayFailed = function() {
+          $('#remote-media').html('<button type="button" class="btn btn-main btn-mat" id="bc-talk-hear" style="width:auto;border-radius:25px;padding:0 20px">Tap to hear the call</button>');
+        };
+        $(document).off('click.bcHear').on('click.bcHear', '#bc-talk-hear', function() {
+          if (remoteAudio) { remoteAudio.play(); }
+          showStatus('Audio connected', 'success');
+        });
         agoraClient = AgoraRTC.createClient({mode: 'rtc', codec: 'vp8'});
 
         agoraClient.on('user-published', async function(user, mediaType) {
-          await agoraClient.subscribe(user, mediaType);
-          if (mediaType === 'audio') {
+          clearTimeout(lostTimer);
+          for (var attempt = 0; attempt < 3; attempt++) {
+            try { await agoraClient.subscribe(user, mediaType); break; }
+            catch (err) { await new Promise(function(next) { setTimeout(next, 1000); }); }
+          }
+          if (mediaType === 'audio' && user.audioTrack && !ended) {
             callConnected = true;
+            remoteAudio = user.audioTrack;
             clearTimeout(connectionTimeout);
             $('#remote-media').html('<div class="alert alert-success">Audio connected</div>');
             user.audioTrack.play();
@@ -73,7 +98,14 @@
           }
         });
 
-        agoraClient.on('user-left', function(user) {
+        agoraClient.on('user-left', function(user, reason) {
+          if (reason === 'ServerTimeOut') {
+            // Their internet dropped. Give them time to come back before ending the call.
+            showStatus('The other person lost connection. Waiting for them...', 'warning');
+            clearTimeout(lostTimer);
+            lostTimer = setTimeout(leaveChannel, 20000);
+            return;
+          }
           leaveChannel();
         });
 
@@ -82,7 +114,16 @@
         console.log("User " + uid + " joined channel successfully");
         showStatus('Connected. Waiting for other user...');
 
-        localAudioTrack = await AgoraRTC.createMicrophoneAudioTrack();
+        if (ended) { return; }
+        try {
+          localAudioTrack = await AgoraRTC.createMicrophoneAudioTrack();
+        } catch (micError) {
+          // Stay in the call: the other person can still be heard
+          clearTimeout(connectionTimeout);
+          $('#remote-media').after($('<div class="alert alert-danger"></div>').text(BcCall.mediaMessage(micError, 'microphone')));
+          return;
+        }
+        if (ended) { localAudioTrack.close(); localAudioTrack = null; return; }
         await agoraClient.publish([localAudioTrack]);
         // A voice call starts on the ear speaker, like a phone call
         BcCallAudio.start({track: localAudioTrack, button: document.getElementById('bc-call-speaker'), mode: 'ear'});
@@ -90,45 +131,27 @@
       } catch (err) {
         console.log("[ERROR] Agora audio call failed:", err);
         clearTimeout(connectionTimeout);
-        var msg = err.message || err.info || JSON.stringify(err);
-        if (msg.indexOf('Permission') !== -1 || msg.indexOf('NotAllowed') !== -1) {
-          showStatus('Microphone access denied. Please allow microphone access.', 'danger');
-        } else {
-          showStatus('Call failed: ' + msg, 'danger');
-        }
+        if (!ended) { showStatus('Could not connect. Check your internet, hang up and call again.', 'danger'); }
       }
     }
 
     function leaveChannel() {
+      if (ended) { return; }
+      ended = true;
+      clearTimeout(lostTimer);
       clearTimeout(connectionTimeout);
       BcCallAudio.stop();
       if (localAudioTrack) {
         localAudioTrack.close();
         localAudioTrack = null;
       }
-      // Clean up database call record before leaving
-      $.get(Wo_Ajax_Requests_File(), {f:'cancel_call'});
-      if (agoraClient) {
-        agoraClient.leave().catch(function(){}).then(function() {
-          $('#re-talking-modal').remove();
-          $('.modal-backdrop').remove();
-          $('body').removeClass('modal-open');
-          location.href = "<?php echo($wo['config']['site_url']) ?>";
-        });
-      } else {
+      BcCall.finish(agoraClient ? agoraClient.leave() : null, function() {
         $('#re-talking-modal').remove();
         $('.modal-backdrop').remove();
         $('body').removeClass('modal-open');
         location.href = "<?php echo($wo['config']['site_url']) ?>";
-      }
+      });
     }
-
-    $(document).on('click', '.decline-call', function(e) {
-      e.preventDefault();
-      e.stopPropagation();
-      leaveChannel();
-      return false;
-    });
 
     startAudioCall();
     })();

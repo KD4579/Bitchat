@@ -2133,23 +2133,19 @@ html.bc-dark-mode .bc-ig-close {
   color: #666;
 }
 
-/* ---- App Update Banner ---- */
-#bc-update-banner { position:fixed; bottom:0; left:0; right:0; z-index:1070; transform:translateY(100%); transition:transform 0.3s ease; padding-bottom: env(safe-area-inset-bottom, 0px); }
-#bc-update-banner.bc-upd-visible { transform:translateY(0); }
-.bc-upd-content { display:flex; align-items:center; gap:10px; padding:12px 16px; background:#1a1a2e; color:#fff; }
-.bc-upd-icon { flex-shrink:0; color:#4ECDC4; }
-.bc-upd-text { flex:1; min-width:0; display:flex; flex-direction:column; font-size:13px; line-height:1.3; }
-.bc-upd-text strong { font-size:14px; }
-.bc-upd-text span { color:rgba(255,255,255,0.7); font-size:12px; }
-.bc-upd-btn { flex-shrink:0; padding:8px 20px; border:none; border-radius:8px; background:#4ECDC4; color:#1a1a2e; font-size:13px; font-weight:700; cursor:pointer; }
-.bc-upd-btn:hover { background:#3dbdb5; }
-.bc-upd-close { flex-shrink:0; background:none; border:none; color:rgba(255,255,255,0.5); font-size:22px; line-height:1; cursor:pointer; padding:0 4px; }
-.bc-upd-close:hover { color:#fff; }
-@media (max-width:480px) {
-  .bc-upd-content { padding:10px 12px; gap:8px; }
-  .bc-upd-text strong { font-size:13px; }
-  .bc-upd-btn { padding:7px 14px; font-size:12px; }
-}
+/* ---- App Update Popup ---- */
+#bc-update-popup { position: fixed; inset: 0; z-index: 10050; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(0,0,0,0.55); overflow-y: auto; }
+.bc-upd-card { width: 100%; max-width: 320px; margin: auto; padding: 24px 20px 14px; border-radius: 18px; background: #fff; color: #1a1a2e; text-align: center; box-shadow: 0 12px 40px rgba(0,0,0,0.35); }
+.bc-upd-icon { display: flex; align-items: center; justify-content: center; width: 56px; height: 56px; margin: 0 auto 12px; border-radius: 16px; background: #2563eb; color: #fff; }
+.bc-upd-card h3 { margin: 0 0 6px; font-size: 20px; font-weight: 700; color: inherit; }
+.bc-upd-card p { margin: 0 0 10px; font-size: 14px; line-height: 1.45; color: #50505f; }
+.bc-upd-steps { margin: 0 0 12px; padding-inline-start: 20px; text-align: start; font-size: 14px; line-height: 1.5; color: #1a1a2e; }
+.bc-upd-btn { display: block; width: 100%; min-height: 46px; margin-top: 14px; border: 0; border-radius: 12px; background: #2563eb; color: #fff; font-size: 16px; font-weight: 600; cursor: pointer; }
+.bc-upd-later { display: block; width: 100%; min-height: 44px; margin-top: 4px; border: 0; background: none; color: #50505f; font-size: 15px; cursor: pointer; }
+html.bc-dark-mode .bc-upd-card, html:has(link#night-mode-css) .bc-upd-card { background: #23232f; color: #fff; }
+html.bc-dark-mode .bc-upd-card p, html:has(link#night-mode-css) .bc-upd-card p,
+html.bc-dark-mode .bc-upd-later, html:has(link#night-mode-css) .bc-upd-later { color: #c4c4d0; }
+html.bc-dark-mode .bc-upd-steps, html:has(link#night-mode-css) .bc-upd-steps { color: #fff; }
 html:has(link#night-mode-css) .bc-ig-close:hover,
 html.bc-dark-mode .bc-ig-close:hover {
   color: #ccc;
@@ -9593,9 +9589,6 @@ html:not(.night-mode) {
   .cc-window, .cc-banner, .cc-bottom {
     bottom: calc(60px + env(safe-area-inset-bottom, 0px)) !important;
   }
-  #bc-update-banner {
-    padding-bottom: env(safe-area-inset-bottom, 0px) !important;
-  }
   /* Search overlay — account for notch/Dynamic Island */
   .tag_header > .search-container.bc-search-open {
     padding-top: env(safe-area-inset-top, 0px) !important;
@@ -10415,7 +10408,7 @@ html.bc-dark-mode .bc-fixdark, html.night-mode .bc-fixdark, body.night_mode .bc-
   /* Hidden message buttons still took a line of their own under each message */
   .messages-container .message-contnaier:not(:hover) .tag_chat_opts:not(.show) { display: none; }
   /* Those buttons were also what pushed your own messages to the right */
-  .messages-container .message-contnaier .outgoing { margin-left: auto; }
+  .messages-container .message-contnaier .outgoing { margin-inline-start: auto; }
   .tag_msg_emostick .emo-message.dropdown-toggle {
     left: 0;
     bottom: -2px;
@@ -10437,3 +10430,10 @@ html.bc-dark-mode .bc-fixdark, html.night-mode .bc-fixdark, body.night_mode .bc-
 .btn.bc-call-speaker { width: 50px; min-width: 50px; height: 50px; line-height: 50px; padding: 0; border-radius: 50%; background: #ebeef0; color: #313131; margin-right: 18px; }
 .btn.bc-call-speaker.bc-loud { background: #2563eb; color: #fff; }
 .btn.bc-call-speaker-video { position: fixed; left: 16px; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); z-index: 5; margin: 0; }
+
+/* Voice call card: keep the hang-up button on screen on short phones */
+@media (max-height: 680px) {
+  .tag_call_box p { margin-bottom: 20px; }
+  .tag_call_box > div > span { padding-bottom: 12px; }
+  .tag_call_box img { width: 80px; height: 80px; }
+}

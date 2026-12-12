@@ -73,6 +73,59 @@ function isConnectionAllowed(userId) {
 // --- End Rate Limiter ---
 
 
+// The quoted message must belong to the conversation it is sent in. Returns its id, or 0 when it does not.
+async function allowedReplyId(ctx, data, me, kind) {
+    const replyId = parseInt(data.message_reply_id) || 0;
+    if (replyId <= 0) {
+        return 0;
+    }
+    const quoted = await ctx.wo_messages.findOne({ where: { id: replyId }, raw: true });
+    if (!quoted) {
+        return 0;
+    }
+    if (kind === 'group') {
+        return +quoted.group_id === +data.group_id && +data.group_id > 0 ? replyId : 0;
+    }
+    if (+quoted.group_id > 0) {
+        return 0;
+    }
+    if (kind === 'page') {
+        return +quoted.page_id === +data.page_id && (+quoted.from_id === +me || +quoted.to_id === +me) ? replyId : 0;
+    }
+    const other = +data.to_id;
+    return (+quoted.from_id === +me && +quoted.to_id === other) || (+quoted.from_id === other && +quoted.to_id === +me) ? replyId : 0;
+}
+
+// Runs before a message is handled. Returns the sender's id, or 0 when the request must be dropped.
+// For photos, stickers and voice notes PHP has already saved the message, so it is looked up and never created again.
+async function prepareMessage(ctx, data, kind) {
+    const me = ctx.userHashUserId[data.from_id];
+    if (!me || (kind === 'private' && !(+data.to_id > 0)) || (kind === 'group' && !(+data.group_id > 0))) {
+        return 0;
+    }
+    delete data.sent_message;
+    delete data.sent_message_id;
+    data.message_reply_id = await allowedReplyId(ctx, data, me, kind);
+    if (data.mediaId) {
+        const saved = await ctx.wo_messages.findOne({ where: { id: parseInt(data.mediaId) || 0, from_id: me }, raw: true });
+        if (!saved || (kind === 'group' && +saved.group_id !== +data.group_id) || (kind === 'page' && +saved.page_id !== +data.page_id) || (kind === 'private' && (+saved.group_id > 0 || +saved.to_id !== +data.to_id))) {
+            return 0;
+        }
+        data.mediaId = saved.id;
+        data.sent_message = saved;
+        data.sent_message_id = saved.id;
+        data.message_reply_id = await allowedReplyId(ctx, { ...data, message_reply_id: saved.reply_id }, me, kind);
+    }
+    return me;
+}
+
+async function isGroupMember(ctx, group_id, user_id) {
+    if (!user_id || !(+group_id > 0)) {
+        return false;
+    }
+    return !!(await ctx.wo_groupchatusers.findOne({ attributes: ["user_id"], where: { group_id: +group_id, user_id: user_id }, raw: true }));
+}
+
 module.exports.registerListeners = async (socket, io, ctx) => {
     // SECURITY: Do NOT log session hash — it's a secret authentication token
     console.log('a user connected ' + socket.id);
@@ -177,7 +230,7 @@ module.exports.registerListeners = async (socket, io, ctx) => {
                     user_id: ctx.userHashUserId[data.user_id]
                 }
             })
-            if (userlastseen_status.status == 0) {
+            if (userlastseen_status && userlastseen_status.status == 0) {
                 await funcs.Wo_LastSeen(ctx, ctx.userHashUserId[data.user_id])
             }
         }
@@ -211,7 +264,7 @@ module.exports.registerListeners = async (socket, io, ctx) => {
                 where: {
                     id: data.message_id
                 }
-            })
+            }) || {}
         }
         let toUser = await ctx.wo_users.findOne({
             where: {
@@ -290,6 +343,9 @@ module.exports.registerListeners = async (socket, io, ctx) => {
             console.log("Message has no text, neither media, skipping")
             return
         }
+        if (!(await prepareMessage(ctx, data, 'page'))) {
+            return
+        }
 
         if(data.msg){
             data.msg = await funcs.sanitizeJS(data.msg);
@@ -299,6 +355,9 @@ module.exports.registerListeners = async (socket, io, ctx) => {
             data.msg = data.msg.replace("\n", " <br>");
         }
 
+        let sendable_message = "";
+        var lng = 0;
+        var lat = 0;
         let page_data = await ctx.wo_pages.findOne({
             where: {
                 page_id: {
@@ -306,6 +365,9 @@ module.exports.registerListeners = async (socket, io, ctx) => {
                 }
             }
         });
+        if (!page_data) {
+            return
+        }
         var to_id = page_data.user_id;
         if (page_data.user_id == ctx.userHashUserId[data.from_id]) {
             if (page_data.user_id == data.to_id) {
@@ -328,53 +390,20 @@ module.exports.registerListeners = async (socket, io, ctx) => {
         ({ msg, hasHTML } = funcs.Wo_Emo(data.msg))
         data.msg = msg
         // if recepient has chat open then send last seen 
-        if (data.message_reply_id > 0) {
-            let cansendreplyID = await ctx.wo_messages.findOne({
-                where: {
-                    id: data.message_reply_id,
-                    [Op.or]: [
-                        {
-                            from_id: {
-                                [Op.or]: [ ctx.userHashUserId[data.from_id], parseInt(data.to_id)]
-                            },
-                            to_id: {
-                                [Op.or]: [ ctx.userHashUserId[data.from_id], parseInt(data.to_id)]
-                            }
-                        }
-                    ],
-                }
-            });
-            if (cansendreplyID === null) {
-                data.message_reply_id = 0;
+            if (!data.mediaId) {
+            var m_sent = await ctx.wo_messages.create({
+                    from_id: ctx.userHashUserId[data.from_id],
+                    page_id: data.page_id,
+                    to_id: to_id,
+                    text: await funcs.Wo_CensoredWords(ctx, data.msg),
+                    seen: 0,
+                    time: Math.floor(Date.now() / 1000),
+                    reply_id: parseInt(data.message_reply_id),
+                })
+                data.sent_message = m_sent;
             }
-        }
-        if ((ctx.userIdChatOpen[data.to_id] && ctx.userIdChatOpen[data.to_id].filter(d => d == ctx.userHashUserId[data.from_id]).length) ||
-                ctx.userIdExtra[data.to_id] && ctx.userIdExtra[data.to_id].active_message_user_id && +ctx.userIdExtra[data.to_id].active_message_user_id === +ctx.userHashUserId[data.from_id]) {
-            var m_sent = await ctx.wo_messages.create({
-                from_id: ctx.userHashUserId[data.from_id],
-                page_id: data.page_id,
-                to_id: to_id,
-                text: await funcs.Wo_CensoredWords(ctx, data.msg),
-                seen: 0,
-                time: Math.floor(Date.now() / 1000),
-                reply_id: parseInt(data.message_reply_id),
-            })
-            data.sent_message = m_sent;
-        }
-        else {
-            var m_sent = await ctx.wo_messages.create({
-                from_id: ctx.userHashUserId[data.from_id],
-                page_id: data.page_id,
-                to_id: to_id,
-                text: await funcs.Wo_CensoredWords(ctx, data.msg),
-                seen: 0,
-                time: Math.floor(Date.now() / 1000),
-                reply_id: parseInt(data.message_reply_id),
-            })
-            data.sent_message = m_sent;
-        }
 
-        let nextId = m_sent.id;
+        let nextId = data.sent_message.id;
         page_data.avatar = await funcs.Wo_GetMedia(ctx, page_data.avatar);
         page_data.cover = await funcs.Wo_GetMedia(ctx, page_data.cover);
         let new_message = await ctx.wo_messages.findOne({
@@ -431,9 +460,7 @@ module.exports.registerListeners = async (socket, io, ctx) => {
                         })
                 }
             }
-            let sendable_message = await funcs.Wo_Markup(ctx, data.msg);
-            var lng = 0;
-            var lat = 0;
+            sendable_message = await funcs.Wo_Markup(ctx, data.msg);
             if (data.lng && data.lat && data.lng !== undefined && data.lat !== undefined) {
                 lng = data.lng;
                 lat = data.lat;
@@ -481,6 +508,9 @@ module.exports.registerListeners = async (socket, io, ctx) => {
             console.log("Message has no text, neither media, skipping")
             return
         }
+        if (!(await prepareMessage(ctx, data, 'group'))) {
+            return
+        }
         if(data.msg){
             data.msg = await funcs.sanitizeJS(data.msg);
             data.msg = data.msg.replace("\r\n", " <br>");
@@ -488,31 +518,6 @@ module.exports.registerListeners = async (socket, io, ctx) => {
             data.msg = data.msg.replace("\r", " <br>");
             data.msg = data.msg.replace("\n", " <br>");
         }
-        let lastId = await ctx.wo_messages.findOne({
-            limit: 1,
-            attributes: ["id"],
-            where: {
-                [Op.or]: [
-                    {
-                        from_id: {
-                            [Op.eq]: ctx.userHashUserId[data.from_id]
-                        },
-                        group_id: {
-                            [Op.eq]: data.group_id
-                        }
-                    },
-                    {
-                        from_id: {
-                            [Op.eq]: data.group_id
-                        },
-                        to_id: {
-                            [Op.eq]: ctx.userHashUserId[data.from_id]
-                        }
-                    }
-                ]
-            },
-            order: [['id', 'DESC']]
-        })
 
         let groupOwnerId = await ctx.wo_groupchat.findOne({
             attributes: ["user_id"],
@@ -545,45 +550,27 @@ module.exports.registerListeners = async (socket, io, ctx) => {
         let msg;
         ({ msg, hasHTML } = funcs.Wo_Emo(data.msg))
         data.msg = msg
-        // if recepient has chat open then send last seen 
-        if (ctx.userIdGroupChatOpen[ctx.userHashUserId[data.from_id]] && ctx.userIdGroupChatOpen[ctx.userHashUserId[data.from_id]].filter(d => d == data.group_id) ||
-            ctx.userIdExtra[data.to_id] && ctx.userIdExtra[data.to_id].active_message_group_id && +ctx.userIdExtra[data.to_id].active_message_group_id === +ctx.userHashUserId[data.from_id]) {
-            var m_sent = await ctx.wo_messages.create({
-                from_id: ctx.userHashUserId[data.from_id],
-                group_id: data.group_id,
-                text: await funcs.Wo_CensoredWords(ctx, data.msg),
-                seen: 0,
-                time: Math.floor(Date.now() / 1000)
-            })
-            data.sent_message = m_sent;
-        }
-        else {
-            var m_sent = await ctx.wo_messages.create({
-                from_id: ctx.userHashUserId[data.from_id],
-                group_id: data.group_id,
-                text: await funcs.Wo_CensoredWords(ctx, data.msg),
-                seen: 0,
-                time: Math.floor(Date.now() / 1000)
-            })
-            data.sent_message = m_sent;
-        }
 
-        let nextId = m_sent.id;
-        data.new_message = await ctx.wo_messages.findOne({
-            where: {
-                id: {
-                    [Op.eq]: nextId
+
+        let nextId = 0;
+        const loadSentDetails = async () => {
+            nextId = data.sent_message.id;
+            data.new_message = await ctx.wo_messages.findOne({
+                where: {
+                    id: {
+                        [Op.eq]: nextId
+                    }
                 }
-            }
-        });
-        data.group_data = await ctx.wo_groupchat.findOne({
-            where: {
-                group_id: {
-                    [Op.eq]: data.group_id
+            });
+            data.group_data = await ctx.wo_groupchat.findOne({
+                where: {
+                    group_id: {
+                        [Op.eq]: data.group_id
+                    }
                 }
-            }
-        });
-        data.group_data.avatar = await funcs.Wo_GetMedia(ctx, data.group_data.avatar);
+            });
+            if (data.group_data) data.group_data.avatar = await funcs.Wo_GetMedia(ctx, data.group_data.avatar);
+        };
         if (!data.mediaId) {
             let link_regex = new RegExp('(http\:\/\/|https\:\/\/|www\.)([^\ ]+)', 'gi');
             let mention_regex = new RegExp('@([A-Za-z0-9_]+)', 'gi');
@@ -633,29 +620,6 @@ module.exports.registerListeners = async (socket, io, ctx) => {
             }
             let sendable_message = await funcs.Wo_Markup(ctx, data.msg);
 
-            // if recepient has chat open then send last seen 
-            if (ctx.userIdGroupChatOpen[ctx.userHashUserId[data.from_id]] && ctx.userIdGroupChatOpen[ctx.userHashUserId[data.from_id]].filter(d => d == data.group_id) ||
-                ctx.userIdExtra[data.to_id] && ctx.userIdExtra[data.to_id].active_message_group_id && +ctx.userIdExtra[data.to_id].active_message_group_id === +ctx.userHashUserId[data.from_id]) {
-                    if (data.message_reply_id > 0) {
-                             let cansendreplyID = await ctx.wo_messages.findOne({
-                            where: {
-                                id: data.message_reply_id,
-                                [Op.or]: [
-                                    {
-                                        from_id: {
-                                            [Op.or]: [ ctx.userHashUserId[data.from_id], data.group_id]
-                                        },
-                                        group_id: {
-                                            [Op.or]: [ ctx.userHashUserId[data.from_id], data.group_id]
-                                        }
-                                    }
-                                ],
-                            }
-                        });
-                        if (cansendreplyID === null) {
-                            data.message_reply_id = 0;
-                        }
-                    }
                 var m_sent = await ctx.wo_messages.create({
                     from_id: ctx.userHashUserId[data.from_id],
                     group_id: data.group_id,
@@ -665,39 +629,7 @@ module.exports.registerListeners = async (socket, io, ctx) => {
                     reply_id: parseInt(data.message_reply_id)
                 })
                 data.sent_message = m_sent;
-               // await socketEvents.lastseen(ctx, socket, { seen: Math.floor(Date.now() / 1000) })
-            }
-            else {
-                if (data.message_reply_id > 0) {
-                    let cansendreplyID = await ctx.wo_messages.findOne({
-                        where: {
-                            id: data.message_reply_id,
-                            [Op.or]: [
-                                {
-                                    from_id: {
-                                        [Op.or]: [ ctx.userHashUserId[data.from_id], data.group_id]
-                                    },
-                                    group_id: {
-                                        [Op.or]: [ ctx.userHashUserId[data.from_id], data.group_id]
-                                    }
-                                }
-                            ],
-                        }
-                    });
-                    if (cansendreplyID === null) {
-                        data.message_reply_id = 0;
-                    }
-                }
-                var m_sent = await ctx.wo_messages.create({
-                    from_id: ctx.userHashUserId[data.from_id],
-                    group_id: data.group_id,
-                    text: await funcs.Wo_CensoredWords(ctx, data.msg),
-                    seen: 0,
-                    time: Math.floor(Date.now() / 1000),
-                    reply_id: parseInt(data.message_reply_id)
-                })
-                data.sent_message = m_sent;
-            }
+            await loadSentDetails();
             callback({
                 status: 200,
                 html: await compiledTemplates.groupListOwnerTrue(ctx, messageOwner, nextId, data, hasHTML, sendable_message, data.color),
@@ -713,9 +645,10 @@ module.exports.registerListeners = async (socket, io, ctx) => {
 
             
         } else {
+            await loadSentDetails();
             await socketEvents.groupMessageWithMedia(ctx, io, socket, data, messageOwner, nextId, data.isSticker);
             await socketEvents.groupMessagePageWithMedia(ctx, io, socket, data, messageOwner, nextId, data.isSticker);
-            await socketEvents.updateMessageGroupsList(ctx, io, messageOwner)
+            await socketEvents.updateMessageGroupsList(ctx, io, messageOwner.user_id)
         }
 
         await socketEvents.emitUserStatus(ctx, socket, ctx.userHashUserId[data.from_id])
@@ -732,6 +665,9 @@ module.exports.registerListeners = async (socket, io, ctx) => {
             console.log("Message has no text, neither media, skipping")
             return
         }
+        if (!(await prepareMessage(ctx, data, 'group'))) {
+            return
+        }
         if(data.msg){
             data.msg = await funcs.sanitizeJS(data.msg);
             data.msg = data.msg.replace("\r\n", " <br>");
@@ -751,31 +687,6 @@ module.exports.registerListeners = async (socket, io, ctx) => {
             console.log("Not in group")
             return
         }
-        let lastId = await ctx.wo_messages.findOne({
-            limit: 1,
-            attributes: ["id"],
-            where: {
-                [Op.or]: [
-                    {
-                        from_id: {
-                            [Op.eq]: ctx.userHashUserId[data.from_id]
-                        },
-                        group_id: {
-                            [Op.eq]: data.group_id
-                        }
-                    },
-                    {
-                        from_id: {
-                            [Op.eq]: data.group_id
-                        },
-                        to_id: {
-                            [Op.eq]: ctx.userHashUserId[data.from_id]
-                        }
-                    }
-                ]
-            },
-            order: [['id', 'DESC']]
-        })
 
         let groupOwnerId = await ctx.wo_groupchat.findOne({
             attributes: ["user_id"],
@@ -798,7 +709,7 @@ module.exports.registerListeners = async (socket, io, ctx) => {
         ({ msg, hasHTML } = funcs.Wo_Emo(data.msg))
         data.msg = msg
 
-        let nextId = (lastId && lastId.id) ? (+lastId.id + 1) : 1
+        let nextId = data.mediaId ? +data.mediaId : 0;
         if (!data.mediaId) {
             let link_regex = new RegExp('(http\:\/\/|https\:\/\/|www\.)([^\ ]+)', 'gi');
             let mention_regex = new RegExp('@([A-Za-z0-9_]+)', 'gi');
@@ -847,32 +758,8 @@ module.exports.registerListeners = async (socket, io, ctx) => {
                 }
             }
             let sendable_message = await funcs.Wo_Markup(ctx, data.msg);
-            let temp = await compiledTemplates.messageListOwnerTrue(ctx, data, messageOwner, nextId, hasHTML, sendable_message, data.color)
 
             
-            // if recepient has chat open then send last seen 
-            if (ctx.userIdGroupChatOpen[ctx.userHashUserId[data.from_id]] && ctx.userIdGroupChatOpen[ctx.userHashUserId[data.from_id]].filter(d => d == data.group_id) ||
-                ctx.userIdExtra[data.to_id] && ctx.userIdExtra[data.to_id].active_message_group_id && +ctx.userIdExtra[data.to_id].active_message_group_id === +ctx.userHashUserId[data.from_id]) {
-                    if (data.message_reply_id > 0) {
-                             let cansendreplyID = await ctx.wo_messages.findOne({
-                            where: {
-                                id: data.message_reply_id,
-                                [Op.or]: [
-                                    {
-                                        from_id: {
-                                            [Op.or]: [ ctx.userHashUserId[data.from_id], data.group_id]
-                                        },
-                                        group_id: {
-                                            [Op.or]: [ ctx.userHashUserId[data.from_id], data.group_id]
-                                        }
-                                    }
-                                ],
-                            }
-                        });
-                        if (cansendreplyID === null) {
-                            data.message_reply_id = 0;
-                        }
-                    }
                 var m_sent = await ctx.wo_messages.create({
                     from_id: ctx.userHashUserId[data.from_id],
                     group_id: data.group_id,
@@ -882,39 +769,8 @@ module.exports.registerListeners = async (socket, io, ctx) => {
                     reply_id: parseInt(data.message_reply_id)
                 })
                 data.sent_message = m_sent;
-               // await socketEvents.lastseen(ctx, socket, { seen: Math.floor(Date.now() / 1000) })
-            }
-            else {
-                if (data.message_reply_id > 0) {
-                    let cansendreplyID = await ctx.wo_messages.findOne({
-                        where: {
-                            id: data.message_reply_id,
-                            [Op.or]: [
-                                {
-                                    from_id: {
-                                        [Op.or]: [ ctx.userHashUserId[data.from_id], data.group_id]
-                                    },
-                                    group_id: {
-                                        [Op.or]: [ ctx.userHashUserId[data.from_id], data.group_id]
-                                    }
-                                }
-                            ],
-                        }
-                    });
-                    if (cansendreplyID === null) {
-                        data.message_reply_id = 0;
-                    }
-                }
-                var m_sent = await ctx.wo_messages.create({
-                    from_id: ctx.userHashUserId[data.from_id],
-                    group_id: data.group_id,
-                    text: await funcs.Wo_CensoredWords(ctx, data.msg),
-                    seen: 0,
-                    time: Math.floor(Date.now() / 1000),
-                    reply_id: parseInt(data.message_reply_id)
-                })
-                data.sent_message = m_sent;
-            }
+            nextId = m_sent.id;
+            let temp = await compiledTemplates.messageListOwnerTrue(ctx, data, messageOwner, nextId, hasHTML, sendable_message, data.color)
             callback({
                 status: 200,
                 html: temp,
@@ -953,6 +809,9 @@ module.exports.registerListeners = async (socket, io, ctx) => {
             console.log("Message has no text, neither media, skipping")
             return
         }
+        if (!(await prepareMessage(ctx, data, 'private'))) {
+            return
+        }
         if(data.msg){
             data.msg = await funcs.sanitizeJS(data.msg);
             data.msg = data.msg.replace("\r\n", " <br>");
@@ -966,32 +825,7 @@ module.exports.registerListeners = async (socket, io, ctx) => {
             remainingSameUserSockets = ctx.userIdSocket[ctx.userHashUserId[data.from_id]].filter(d => d.id != socket.id)
         }
 
-        let lastId = await ctx.wo_messages.findOne({
-            limit: 1,
-            attributes: ["id"],
-            where: {
-                [Op.or]: [
-                    {
-                        from_id: {
-                            [Op.eq]: ctx.userHashUserId[data.from_id]
-                        },
-                        to_id: {
-                            [Op.eq]: parseInt(data.to_id)
-                        }
-                    },
-                    {
-                        from_id: {
-                            [Op.eq]: parseInt(data.to_id)
-                        },
-                        to_id: {
-                            [Op.eq]: ctx.userHashUserId[data.from_id]
-                        }
-                    }
-                ]
-            },
-            order: [['id', 'DESC']]
-        })
-        let nextId = (lastId && lastId.id) ? (+lastId.id + 1) : 1
+        let nextId = data.mediaId ? +data.mediaId : 0;
         let fromUser = await ctx.wo_users.findOne({
             where: {
                 user_id: {
@@ -1017,28 +851,7 @@ module.exports.registerListeners = async (socket, io, ctx) => {
             lat = data.lat;
         }
         let hasHTML = false;
-        let record_data = '';
         if (data.record) {
-            if (data.message_reply_id > 0) {
-                let cansendreplyID = await ctx.wo_messages.findOne({
-                    where: {
-                        id: data.message_reply_id,
-                        [Op.or]: [
-                            {
-                                from_id: {
-                                    [Op.or]: [ ctx.userHashUserId[data.from_id], parseInt(data.to_id)]
-                                },
-                                to_id: {
-                                    [Op.or]: [ ctx.userHashUserId[data.from_id], parseInt(data.to_id)]
-                                }
-                            }
-                        ],
-                    }
-                });
-                if (cansendreplyID === null) {
-                    data.message_reply_id = 0;
-                }
-            }
             let ret = await ctx.wo_messages.create({
                 from_id: ctx.userHashUserId[data.from_id],
                 to_id: data.to_id,
@@ -1052,11 +865,11 @@ module.exports.registerListeners = async (socket, io, ctx) => {
                 lng: lng,
                 lat: lat,
             })
-            record_data = ret;
             data.mediaId = ret.id;
             data.sent_message = ret;
+            nextId = ret.id;
             await socket.emit('private_message_page', {
-                html: await compiledTemplates.messageListOwnerTrueWithMedia(ctx, data, fromUser, nextId, data.color, data.isSticker),
+                html: await compiledTemplates.messageListOwnerTrueWithMedia(ctx, data, fromUser, nextId, true, data.color),
                 id: data.to_id,
                 receiver: ctx.userHashUserId[data.from_id],
                 sender: ctx.userHashUserId[data.from_id],
@@ -1122,32 +935,8 @@ module.exports.registerListeners = async (socket, io, ctx) => {
                 }
             }
             let sendable_message = await funcs.Wo_Markup(ctx, data.msg);
-            let temp = await compiledTemplates.messageListOwnerTrue(ctx, data, fromUser, nextId, hasHTML, sendable_message, data.color)
 
             
-            // if recepient has chat open then send last seen 
-            if (ctx.userIdChatOpen[data.to_id] && ctx.userIdChatOpen[data.to_id].filter(d => d == ctx.userHashUserId[data.from_id]).length ||
-                ctx.userIdExtra[data.to_id] && ctx.userIdExtra[data.to_id].active_message_user_id && +ctx.userIdExtra[data.to_id].active_message_user_id === +ctx.userHashUserId[data.from_id]) {
-                    if (data.message_reply_id > 0) {
-                        let cansendreplyID = await ctx.wo_messages.findOne({
-                        where: {
-                            id: data.message_reply_id,
-                            [Op.or]: [
-                                {
-                                    from_id: {
-                                        [Op.or]: [ ctx.userHashUserId[data.from_id], parseInt(data.to_id)]
-                                    },
-                                    to_id: {
-                                        [Op.or]: [ ctx.userHashUserId[data.from_id], parseInt(data.to_id)]
-                                    }
-                                }
-                            ],
-                        }
-                    });
-                    if (cansendreplyID === null) {
-                        data.message_reply_id = 0;
-                    }
-                }
                 var m_sent = await ctx.wo_messages.create({
                     from_id: ctx.userHashUserId[data.from_id],
                     to_id: data.to_id,
@@ -1160,43 +949,8 @@ module.exports.registerListeners = async (socket, io, ctx) => {
                     lat: lat,
                 })
                 data.sent_message = m_sent;
-               // await socketEvents.lastseen(ctx, socket, { seen: Math.floor(Date.now() / 1000) })
-            }
-            else {
-                if (data.message_reply_id > 0) {
-                let cansendreplyID = await ctx.wo_messages.findOne({
-                    where: {
-                        id: data.message_reply_id,
-                        [Op.or]: [
-                            {
-                                from_id: {
-                                    [Op.or]: [ ctx.userHashUserId[data.from_id], parseInt(data.to_id)]
-                                },
-                                to_id: {
-                                    [Op.or]: [ ctx.userHashUserId[data.from_id], parseInt(data.to_id)]
-                                }
-                            }
-                        ],
-                    }
-                });
-                
-                if (cansendreplyID === null) {
-                    data.message_reply_id = 0;
-                }
-            }
-                var m_sent = await ctx.wo_messages.create({
-                    from_id: ctx.userHashUserId[data.from_id],
-                    to_id: data.to_id,
-                    text: await funcs.Wo_CensoredWords(ctx, data.msg),
-                    seen: 0,
-                    time: Math.floor(Date.now() / 1000),
-                    reply_id: parseInt(data.message_reply_id),
-                    story_id: story_id,
-                    lng: lng,
-                    lat: lat,
-                })
-                data.sent_message = m_sent;
-            }
+            nextId = m_sent.id;
+            let temp = await compiledTemplates.messageListOwnerTrue(ctx, data, fromUser, nextId, hasHTML, sendable_message, data.color)
             callback({
                 status: 200,
                 html: temp,
@@ -1209,7 +963,7 @@ module.exports.registerListeners = async (socket, io, ctx) => {
             })
 
             // send same message to all tabs
-            for (userSocket of remainingSameUserSockets) {
+            for (let userSocket of remainingSameUserSockets) {
                 await userSocket.emit('private_message', {
                     messages_html: await compiledTemplates.chatListOwnerTrue(ctx, data, fromUser, nextId, hasHTML, sendable_message, data.color),
                     id: data.to_id,
@@ -1266,27 +1020,10 @@ module.exports.registerListeners = async (socket, io, ctx) => {
             })
         }
         else {
-            if (data.record) {
-                var m_sent = record_data;
-            }
-            else{
-                var m_sent = await ctx.wo_messages.create({
-                    from_id: ctx.userHashUserId[data.from_id],
-                    to_id: data.to_id,
-                    text: await funcs.Wo_CensoredWords(ctx, data.msg),
-                    seen: 0,
-                    time: Math.floor(Date.now() / 1000),
-                    reply_id: parseInt(data.message_reply_id),
-                    story_id: story_id,
-                    lng: lng,
-                    lat: lat,
-                })
-            }
-                
-            data.sent_message = m_sent;
-            for (userSocket of remainingSameUserSockets) {
+            // the message is already saved (by PHP, or above for a voice note); only announce it
+            for (let userSocket of remainingSameUserSockets) {
                 await userSocket.emit('private_message', {
-                    messages_html: await compiledTemplates.chatListOwnerTrueWithMedia(ctx, data, fromUser, nextId, data.color),
+                    messages_html: await compiledTemplates.chatListOwnerTrueWithMedia(ctx, data, fromUser, nextId, true, data.color, data.isSticker),
                     id: data.to_id,
                     username: ((fromUser && fromUser.first_name !== undefined && fromUser.first_name != '' && fromUser.last_name !== undefined && fromUser.last_name != '') ? fromUser.first_name + ' ' + fromUser.last_name : fromUser.username),
                     avatar: ((fromUser && fromUser.avatar !== undefined) ? await funcs.Wo_GetMedia(ctx, fromUser.avatar) : ''),
@@ -1302,7 +1039,7 @@ module.exports.registerListeners = async (socket, io, ctx) => {
                     time_api: data.sent_message.time,
                 });
                 await userSocket.emit('private_message_page', {
-                    html: await compiledTemplates.messageListOwnerTrueWithMedia(ctx, data, fromUser, nextId, data.color),
+                    html: await compiledTemplates.messageListOwnerTrueWithMedia(ctx, data, fromUser, nextId, true, data.color),
                     id: data.to_id,
                     receiver: ctx.userHashUserId[data.from_id],
                     sender: ctx.userHashUserId[data.from_id],
@@ -1316,8 +1053,8 @@ module.exports.registerListeners = async (socket, io, ctx) => {
                     time_api: data.sent_message.time,
                 });
             }
-            await socketEvents.privateMessagePageToPersonOwnerFalseWithMedia(ctx, io, data, fromUser, data.isSticker)
-            await socketEvents.privateMessageToPersonOwnerFalseWithMedia(ctx, io, data, fromUser, data.isSticker)
+            await socketEvents.privateMessagePageToPersonOwnerFalseWithMedia(ctx, io, data, fromUser, nextId, true, data.isSticker)
+            await socketEvents.privateMessageToPersonOwnerFalseWithMedia(ctx, io, data, fromUser, nextId, true, data.isSticker)
             // await ctx.wo_messages.update({
             //     seen: Math.floor(Date.now() / 1000)
             // },
@@ -1340,6 +1077,10 @@ module.exports.registerListeners = async (socket, io, ctx) => {
     })
     socket.on("active-message-user-change", async (data) => {
         if (data.group) {
+            // groups created or joined after this page was opened
+            if (await isGroupMember(ctx, data.group_id, ctx.userHashUserId[data.from_id])) {
+                socket.join("group" + data.group_id)
+            }
             if (ctx.userIdExtra[ctx.userHashUserId[data.from_id]]) {
                 ctx.userIdExtra[ctx.userHashUserId[data.from_id]].active_message_group_id = data.group_id;
                 // await socketEvents.emitUserStatus(ctx, io, ctx.userHashUserId[data.from_id])
@@ -1530,6 +1271,9 @@ module.exports.registerListeners = async (socket, io, ctx) => {
             console.log("Message has no text, neither media, skipping")
             return
         }
+        if (!(await prepareMessage(ctx, data, 'private'))) {
+            return
+        }
 
         let remainingSameUserSockets = []
         if (ctx.userIdSocket[ctx.userHashUserId[data.from_id]]) {
@@ -1543,31 +1287,7 @@ module.exports.registerListeners = async (socket, io, ctx) => {
             data.msg = data.msg.replace("\n", " <br>");
         }
 
-        let lastId = await ctx.wo_messages.findOne({
-            limit: 1,
-            where: {
-                [Op.or]: [
-                    {
-                        from_id: {
-                            [Op.eq]: ctx.userHashUserId[data.from_id]
-                        },
-                        to_id: {
-                            [Op.eq]: parseInt(data.to_id)
-                        }
-                    },
-                    {
-                        from_id: {
-                            [Op.eq]: parseInt(data.to_id)
-                        },
-                        to_id: {
-                            [Op.eq]: ctx.userHashUserId[data.from_id]
-                        }
-                    }
-                ]
-            },
-            order: [['id', 'DESC']]
-        })
-        let nextId = (lastId && lastId.id) ? (+lastId.id + 1) : 1;
+        let nextId = data.mediaId ? +data.mediaId : 0;
         let fromUser = await ctx.wo_users.findOne({
             where: {
                 user_id: {
@@ -1596,26 +1316,6 @@ module.exports.registerListeners = async (socket, io, ctx) => {
         }
         if (data.record) {
             hasHTML = true;
-            if (data.message_reply_id > 0) {
-            let cansendreplyID = await ctx.wo_messages.findOne({
-                where: {
-                    id: data.message_reply_id,
-                    [Op.or]: [
-                        {
-                            from_id: {
-                                [Op.or]: [ ctx.userHashUserId[data.from_id], parseInt(data.to_id)]
-                            },
-                            to_id: {
-                                [Op.or]: [ ctx.userHashUserId[data.from_id], parseInt(data.to_id)]
-                            }
-                        }
-                    ],
-                }
-            });
-            if (cansendreplyID === null) {
-                data.message_reply_id = 0;
-            }
-        }
             let ret = await ctx.wo_messages.create({
                 from_id: ctx.userHashUserId[data.from_id],
                 to_id: data.to_id,
@@ -1631,8 +1331,10 @@ module.exports.registerListeners = async (socket, io, ctx) => {
             })
             data.mediaId = ret.id;
             data.sent_message = ret;
+            data.sent_message_id = ret.id;
+            nextId = ret.id;
             await socket.emit('private_message', {
-                messages_html: await compiledTemplates.chatListOwnerTrueWithMedia(ctx, data, fromUser, nextId, data.color, data.isSticker),
+                messages_html: await compiledTemplates.chatListOwnerTrueWithMedia(ctx, data, fromUser, nextId, true, data.color, data.isSticker),
                 id: data.to_id,
                 username: ((fromUser && fromUser.first_name !== undefined && fromUser.first_name != '' && fromUser.last_name !== undefined && fromUser.last_name != '') ? fromUser.first_name + ' ' + fromUser.last_name : fromUser.username),
                 avatar: ((fromUser && fromUser.avatar !== undefined) ? await funcs.Wo_GetMedia(ctx, fromUser.avatar) : ''),
@@ -1705,28 +1407,6 @@ module.exports.registerListeners = async (socket, io, ctx) => {
 
             
             // if recepient has chat open then send last seen 
-            if ((ctx.userIdChatOpen[data.to_id] && ctx.userIdChatOpen[data.to_id].filter(d => d == ctx.userHashUserId[data.from_id]).length) ||
-                ctx.userIdExtra[data.to_id] && ctx.userIdExtra[data.to_id].active_message_user_id && +ctx.userIdExtra[data.to_id].active_message_user_id === +ctx.userHashUserId[data.from_id]) {
-                    if (data.message_reply_id > 0) {
-                        let cansendreplyID = await ctx.wo_messages.findOne({
-                    where: {
-                        id: data.message_reply_id,
-                        [Op.or]: [
-                            {
-                                from_id: {
-                                    [Op.or]: [ ctx.userHashUserId[data.from_id], parseInt(data.to_id)]
-                                },
-                                to_id: {
-                                    [Op.or]: [ ctx.userHashUserId[data.from_id], parseInt(data.to_id)]
-                                }
-                            }
-                        ],
-                    }
-                });
-                if (cansendreplyID === null) {
-                    data.message_reply_id = 0;
-                }
-            }
                        
                 var m_sent = await ctx.wo_messages.create({
                     from_id: ctx.userHashUserId[data.from_id],
@@ -1742,41 +1422,6 @@ module.exports.registerListeners = async (socket, io, ctx) => {
                 })
                 data.sent_message = m_sent;
                 //await socketEvents.lastseen(ctx, socket, { seen: Math.floor(Date.now() / 1000) })
-
-            } else {
-                if (data.message_reply_id > 0) {
-                    let cansendreplyID = await ctx.wo_messages.findOne({
-                        where: {
-                            id: data.message_reply_id,
-                            [Op.or]: [
-                                {
-                                    from_id: {
-                                        [Op.or]: [ ctx.userHashUserId[data.from_id], parseInt(data.to_id)]
-                                    },
-                                    to_id: {
-                                        [Op.or]: [ ctx.userHashUserId[data.from_id], parseInt(data.to_id)]
-                                    }
-                                }
-                            ],
-                        }
-                    });
-                    if (cansendreplyID === null) {
-                        data.message_reply_id = 0;
-                    }
-                }
-                var m_sent = await ctx.wo_messages.create({
-                    from_id: ctx.userHashUserId[data.from_id],
-                    to_id: data.to_id,
-                    text: await funcs.Wo_CensoredWords(ctx, data.msg),
-                    seen: 0,
-                    time: Math.floor(Date.now() / 1000),
-                    reply_id: parseInt(data.message_reply_id),
-                    story_id: story_id,
-                    lng: lng,
-                    lat: lat,
-                })
-                data.sent_message = m_sent;
-            }
             data.sent_message_id = data.sent_message.id;
             callback({
                 status: 200,
@@ -1794,7 +1439,7 @@ module.exports.registerListeners = async (socket, io, ctx) => {
                 time_api: data.sent_message.time,
             })
             // send same message to all tabs
-            for (userSocket of remainingSameUserSockets) {
+            for (let userSocket of remainingSameUserSockets) {
                 await userSocket.emit('private_message', {
                     messages_html: await compiledTemplates.chatListOwnerTrue(ctx, data, fromUser, nextId, hasHTML, sendable_message, data.color),
                     id: data.to_id,
@@ -1857,7 +1502,7 @@ module.exports.registerListeners = async (socket, io, ctx) => {
             })
         }
         else {
-            for (userSocket of remainingSameUserSockets) {
+            for (let userSocket of remainingSameUserSockets) {
                 await userSocket.emit('private_message', {
                     messages_html: await compiledTemplates.chatListOwnerTrueWithMedia(ctx, data, fromUser, nextId, hasHTML, data.color, data.isSticker),
                     id: data.to_id,
@@ -1869,7 +1514,7 @@ module.exports.registerListeners = async (socket, io, ctx) => {
                     color: data.color,
                     message: data.msg,
                     time: '<div class="messages-last-sent pull-right time ajax-time" title="' + moment().toISOString() + '">..</div>',
-                    mediaLink: (lastId.stickers.length > 0 ? lastId.stickers : funcs.Wo_GetMedia(ctx, lastId.media)),
+                    mediaLink: (data.sent_message.stickers ? data.sent_message.stickers : await funcs.Wo_GetMedia(ctx, data.sent_message.media)),
                     isMedia: true,
                     isRecord: true,
                     lng: lng,
@@ -1886,7 +1531,7 @@ module.exports.registerListeners = async (socket, io, ctx) => {
                     color: data.color,
                     message: data.msg,
                     time: '<div class="messages-last-sent pull-right time ajax-time" title="' + moment().toISOString() + '">..</div>',
-                    mediaLink: (lastId.stickers.length > 0 ? lastId.stickers : funcs.Wo_GetMedia(ctx, lastId.media)),
+                    mediaLink: (data.sent_message.stickers ? data.sent_message.stickers : await funcs.Wo_GetMedia(ctx, data.sent_message.media)),
                     isMedia: true,
                     isRecord: true,
                     lng: lng,
@@ -2212,6 +1857,10 @@ module.exports.registerListeners = async (socket, io, ctx) => {
 
 
     socket.on("loadmore_group", async (data, callback) => {
+        if (!(await isGroupMember(ctx, data.group_id, ctx.userHashUserId[data.from_id]))) {
+            callback?.({ status: 200, html: "" })
+            return
+        }
         let fromUser = await ctx.wo_users.findOne({
             where: {
                 user_id: {
@@ -2323,6 +1972,10 @@ module.exports.registerListeners = async (socket, io, ctx) => {
     })
 
     socket.on("loadmore_group_page", async (data, callback) => {
+        if (!(await isGroupMember(ctx, data.group_id, ctx.userHashUserId[data.from_id]))) {
+            callback?.({ status: 200, html: "" })
+            return
+        }
         let fromUser = await ctx.wo_users.findOne({
             where: {
                 user_id: {
@@ -2638,7 +2291,7 @@ module.exports.registerListeners = async (socket, io, ctx) => {
         }
         if (response === '') {
             if (data.type === 'messages') {
-                message = await funcs.Wo_GetMessageByID(ctx,data.id);
+                let message = await funcs.Wo_GetMessageByID(ctx,data.id);
                 if (message && message !== undefined) {
                     if (await funcs.Wo_IsReacted(ctx,data.id,'message','',user_id) > 0) {
                         await ctx.wo_reactions.destroy({
@@ -2655,10 +2308,10 @@ module.exports.registerListeners = async (socket, io, ctx) => {
                         reaction: data.reaction,
                     })
                     response = {status: 200,
-                                reactions: await funcs.Wo_GetPostReactions(ctx,data.id, col = "message"),
+                                reactions: await funcs.Wo_GetPostReactions(ctx,data.id, "message"),
                                 id: data.id}
                     if (message.group_id > 0) {
-                        for (let client of Object.keys(io.sockets.adapter.rooms["group" + message.group_id].sockets)) {
+                        for (let client of [...(io.sockets.adapter.rooms.get("group" + message.group_id) || [])]) {
                             await io.to(client).emit('register_reaction', response);
                         }
                     }
@@ -2672,7 +2325,7 @@ module.exports.registerListeners = async (socket, io, ctx) => {
                         if (ctx.userIdSocket[ctx.userHashUserId[data.user_id]]) {
                             remainingSameUserSockets = ctx.userIdSocket[ctx.userHashUserId[data.user_id]].filter(d => d.id != socket.id)
                         }
-                        for (userSocket of remainingSameUserSockets) {
+                        for (let userSocket of remainingSameUserSockets) {
                             await userSocket.emit('register_reaction', response);
                         }
                     }
@@ -2685,7 +2338,7 @@ module.exports.registerListeners = async (socket, io, ctx) => {
         if (!data.user_id || !data.users || !data.type) {
             return;
         }
-        user_id = ctx.userHashUserId[data.user_id]
+        let user_id = ctx.userHashUserId[data.user_id]
         let notification_type = "new_notification";
         if (data.type == 'removed') {
             notification_type = "new_notification_removed";
@@ -2698,7 +2351,7 @@ module.exports.registerListeners = async (socket, io, ctx) => {
         if (!data.user_id || !data.to_id || !data.type) {
             return;
         }
-        user_id = ctx.userHashUserId[data.user_id]
+        let user_id = ctx.userHashUserId[data.user_id]
         let notification_type = "new_notification";
         if (data.type == 'removed') {
             notification_type = "new_notification_removed";

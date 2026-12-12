@@ -526,7 +526,8 @@ function Wo_intervalUpdates(force_update = 0, loop = 0) {
 			$('body').addClass('tag_call_incoming');
           }
           document.title = 'New video call..';
-          setTimeout(function () {
+          clearTimeout(window.bcRinging);
+          window.bcRinging = setTimeout(function () {
             Wo_CloseModels();
             $('#re-calling-modal').addClass('calling');
             Wo_PlayVideoCall('stop');
@@ -555,7 +556,8 @@ function Wo_intervalUpdates(force_update = 0, loop = 0) {
 			$('body').addClass('tag_call_incoming');
           }
           document.title = 'New audio call..';
-          setTimeout(function () {
+          clearTimeout(window.bcRinging);
+          window.bcRinging = setTimeout(function () {
             if ($('#re-talking-modal').length == 0) {
                Wo_CloseModels();
                $('#re-calling-modal').addClass('calling');
@@ -570,7 +572,7 @@ function Wo_intervalUpdates(force_update = 0, loop = 0) {
             }
           }, 40000);
          } 
-    } else if (data.is_audio_call == 0 && data.is_call == 0 && ($('#re-calling-modal').length > 0 || $('#re-talking-modal').length > 0)) {
+    } else if (data.is_audio_call == 0 && data.is_call == 0 && $('#re-calling-modal').length > 0 && $('#re-talking-modal').length == 0) {
         Wo_PlayVideoCall('stop');
         $( '#re-calling-modal' ).remove();
         $( '.modal-backdrop' ).remove();
@@ -2426,6 +2428,7 @@ function Wo_CheckForCallAnswer(id) {
   $.get(Wo_Ajax_Requests_File(), {f:'check_for_answer', id:id}, function (data1) {
     if (data1.status == 200) {
       clearTimeout(checkcalls);
+      clearTimeout(window.bcNoAnswer);
 	  $('#calling-modal').find('p').html(data1.text_answered + ". " + data1.text_please_wait);
       setTimeout(function () {
           window.location.href = data1.url;
@@ -2435,10 +2438,15 @@ function Wo_CheckForCallAnswer(id) {
       clearTimeout(checkcalls);
       Wo_PlayAudioCall('stop');
 	  $('#calling-modal').find('p').html(data1.text_call_declined + ". " + data1.text_call_declined_desc);
+      clearTimeout(window.bcNoAnswer);
+      return false;
     }
     checkcalls = setTimeout(function () {
         Wo_CheckForCallAnswer(id);
     }, 2000);
+  }).fail(function () {
+    // One lost request must not leave the other person waiting alone
+    if ($('#calling-modal').length) { checkcalls = setTimeout(function () { Wo_CheckForCallAnswer(id); }, 2000); }
   });
 }
 
@@ -2446,6 +2454,7 @@ function Wo_CheckForAudioCallAnswer(id) {
   $.get(Wo_Ajax_Requests_File(), {f:'check_for_audio_answer', id:id}, function (data1) {
     if (data1.status == 200) {
       clearTimeout(checkcalls);
+      clearTimeout(window.bcNoAnswer);
 	  $('#calling-modal').find('p').html(data1.text_answered + ". " + data1.text_please_wait);
       Wo_PlayAudioCall('stop');
       setTimeout(function () {
@@ -2459,6 +2468,7 @@ function Wo_CheckForAudioCallAnswer(id) {
       }, 3000);
     } else if (data1.status == 400) {
       clearTimeout(checkcalls);
+      clearTimeout(window.bcNoAnswer);
       Wo_PlayAudioCall('stop');
 	  $('#calling-modal').find('p').html(data1.text_call_declined + ". " + data1.text_call_declined_desc);
     } else {
@@ -2466,6 +2476,8 @@ function Wo_CheckForAudioCallAnswer(id) {
         Wo_CheckForAudioCallAnswer(id);
       }, 2000);
     }
+  }).fail(function () {
+    if ($('#calling-modal').length) { checkcalls = setTimeout(function () { Wo_CheckForAudioCallAnswer(id); }, 2000); }
   });
 }
 
@@ -2530,6 +2542,9 @@ function Wo_CloseCall(id) {
 }
 
 function Wo_CancelCall() {
+  // Timers of a cancelled call must not stop the next one
+  clearTimeout(window.bcNoAnswer);
+  clearTimeout(window.checkcalls);
   $('#calling-modal').find('.cancel-call').attr('disabled','disabled');
   $.get(Wo_Ajax_Requests_File(), {f:'cancel_call'}, function (data) {
     if (data.status == 200) {
@@ -2553,7 +2568,8 @@ function Wo_GenerateVideoCall(user_id1, user_id2) {
            checkcalls = setTimeout(function () {
               Wo_CheckForCallAnswer(data.id);
            }, 2000);
-           setTimeout(function() {
+           clearTimeout(window.bcNoAnswer);
+           window.bcNoAnswer = setTimeout(function() {
             $('#calling-modal').find('p').html(data.text_no_answer + ". " + data.text_please_try_again_later);
 			$('#calling-modal').find('.btn').addClass('call_no_answer').html('<svg xmlns="http://www.w3.org/2000/svg" height="24" viewBox="0 0 24 24" width="24"><path fill="currentColor" d="M18.3 5.71c-.39-.39-1.02-.39-1.41 0L12 10.59 7.11 5.7c-.39-.39-1.02-.39-1.41 0-.39.39-.39 1.02 0 1.41L10.59 12 5.7 16.89c-.39.39-.39 1.02 0 1.41.39.39 1.02.39 1.41 0L12 13.41l4.89 4.89c.39.39 1.02.39 1.41 0 .39-.39.39-1.02 0-1.41L13.41 12l4.89-4.89c.38-.38.38-1.02 0-1.4z"/></svg>');
             clearTimeout(checkcalls);
@@ -2577,7 +2593,8 @@ function Wo_GenerateVoiceCall(user_id1, user_id2) {
            checkcalls = setTimeout(function () {
               Wo_CheckForAudioCallAnswer(data.id);
            }, 2000);
-           setTimeout(function() {
+           clearTimeout(window.bcNoAnswer);
+           window.bcNoAnswer = setTimeout(function() {
             $('#calling-modal').find('p').html(data.text_no_answer + ". " + data.text_please_try_again_later);
 			$('#calling-modal').find('.btn').addClass('call_no_answer').html('<svg xmlns="http://www.w3.org/2000/svg" height="24" viewBox="0 0 24 24" width="24"><path fill="currentColor" d="M18.3 5.71c-.39-.39-1.02-.39-1.41 0L12 10.59 7.11 5.7c-.39-.39-1.02-.39-1.41 0-.39.39-.39 1.02 0 1.41L10.59 12 5.7 16.89c-.39.39-.39 1.02 0 1.41.39.39 1.02.39 1.41 0L12 13.41l4.89 4.89c.39.39 1.02.39 1.41 0 .39-.39.39-1.02 0-1.41L13.41 12l4.89-4.89c.38-.38.38-1.02 0-1.4z"/></svg>');
             clearTimeout(checkcalls);

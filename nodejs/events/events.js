@@ -3,6 +3,9 @@ const compiledTemplates = require('../compiledTemplates/compiledTemplates')
 const moment = require("moment")
 
 
+// Socket.IO v4: rooms is a Map of Sets. A group nobody has open has no room at all.
+const groupSockets = (io, group_id) => [...(io.sockets.adapter.rooms.get("group" + group_id) || [])];
+
 module.exports.emitUserStatus = async (ctx, io, user_id) => {
     let online_users = await funcs.Wo_GetChatUsers(ctx, user_id, "online");
     let offline_users = await funcs.Wo_GetChatUsers(ctx, user_id, "offline");
@@ -106,6 +109,7 @@ async function updateMessageGroupsListInternal(ctx, io, user_id, to_id, sendable
     for (let g of groups) {
         // let count_messages = await funcs.Wo_CountMessages(ctx, user_id, user.conversation_user_id);
         let group = await funcs.Wo_GetGroupChat(ctx, g.group_id)
+        let messageText;
         if (sendable_message && +group_id === g.group_id) {
             messageText = { text: sendable_message }
         } else {
@@ -228,9 +232,9 @@ module.exports.privateMessageUsingPageToPersonOwnerTrue = async (ctx, io, data, 
 }
 
 
-module.exports.privateMessagePageToPersonOwnerTrueWithMedia = async (ctx, io, data, fromUser, isSticker) => {
+module.exports.privateMessagePageToPersonOwnerTrueWithMedia = async (ctx, io, data, fromUser, nextId, color) => {
     await io.to(data.to_id).emit('private_message_page', {
-        html: await compiledTemplates.messageListOwnerTrueWithMedia(ctx, data, nextId, fromUser, isSticker),
+        html: await compiledTemplates.messageListOwnerTrueWithMedia(ctx, data, fromUser, nextId, true, color),
         status: 200,
         id: ctx.userHashUserId[data.from_id],
         receiver: data.to_id,
@@ -251,6 +255,9 @@ module.exports.privateMessagePageToPersonOwnerFalseWithMedia = async (ctx, io, d
             id: data.mediaId
         }
     })
+    if (!message_img) {
+        return
+    }
     await io.to(data.to_id).emit('private_message_page', {
         html: await compiledTemplates.messageListOwnerFalseWithMedia(ctx, data, nextId, fromUser, isSticker),
         status: 200,
@@ -259,7 +266,7 @@ module.exports.privateMessagePageToPersonOwnerFalseWithMedia = async (ctx, io, d
         sender: ctx.userHashUserId[data.from_id],
         isMedia: true,
         time: '<div class="messages-last-sent pull-right time ajax-time" title="' + moment().toISOString() + '">..</div>',
-        mediaLink: (message_img.stickers.length > 0 ? message_img.stickers : await funcs.Wo_GetMedia(ctx, message_img.media)),
+        mediaLink: (message_img.stickers ? message_img.stickers : await funcs.Wo_GetMedia(ctx, message_img.media)),
         isMedia: true,
         isRecord: true,
         lng: lng,
@@ -281,6 +288,9 @@ module.exports.privateMessageToPersonOwnerFalseWithMedia = async (ctx, io, data,
             id: data.mediaId
         }
     })
+    if (!message_img) {
+        return
+    }
     await io.to(data.to_id).emit('private_message', {
         messages_html: await compiledTemplates.chatListOwnerFalseWithMedia(ctx, data, fromUser, nextId, hasHTML, isSticker),
         id: ctx.userHashUserId[data.from_id],
@@ -290,7 +300,7 @@ module.exports.privateMessageToPersonOwnerFalseWithMedia = async (ctx, io, data,
         avatar: ((fromUser && fromUser.avatar !== undefined) ? await funcs.Wo_GetMedia(ctx, fromUser.avatar) : ''),
         isMedia: true,
         time: '<div class="messages-last-sent pull-right time ajax-time" title="' + moment().toISOString() + '">..</div>',
-        mediaLink: (message_img.stickers.length > 0 ? message_img.stickers : await funcs.Wo_GetMedia(ctx, message_img.media)),
+        mediaLink: (message_img.stickers ? message_img.stickers : await funcs.Wo_GetMedia(ctx, message_img.media)),
         isMedia: true,
         isRecord: true,
         lng: lng,
@@ -327,11 +337,11 @@ module.exports.privateMessagePageToPersonOwnerFalse = async (ctx, io, data, from
 }
 
 module.exports.groupMessage = async (ctx, io, socket, data, messageOwner, nextId, hasHTML, sendable_message) => {
-    for (let client of Object.keys(io.sockets.adapter.rooms["group" + data.group_id].sockets)) {
+    for (let client of groupSockets(io, data.group_id)) {
         if (client === socket.id) {
             continue;
         }
-        if (ctx.userIdSocket[messageOwner.user_id].filter(d => d.id === client).length) {
+        if ((ctx.userIdSocket[messageOwner.user_id] || []).filter(d => d.id === client).length) {
             await io.to(client).emit('group_message', {
                 status: 200,
                 html: await compiledTemplates.groupListOwnerTrue(ctx, messageOwner, nextId, data, hasHTML, sendable_message),
@@ -376,14 +386,14 @@ module.exports.groupMessage = async (ctx, io, socket, data, messageOwner, nextId
 
 
 module.exports.groupMessageWithMedia = async (ctx, io, socket, data, messageOwner, nextId, isSticker) => {
-    for (let client of Object.keys(io.sockets.adapter.rooms["group" + data.group_id].sockets)) {
+    for (let client of groupSockets(io, data.group_id)) {
         if (client === socket.id) {
             continue;
         }
-        if (ctx.userIdSocket[messageOwner.user_id].filter(d => d.id === client).length) {
+        if ((ctx.userIdSocket[messageOwner.user_id] || []).filter(d => d.id === client).length) {
             await io.to(client).emit('group_message', {
                 status: 200,
-                html: await compiledTemplates.groupListOwnerTrueWithMedia(ctx, messageOwner, nextId, data, isSticker),
+                html: await compiledTemplates.groupListOwnerTrueWithMedia(ctx, messageOwner, nextId, data, "", isSticker),
                 id: data.group_id,
                 new_message: (data.new_message && data.new_message !== undefined ? data.new_message : ''),
                 group_data: (data.group_data && data.group_data !== undefined ? data.group_data : ''),
@@ -393,7 +403,7 @@ module.exports.groupMessageWithMedia = async (ctx, io, socket, data, messageOwne
         } else {
             await io.to(client).emit('group_message', {
                 status: 200,
-                html: await compiledTemplates.groupListOwnerFalseWithMedia(ctx, messageOwner, nextId, data, isSticker),
+                html: await compiledTemplates.groupListOwnerFalseWithMedia(ctx, messageOwner, nextId, data, "", isSticker),
                 id: data.group_id,
                 new_message: (data.new_message && data.new_message !== undefined ? data.new_message : ''),
                 group_data: (data.group_data && data.group_data !== undefined ? data.group_data : ''),
@@ -419,11 +429,11 @@ module.exports.groupMessageWithMedia = async (ctx, io, socket, data, messageOwne
 
 
 module.exports.groupMessagePage = async (ctx, io, socket, data, messageOwner, nextId, hasHTML, sendable_message) => {
-    for (let client of Object.keys(io.sockets.adapter.rooms["group" + data.group_id].sockets)) {
+    for (let client of groupSockets(io, data.group_id)) {
         if (client === socket.id) {
             continue;
         }
-        if (ctx.userIdSocket[messageOwner.user_id].filter(d => d.id === client).length) {
+        if ((ctx.userIdSocket[messageOwner.user_id] || []).filter(d => d.id === client).length) {
             await io.to(client).emit('group_message_page', {
                 status: 200,
                 html: await compiledTemplates.messageListOwnerTrue(ctx, data, messageOwner, nextId, hasHTML, sendable_message),
@@ -472,15 +482,15 @@ module.exports.groupMessagePage = async (ctx, io, socket, data, messageOwner, ne
 
 
 
-module.exports.groupMessagePageWithMedia = async (ctx, io, socket, data, messageOwner, nextId, hasHTML, sendable_message, isSticker) => {
-    for (let client of Object.keys(io.sockets.adapter.rooms["group" + data.group_id].sockets)) {
+module.exports.groupMessagePageWithMedia = async (ctx, io, socket, data, messageOwner, nextId, isSticker) => {
+    for (let client of groupSockets(io, data.group_id)) {
         if (client === socket.id) {
             continue;
         }
-        if (ctx.userIdSocket[messageOwner.user_id].filter(d => d.id === client).length) {
+        if ((ctx.userIdSocket[messageOwner.user_id] || []).filter(d => d.id === client).length) {
             await io.to(client).emit('group_message_page', {
                 status: 200,
-                html: await compiledTemplates.messageListOwnerTrueWithMedia(ctx, data, nextId, messageOwner, isSticker),
+                html: await compiledTemplates.messageListOwnerTrueWithMedia(ctx, data, messageOwner, nextId, true, data.color),
                 id: data.group_id,
                 receiver: ctx.userHashUserId[data.from_id],
                 sender: ctx.userHashUserId[data.from_id],
@@ -493,7 +503,7 @@ module.exports.groupMessagePageWithMedia = async (ctx, io, socket, data, message
         } else {
             await io.to(client).emit('group_message_page', {
                 status: 200,
-                html: await compiledTemplates.messageListOwnerFalseWithMedia(ctx, data, nextId, messageOwner, hasHTML, isSticker),
+                html: await compiledTemplates.messageListOwnerFalseWithMedia(ctx, data, nextId, messageOwner, isSticker),
                 id: data.group_id,
                 receiver: data.group_id,
                 sender: ctx.userHashUserId[data.from_id],

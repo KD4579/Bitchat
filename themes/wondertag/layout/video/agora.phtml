@@ -1,5 +1,5 @@
 <script src="<?php echo $wo['config']['theme_url'];?>/javascript/agora.js?v=4.22.0"></script>
-<script src="<?php echo $wo['config']['theme_url'];?>/custom/js/bc-call-audio.js?v=1"></script>
+<script src="<?php echo $wo['config']['theme_url'];?>/custom/js/bc-call-audio.js?v=2"></script>
 <script type="text/javascript">
 (async function() {
 var agoraAppId = "<?php echo $wo['config']['agora_chat_app_id'];?>";
@@ -7,102 +7,185 @@ var token = "<?php echo $wo['video_call']['access_token'];?>";
 var channelName = "<?php echo $wo['video_call']['room'];?>";
 var uid = <?php echo $wo['user']['id'];?>;
 
-var client = AgoraRTC.createClient({mode: 'rtc', codec: 'vp8'});
+var client = null;
 var localAudioTrack = null;
 var localVideoTrack = null;
-var screenClient = null;
-var screenVideoTrack = null;
-var screenAudioTrack = null;
 var remoteUsers = {};
 var mainStreamUid = null;
-var screenShareActive = false;
+var ended = false;
+var lostTimer = null;
+
+// The line of text in the middle of the screen; an empty text hides it
+function showStatus(text) { $('#bc-call-status').text(text).toggle(!!text); }
+// Something is wrong with my own camera or microphone
+function showNote(text) { $('#bc-call-note').text(text).show(); }
+
+// Works from the first moment, also when the camera, microphone or connection fails
+$(document).on('click', '.end_vdo_call', function(e) {
+  e.preventDefault();
+  leaveChannel();
+});
+
+if (typeof AgoraRTC === 'undefined') {
+  showStatus('The call could not load. Check your internet, hang up and call again.');
+  return;
+}
+
+// The browser blocked the sound until the screen is touched
+AgoraRTC.onAutoplayFailed = function() { $('#bc-call-hear').show(); };
+$('#bc-call-hear').on('click', function() {
+  $(this).hide();
+  Object.keys(remoteUsers).forEach(function(id) {
+    if (remoteUsers[id].audioTrack) { remoteUsers[id].audioTrack.play(); }
+  });
+});
+
+client = AgoraRTC.createClient({mode: 'rtc', codec: 'vp8'});
+
+function refreshStatus() {
+  if (ended) { return; }
+  var ids = Object.keys(remoteUsers);
+  if (!ids.length) { showStatus('Waiting for the other person to join...'); return; }
+  var seen = ids.some(function(id) { return remoteUsers[id].hasVideo; });
+  var heard = ids.some(function(id) { return remoteUsers[id].hasAudio; });
+  if (seen) { showStatus(''); }
+  else { showStatus(heard ? 'Connected. The other camera is off.' : 'Connected. Waiting for their camera and microphone...'); }
+}
+
+client.on('user-joined', function(user) {
+  clearTimeout(lostTimer);
+  remoteUsers[user.uid] = user;
+  refreshStatus();
+});
 
 // Remote user published
 client.on('user-published', async function(user, mediaType) {
-  await client.subscribe(user, mediaType);
-  var remoteUid = user.uid;
-  remoteUsers[remoteUid] = user;
-  console.log("Subscribe remote user successfully: " + remoteUid);
-
-  if (mediaType === 'video') {
-    if ($('#full-screen-video').is(':empty')) {
-      mainStreamUid = remoteUid;
+  clearTimeout(lostTimer);
+  remoteUsers[user.uid] = user;
+  for (var attempt = 0; attempt < 3; attempt++) {
+    try { await client.subscribe(user, mediaType); break; }
+    catch (err) {
+      console.log('Could not receive ' + mediaType, err);
+      await new Promise(function(next) { setTimeout(next, 1000); });
+    }
+  }
+  if (ended) { return; }
+  if (mediaType === 'video' && user.videoTrack) {
+    if (mainStreamUid === null || mainStreamUid === user.uid || !remoteUsers[mainStreamUid]) {
+      mainStreamUid = user.uid;
+      $('#full-screen-video').empty();
       user.videoTrack.play('full-screen-video');
-      $('#main-stats-btn').show();
-      $('#main-stream-stats-btn').show();
+    } else if ($('#agora_remote_' + user.uid).length) {
+      user.videoTrack.play('agora_remote_' + user.uid);
     } else {
       addRemoteStreamMiniView(user);
     }
   }
-  if (mediaType === 'audio') {
-    user.audioTrack.play();
-  }
+  if (mediaType === 'audio' && user.audioTrack) { user.audioTrack.play(); }
+  refreshStatus();
 });
 
-client.on('user-unpublished', function(user, mediaType) {
-  if (mediaType === 'video' && user.uid === mainStreamUid) {
-    // main user stopped video
-  }
-});
+client.on('user-unpublished', refreshStatus);
 
 // Remote user left
-client.on('user-left', function(user) {
+client.on('user-left', function(user, reason) {
   var remoteUid = user.uid;
-  // Stop the remote user's tracks before cleanup
-  if (remoteUsers[remoteUid]) {
-    if (remoteUsers[remoteUid].videoTrack) {
-      remoteUsers[remoteUid].videoTrack.stop();
-    }
-    if (remoteUsers[remoteUid].audioTrack) {
-      remoteUsers[remoteUid].audioTrack.stop();
-    }
-  }
+  if (user.videoTrack) { user.videoTrack.stop(); }
+  if (user.audioTrack) { user.audioTrack.stop(); }
   delete remoteUsers[remoteUid];
+  $('#' + remoteUid + '_container').remove();
 
-  // Check if any remote users remain
   var remainingUids = Object.keys(remoteUsers);
   if (remainingUids.length === 0) {
-    // No remote users left — end the call and redirect
+    mainStreamUid = null;
+    if (reason === 'ServerTimeOut') {
+      // Their internet dropped. Give them time to come back before ending the call.
+      showStatus('The other person lost connection. Waiting for them...');
+      clearTimeout(lostTimer);
+      lostTimer = setTimeout(leaveChannel, 20000);
+      return;
+    }
+    showStatus('Call ended');
     leaveChannel();
-    location.href = "<?php echo($wo['config']['site_url']) ?>";
     return;
   }
 
   // If the main stream user left, promote another user
   if (remoteUid === mainStreamUid) {
-    var nextUid = remainingUids[0];
-    var remoteContainerID = '#' + nextUid + '_container';
-    $(remoteContainerID).empty().remove();
+    mainStreamUid = remoteUsers[remainingUids[0]].uid;
+    $('#' + mainStreamUid + '_container').remove();
     $('#full-screen-video').empty();
-    if (remoteUsers[nextUid] && remoteUsers[nextUid].videoTrack) {
-      remoteUsers[nextUid].videoTrack.play('full-screen-video');
+    if (remoteUsers[mainStreamUid].videoTrack) {
+      remoteUsers[mainStreamUid].videoTrack.play('full-screen-video');
     }
-    mainStreamUid = nextUid;
-  } else {
-    var remoteContainerID = '#' + remoteUid + '_container';
-    $(remoteContainerID).empty().remove();
   }
 });
 
-// Join channel and publish
-try {
-  await client.join(agoraAppId, channelName, token, uid);
-  console.log("User " + uid + " join channel successfully");
+client.on('connection-state-change', function(now) {
+  if (ended) { return; }
+  if (now === 'RECONNECTING') { showStatus('Weak internet. Reconnecting...'); }
+  if (now === 'CONNECTED') { refreshStatus(); }
+});
 
-  localAudioTrack = await AgoraRTC.createMicrophoneAudioTrack();
-  localVideoTrack = await AgoraRTC.createCameraVideoTrack({
-    encoderConfig: '480p_2'
-  });
+// One question for both. If that fails, try each alone so a broken camera does not also stop the sound.
+async function openDevices() {
+  var camera = {encoderConfig: '480p_2'};
+  try {
+    var both = await AgoraRTC.createMicrophoneAndCameraTracks({}, camera);
+    localAudioTrack = both[0];
+    localVideoTrack = both[1];
+  } catch (err) {
+    console.log('Camera and microphone together failed', err);
+    var micError = null, camError = null;
+    try { localAudioTrack = await AgoraRTC.createMicrophoneAudioTrack(); } catch (e) { micError = e; }
+    try { localVideoTrack = await AgoraRTC.createCameraVideoTrack(camera); } catch (e) { camError = e; }
+    if (micError || camError) {
+      showNote(BcCall.mediaMessage(micError || camError, micError && camError ? 'camera and microphone' : (micError ? 'microphone' : 'camera')));
+    }
+  }
+  if (ended) { closeDevices(); return; }
+  // Not mirrored: you see yourself the same way the other person sees you
+  if (localVideoTrack) { localVideoTrack.play('local-video', {mirror: false, fit: 'cover'}); }
+}
 
-  localVideoTrack.play('local-video', {mirror: true});
-  $('.end_vdo_call').removeClass('hidden');
+function closeDevices() {
+  if (localAudioTrack) { localAudioTrack.close(); localAudioTrack = null; }
+  if (localVideoTrack) { localVideoTrack.close(); localVideoTrack = null; }
+}
 
-  await client.publish([localAudioTrack, localVideoTrack]);
-  // A video call is held in front of the face, so it starts on the loudspeaker
-  BcCallAudio.start({track: localAudioTrack, button: document.getElementById('bc-call-speaker'), mode: 'speaker'});
-  console.log("Local tracks published");
-} catch (err) {
-  console.log("[ERROR] : Agora video call failed", err);
+var devices = openDevices();
+var joined = false;
+for (var tries = 0; tries < 3 && !joined && !ended; tries++) {
+  try {
+    await client.join(agoraAppId, channelName, token, uid);
+    joined = true;
+  } catch (err) {
+    console.log('[ERROR] : Agora video call failed', err);
+    await new Promise(function(next) { setTimeout(next, 1500); });
+  }
+}
+if (ended) { return; }
+if (!joined) {
+  showStatus('Could not connect. Check your internet, hang up and call again.');
+  return;
+}
+refreshStatus();
+setTimeout(function() {
+  if (!ended && !Object.keys(remoteUsers).length) { showStatus('The other person has not joined. You can hang up and call again.'); }
+}, 45000);
+
+await devices;
+if (ended) { return; }
+var tracks = [localAudioTrack, localVideoTrack].filter(Boolean);
+if (tracks.length) {
+  try {
+    await client.publish(tracks);
+    // A video call is held in front of the face, so it starts on the loudspeaker
+    if (localAudioTrack) { BcCallAudio.start({track: localAudioTrack, button: document.getElementById('bc-call-speaker'), mode: 'speaker'}); }
+  } catch (err) {
+    console.log('[ERROR] : could not send camera or microphone', err);
+    if (!ended) { showNote('The other person may not see or hear you. Hang up and call again.'); }
+  }
 }
 
 // REMOTE STREAMS UI
@@ -153,26 +236,16 @@ function addRemoteStreamMiniView(user) {
 }
 
 function leaveChannel() {
+  if (ended) { return; }
+  ended = true;
+  clearTimeout(lostTimer);
   BcCallAudio.stop();
-  if (localAudioTrack) { localAudioTrack.close(); }
-  if (localVideoTrack) { localVideoTrack.close(); }
-  if (screenShareActive && screenClient) {
-    if (screenVideoTrack) { screenVideoTrack.close(); }
-    if (screenAudioTrack) { screenAudioTrack.close(); }
-    screenClient.leave();
-  }
-  $.get(Wo_Ajax_Requests_File(), {f:'cancel_call'});
-  client.leave().then(function() {
-    $("#remote-streams").empty();
-  }).catch(function(err) {
-    console.log("client leave failed ", err);
+  closeDevices();
+  $('.end_vdo_call').prop('disabled', true);
+  BcCall.finish(client ? client.leave() : null, function() {
+    location.href = "<?php echo($wo['config']['site_url']) ?>";
   });
 }
-
-$(document).on('click', '.end_vdo_call', function(e) {
-  leaveChannel();
-  location.href = "<?php echo($wo['config']['site_url']) ?>";
-});
 })();
 </script>
 <style type="text/css">
@@ -262,7 +335,58 @@ $(document).on('click', '.end_vdo_call', function(e) {
   width: 80%;
 }
 
-#screen-share-btn-container {
-  z-index: 99;
+#bc-call-status {
+  position: absolute;
+  z-index: 3;
+  top: 50%;
+  left: 16px;
+  right: 16px;
+  transform: translateY(-50%);
+  text-align: center;
+  color: #fff;
+  font-size: 17px;
+  line-height: 1.4;
+  pointer-events: none;
+}
+
+#bc-call-note {
+  position: absolute;
+  z-index: 4;
+  bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+  left: 16px;
+  right: 16px;
+  max-width: 420px;
+  margin: 0 auto;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #fff3cd;
+  color: #533f03;
+  font-size: 14px;
+  line-height: 1.4;
+  text-align: center;
+}
+
+#bc-call-hear {
+  position: absolute;
+  z-index: 6;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, 40px);
+  padding: 14px 22px;
+  border: 0;
+  border-radius: 28px;
+  background: #fff;
+  color: #1a1a2e;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.video-con .end_vdo_call {
+  position: fixed;
+  z-index: 10001;
+  bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  width: 58px;
+  height: 58px;
+  line-height: 58px;
 }
 </style>

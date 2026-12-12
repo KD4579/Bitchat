@@ -96,6 +96,7 @@ module.exports.offlineUserTemplate = async (ctx, offlineUser, count_messages) =>
 }
 
 module.exports.chatListOwnerFalse = async (ctx, data, fromUser, nextId, hasHTML, sendable_message) => {
+    let r_message, reactions_info_html, reactions_html, r_img, first_text, onwer;
     data.have_story = false;
     data.story = {thumbnail: '',
                  id: 0,
@@ -180,6 +181,7 @@ module.exports.chatListOwnerFalse = async (ctx, data, fromUser, nextId, hasHTML,
 }
 
 module.exports.chatListOwnerTrue = async (ctx, data, fromUser, nextId, hasHTML, sendable_message, color) => {
+    let r_message, reactions_info_html, reactions_html, r_img, first_text, onwer;
     data.have_story = false;
     data.story = {thumbnail: '',
                  id: 0,
@@ -264,6 +266,7 @@ module.exports.chatListOwnerTrue = async (ctx, data, fromUser, nextId, hasHTML, 
 
 
 module.exports.chatListOwnerTrueWithMedia = async (ctx, data, fromUser, nextId, hasHTML,  color, isSticker) => {
+    let r_message, s, reactions_info_html, reactions_html, r_img, first_text, onwer;
     data.have_story = false;
     data.story = {thumbnail: '',
                  id: 0,
@@ -321,7 +324,7 @@ module.exports.chatListOwnerTrueWithMedia = async (ctx, data, fromUser, nextId, 
     if (ctx.globalconfig['amazone_s3'] != 1 && ctx.globalconfig['wasabi_storage'] != 1 && ctx.globalconfig['spaces'] != 1 && ctx.globalconfig['ftp_upload'] != 1 && ctx.globalconfig['cloud_upload'] != 1 && ctx.globalconfig['backblaze_storage'] != 1) {
         var current_message = await funcs.Wo_GetMessageByID(ctx,data.mediaId);
         if (current_message && current_message != undefined && current_message.media && current_message.media != undefined) {
-            s = fs.statSync(path.resolve(__dirname, '../../'+current_message.media));
+            s = fs.existsSync(path.resolve(__dirname, '../../'+current_message.media)) ? fs.statSync(path.resolve(__dirname, '../../'+current_message.media)) : null;
             if (s && s != undefined && s.size && s.size != undefined) {
                 file_size = await funcs.FormatBytes(s.size);
             }
@@ -358,6 +361,7 @@ module.exports.chatListOwnerTrueWithMedia = async (ctx, data, fromUser, nextId, 
 }
 
 module.exports.chatListOwnerFalseWithMedia = async (ctx, data, fromUser, nextId, hasHTML, isSticker) => {
+    let r_message, s, reactions_info_html, reactions_html, r_img, first_text, onwer;
     data.have_story = false;
     data.story = {thumbnail: '',
                  id: 0,
@@ -415,7 +419,7 @@ module.exports.chatListOwnerFalseWithMedia = async (ctx, data, fromUser, nextId,
     if (ctx.globalconfig['amazone_s3'] != 1 && ctx.globalconfig['wasabi_storage'] != 1 && ctx.globalconfig['spaces'] != 1 && ctx.globalconfig['ftp_upload'] != 1 && ctx.globalconfig['cloud_upload'] != 1 && ctx.globalconfig['backblaze_storage'] != 1) {
         var current_message = await funcs.Wo_GetMessageByID(ctx,data.mediaId);
         if (current_message && current_message != undefined && current_message.media && current_message.media != undefined) {
-            s = fs.statSync(path.resolve(__dirname, '../../'+current_message.media));
+            s = fs.existsSync(path.resolve(__dirname, '../../'+current_message.media)) ? fs.statSync(path.resolve(__dirname, '../../'+current_message.media)) : null;
             if (s && s != undefined && s.size && s.size != undefined) {
                 file_size = await funcs.FormatBytes(s.size);
             }
@@ -453,6 +457,7 @@ module.exports.chatListOwnerFalseWithMedia = async (ctx, data, fromUser, nextId,
 }
 
 module.exports.messageListOwnerTrue = async (ctx, data, fromUser, message, hasHTML, sendable_message, color) => {
+    let r_message, reactions_info_html, reactions_html, r_img, first_text, onwer, timeText, time, nextId;
     data.have_story = false;
     data.story = {thumbnail: '',
                  id: 0,
@@ -553,6 +558,7 @@ module.exports.messageListOwnerTrue = async (ctx, data, fromUser, message, hasHT
 
 
 module.exports.messageListOwnerTrueWithMedia = async (ctx, data, fromUser, message, hasHTML, color) => {
+    let r_message, s, reactions_info_html, reactions_html, r_img, first_text, onwer, timeText, time, nextId;
     data.have_story = false;
     data.story = {thumbnail: '',
                  id: 0,
@@ -621,7 +627,7 @@ module.exports.messageListOwnerTrueWithMedia = async (ctx, data, fromUser, messa
     if (ctx.globalconfig['amazone_s3'] != 1 && ctx.globalconfig['wasabi_storage'] != 1 && ctx.globalconfig['spaces'] != 1 && ctx.globalconfig['ftp_upload'] != 1 && ctx.globalconfig['cloud_upload'] != 1 && ctx.globalconfig['backblaze_storage'] != 1) {
         var current_message = await funcs.Wo_GetMessageByID(ctx,data.mediaId);
         if (current_message && current_message != undefined && current_message.media && current_message.media != undefined) {
-            s = fs.statSync(path.resolve(__dirname, '../../'+current_message.media));
+            s = fs.existsSync(path.resolve(__dirname, '../../'+current_message.media)) ? fs.statSync(path.resolve(__dirname, '../../'+current_message.media)) : null;
             if (s && s != undefined && s.size && s.size != undefined) {
                 file_size = await funcs.FormatBytes(s.size);
             }
@@ -659,6 +665,7 @@ module.exports.messageListOwnerTrueWithMedia = async (ctx, data, fromUser, messa
 }
 
 module.exports.messageListOwnerFalse = async (ctx, data, message, fromUser, hasHTML, sendable_message) => {
+    let r_message, reactions_info_html, reactions_html, r_img, first_text, onwer, timeText, time, nextId;
     data.have_story = false;
     data.story = {thumbnail: '',
                  id: 0,
@@ -761,6 +768,7 @@ module.exports.messageListOwnerFalse = async (ctx, data, message, fromUser, hasH
 
 
 module.exports.messageListOwnerFalseWithMedia = async (ctx, data, message, fromUser, isSticker) => {
+    let r_message, s, reactions_info_html, reactions_html, r_img, first_text, onwer, timeText, time, nextId;
     data.have_story = false;
     data.story = {thumbnail: '',
                  id: 0,
@@ -831,7 +839,7 @@ module.exports.messageListOwnerFalseWithMedia = async (ctx, data, message, fromU
     if (ctx.globalconfig['amazone_s3'] != 1 && ctx.globalconfig['wasabi_storage'] != 1 && ctx.globalconfig['spaces'] != 1 && ctx.globalconfig['ftp_upload'] != 1 && ctx.globalconfig['cloud_upload'] != 1 && ctx.globalconfig['backblaze_storage'] != 1) {
         var current_message = await funcs.Wo_GetMessageByID(ctx,data.mediaId);
         if (current_message && current_message != undefined && current_message.media && current_message.media != undefined) {
-            s = fs.statSync(path.resolve(__dirname, '../../'+current_message.media));
+            s = fs.existsSync(path.resolve(__dirname, '../../'+current_message.media)) ? fs.statSync(path.resolve(__dirname, '../../'+current_message.media)) : null;
             if (s && s != undefined && s.size && s.size != undefined) {
                 file_size = await funcs.FormatBytes(s.size);
             }

@@ -422,14 +422,16 @@ if (marketStrip) {
    Random bg + font color from 15 presets each appearance.
    Also captures beforeinstallprompt for native PWA install.
    SKIPPED entirely when running inside the Bitchat Android app. */
-/* The Android app release, used by the install popup and the in-app update banner.
-   published:false hides the APK download and the update banner. */
+/* The Android app release, used by the install card and the in-app update popup.
+   To launch a new version: upload it as upload/Bitchat-v<version>.apk, then change "version"
+   here and the link in get-app.html. Everyone with an older app then gets the update popup.
+   published:false hides the APK download and the update popup. */
 window.BC_APK = {
     version: '1.0.4',
-    url: '/upload/Bitchat-v1.0.4.apk',
     size: '2.5 MB',
     published: true
 };
+window.BC_APK.url = '/download-app.php?v=' + window.BC_APK.version;
 
 document.addEventListener('DOMContentLoaded', function() {
     var popup = document.getElementById('bc-install-popup');
@@ -684,70 +686,68 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 
 /* ---- Part 4: App Update Popup ---- */
-/* Checks if the installed app version is outdated and shows a
-   persistent update banner. Version is set server-side below and
-   compared to the version string in the app's user agent.
-   Shows every page load until user updates. */
+/* Inside the Android app only. When the installed app is older than window.BC_APK.version, a popup
+   asks the person to update each time they open the app. "Later" hides it until the app is opened again.
+   It waits while someone is on a call or typing. */
 (function() {
-    if (!window.BC_APK || !window.BC_APK.published) return;
-    var LATEST_VERSION = window.BC_APK.version; /* set in window.BC_APK (Part 3) */
-    var APK_URL = window.BC_APK.url;
+    var apk = window.BC_APK;
+    var match = navigator.userAgent.match(/BitchatApp\/([\d.]+)/);
+    if (!apk || !apk.published || !match) return;
 
-    var ua = navigator.userAgent;
-    var match = ua.match(/BitchatApp\/([\d.]+)/);
-    if (!match) return; /* not in the app */
-
-    var installedVersion = match[1];
-    if (installedVersion === LATEST_VERSION) return; /* up to date */
-
-    /* Compare versions: return true if installed < latest */
     function isOlder(installed, latest) {
-        var a = installed.split('.').map(Number);
-        var b = latest.split('.').map(Number);
+        var a = installed.split('.').map(Number), b = latest.split('.').map(Number);
         for (var i = 0; i < Math.max(a.length, b.length); i++) {
-            var x = a[i] || 0, y = b[i] || 0;
-            if (x < y) return true;
-            if (x > y) return false;
+            if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) < (b[i] || 0);
         }
         return false;
     }
+    if (!isOlder(match[1], apk.version)) return;
 
-    if (!isOlder(installedVersion, LATEST_VERSION)) return;
+    var KEY = 'bc_update_later';
+    function saidLater() { try { return sessionStorage.getItem(KEY) === apk.version; } catch (e) { return false; } }
+    function busy() {
+        var el = document.activeElement;
+        return /video-call/.test(location.href) ||
+            !!document.querySelector('.video-con, #re-calling-modal, #calling-modal, #re-talking-modal, .modal.in') ||
+            !!(el && (/^(INPUT|TEXTAREA)$/.test(el.tagName) || el.isContentEditable));
+    }
 
-    /* Skip if user dismissed this session (reappears on refresh/relogin) */
-    if (sessionStorage.getItem('bc_update_dismissed') === LATEST_VERSION) return;
+    function open() {
+        var box = document.createElement('div');
+        box.id = 'bc-update-popup';
+        box.setAttribute('role', 'dialog');
+        box.setAttribute('aria-modal', 'true');
+        box.setAttribute('aria-labelledby', 'bc-update-title');
+        box.innerHTML =
+            '<div class="bc-upd-card">' +
+                '<div class="bc-upd-icon"><svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></div>' +
+                '<h3 id="bc-update-title">Update Bitchat</h3>' +
+                '<p class="bc-upd-lead">Version ' + apk.version + ' is ready. You have ' + match[1] + '.</p>' +
+                '<ol class="bc-upd-steps" hidden><li>Wait for the download to finish.</li><li>Pull down from the top of your screen and tap the Bitchat file.</li><li>Tap Install. If your phone asks, allow installing from this app.</li></ol>' +
+                '<p class="bc-upd-keep">Your account and messages stay the same.</p>' +
+                '<button type="button" class="bc-upd-btn">Update now</button>' +
+                '<button type="button" class="bc-upd-later">Later</button>' +
+            '</div>';
+        document.body.appendChild(box);
+        var update = box.querySelector('.bc-upd-btn'), later = box.querySelector('.bc-upd-later');
+        update.addEventListener('click', function() {
+            box.querySelector('.bc-upd-steps').hidden = false;
+            box.querySelector('.bc-upd-lead').textContent = 'Downloading version ' + apk.version + '...';
+            update.textContent = 'Download again';
+            later.textContent = 'Close';
+            window.location.href = apk.url;
+        });
+        later.addEventListener('click', function() {
+            try { sessionStorage.setItem(KEY, apk.version); } catch (e) {}
+            box.remove();
+        });
+    }
 
-    /* Build update banner */
-    var banner = document.createElement('div');
-    banner.id = 'bc-update-banner';
-    banner.innerHTML =
-        '<div class="bc-upd-content">' +
-            '<div class="bc-upd-icon">' +
-                '<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>' +
-            '</div>' +
-            '<div class="bc-upd-text">' +
-                '<strong>Update Available</strong>' +
-                '<span>v' + LATEST_VERSION + ' is ready. You have v' + installedVersion + '</span>' +
-            '</div>' +
-            '<button class="bc-upd-btn" id="bc-update-btn">Update</button>' +
-            '<button class="bc-upd-close" id="bc-update-close">&times;</button>' +
-        '</div>';
-    document.body.appendChild(banner);
-
-    /* Show with animation */
-    requestAnimationFrame(function() {
-        requestAnimationFrame(function() { banner.classList.add('bc-upd-visible'); });
-    });
-
-    document.getElementById('bc-update-btn').addEventListener('click', function() {
-        window.location.href = APK_URL;
-    });
-
-    document.getElementById('bc-update-close').addEventListener('click', function() {
-        banner.classList.remove('bc-upd-visible');
-        setTimeout(function() { banner.remove(); }, 300);
-        sessionStorage.setItem('bc_update_dismissed', LATEST_VERSION);
-    });
+    (function wait() {
+        if (saidLater() || document.getElementById('bc-update-popup')) return;
+        if (!document.body || busy()) { setTimeout(wait, 3000); return; }
+        open();
+    })();
 })();
 
 /* ---- Part 5: Composer "More Options" Button ---- */

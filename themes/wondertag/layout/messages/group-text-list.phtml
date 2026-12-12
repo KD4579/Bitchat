@@ -1,3 +1,10 @@
+<?php
+// Older photo sends also saved an empty copy. There is nothing to show for those rows.
+$bc_m = $wo['message'];
+if (trim((string) ($bc_m['text'] ?? '')) === '' && empty($bc_m['media']) && empty($bc_m['stickers']) && empty($bc_m['product_id']) && empty($bc_m['story_id']) && empty($bc_m['reply_id']) && !(float) ($bc_m['lat'] ?? 0) && !(float) ($bc_m['lng'] ?? 0)) {
+	return;
+}
+?>
 <?php $reactions = Wo_GetPostReactions($wo['message']['id'],'message'); ?>
 <div class="message-contnaier valign" id="messageId_<?php echo $wo['message']['id']; ?>">
 	<?php if ($wo['message']['onwer'] == 0): ?>

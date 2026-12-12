@@ -582,8 +582,8 @@ $(function () {
         function hex(x) {
           return isNaN(x) ? "00" : hexDigits[(x - x % 16) / 16] + hexDigits[x % 16];
         }
-      if(sending_text!="" || sending_text.trim()!=""){
-        if($('[data-target="#groups-message"]').attr("aria-expanded") === "true"){
+      if(sending_text.trim()!="" && !bcOpenPage()){
+        if(bcOpenGroup()){
 			message_reply_id = $('.message_reply_id').val();
         	story_id = $('#story_id').val();
             socket.emit("group_message_page", {
@@ -831,16 +831,7 @@ $(function () {
         $('.text-sender-container').find('.msg_progress').fadeOut(100);
       }
       $('.text-sender-container').find('.msg_progress').fadeOut(100);
-      chat_number = $('#user-id').val();
-    	var dom = $($.parseHTML(data.html));
-      var mediaId = dom.find(".messages-wrapper").attr("data-message-id");
-    	socket.emit("private_message_page", {
-        to_id: chat_number, 
-        from_id: _getCookie("user_id"),
-        username: '<?php echo $wo['user']['username']; ?>',
-        mediaId: mediaId,
-        isSticker: true
-      })
+      bcAnnounceSaved(data.html, true);
     }
   });
   }
@@ -1003,6 +994,28 @@ function bcStayAtBottom() {
 	if (box && bcAtBottom) { box.scrollTop = box.scrollHeight; }
 }
 window.addEventListener('resize', bcStayAtBottom);
+
+// Which kind of chat is open: its id, or 0
+function bcOpenGroup() { return +$('#messages-group-id').val() || 0; }
+function bcOpenPage() { return +$('#messages-page-id').val() || 0; }
+
+// Photos, stickers and voice notes are saved by PHP first; this tells the other side to show them
+function bcAnnounceSaved(html, isSticker) {
+	var mediaId = $('<div>').append($.parseHTML(html || '')).find('.messages-wrapper').last().attr('data-message-id');
+	if (!mediaId) { return; }
+	var info = { from_id: _getCookie("user_id"), username: '<?php echo $wo['user']['username']; ?>', mediaId: mediaId, isSticker: isSticker };
+	if (bcOpenPage()) {
+		info.page_id = bcOpenPage();
+		info.to_id = $('#messages-from-id').val();
+		socket.emit("page_message", info);
+	} else if (bcOpenGroup()) {
+		info.group_id = bcOpenGroup();
+		socket.emit("group_message_page", info);
+	} else {
+		info.to_id = $('#user-id').val();
+		socket.emit("private_message_page", info);
+	}
+}
 
 var bcTypingTimer = null;
 function bcShowTyping(img) {
@@ -1447,6 +1460,16 @@ function Wo_getNewMessages() {
           socket.emit("seen_messages", {user_id: _getCookie("user_id"), recipient_id: user_id,message_id: last_id}, (data)=>{})
         }
       });
+      socket.on("page_message", (data)=>{
+        var sent = data.new_message || {};
+        if (!bcOpenPage() || +sent.page_id !== bcOpenPage()) { return; }
+        var page_id = bcOpenPage(), page_user_id = $('#messages-from-id').val();
+        $.get(Wo_Ajax_Requests_File(), { f: 'messages', s: 'get_page_messages', page_user_id: page_user_id, page_id: page_id }, function (page) {
+          if (page.status == 200 && page.html && bcOpenPage() === page_id && $('#messages-from-id').val() == page_user_id) {
+            $('.messages-container').html(page.html).scrollTop($('.messages-container')[0].scrollHeight);
+          }
+        });
+      });
       socket.on("group_message_page", (data)=>{
        user_id = $('#user-id').val();
        group_id = $('#messages-group-id').val();
@@ -1713,7 +1736,7 @@ function Wo_getOldGroupMessages(group_id) {
 	function hex(x) {
 		return isNaN(x) ? "00" : hexDigits[(x - x % 16) / 16] + hexDigits[x % 16];
 	}
-	if($('[data-target="#groups-message"]').attr("aria-expanded") === "true"){
+	if(bcOpenGroup()){
       socket.emit("loadmore_group_page", {
         from_id: from_id,
         group_id: group_id,
@@ -1901,26 +1924,7 @@ function Wo_ShareFile() {
 			}
 		});
 	}
-      var dom = $($.parseHTML(data.html));
-      var mediaId = dom.find(".messages-wrapper").attr("data-message-id");
-      if($('[data-target="#groups-message"]').attr("aria-expanded") === "true"){
-        socket.emit("group_message_page", {
-          group_id: $('#messages-group-id').val(),
-          from_id: _getCookie("user_id"),
-          username: '<?php echo $wo['user']['username']; ?>',
-          mediaId: mediaId,
-          isSticker: false
-        })
-      }
-      else{
-      socket.emit("private_message_page", {
-        to_id: chat_number, 
-        from_id: _getCookie("user_id"),
-        username: '<?php echo $wo['user']['username']; ?>',
-        mediaId: mediaId,
-        isSticker: false
-      })
-      }
+      bcAnnounceSaved(data.html, false);
       if (file_uploading) {
         file_uploading = false;
         $('.text-sender-container').find('.msg_progress').fadeOut(100);
