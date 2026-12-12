@@ -430,9 +430,17 @@ function bcChatClose() {
 	$('.messages-container').empty();
 	$('.view-more-wrapper').hide();
 	bcHideTyping();
+	bcRefreshList();
 	<?php if ($wo['config']['node_socket_flow'] == "1") { ?>
 	socket.emit("active-message-user-change", {from_id: _getCookie("user_id"), user_id: 0});
 	<?php } ?>
+}
+
+function bcRefreshList() {
+	if ($('.messages-search-users-form #query').val()) { return; }
+	$.get(Wo_Ajax_Requests_File(), {f: 'messages', s: 'update_recipients'}, function (list) {
+		if (list.status == 200) { $('.messages-users-list').find('.messages-chat-list').html(list.html); }
+	});
 }
 
 function bcChatBack() {
@@ -527,10 +535,10 @@ $(function () {
       $('#messages-recipient-'+chat_number).insertBefore( $( "#"+first_chat_id ) );
       var emosend = Wo_EmoSend(sending_text)
       if(emosend.hasHTML) {
-        $('#messages-recipient-'+chat_number).find('p').html(emosend.str);
+        $('#messages-recipient-'+chat_number).find('p, .header-message').html(emosend.str);
       } else {
         if(sending_text){
-        $('#messages-recipient-'+chat_number).find('p').text(sending_text);
+        $('#messages-recipient-'+chat_number).find('p, .header-message').text(sending_text);
         }
       }
     	$('#messages-recipient-'+chat_number).find('.messages-last-sent').text('<?php echo $wo['lang']['now'];?>');
@@ -723,7 +731,7 @@ $(function () {
 
     	$('#messages-recipient-'+chat_number).insertBefore( $( "#"+first_chat_id ) );
 
-    	$('#messages-recipient-'+chat_number).find('p').text(sending_text);
+    	$('#messages-recipient-'+chat_number).find('p, .header-message').text(sending_text);
     	$('#messages-recipient-'+chat_number).find('.messages-last-sent').text('<?php echo $wo['lang']['now'];?>');
     	$('#messages-recipient-'+chat_number).find('.messages-last-sent').attr('title', '0 seconds');
     	$('#messages-recipient-'+chat_number).find('.messages-last-sent').removeClass('ajax-time');
@@ -840,7 +848,7 @@ $(function () {
 
 			$('#messages-recipient-'+chat_number).insertBefore( $( "#"+first_chat_id ) );
 
-			$('#messages-recipient-'+chat_number).find('p').text(sending_text);
+			$('#messages-recipient-'+chat_number).find('p, .header-message').text(sending_text);
 			$('#messages-recipient-'+chat_number).find('.messages-last-sent').text('<?php echo $wo['lang']['now'];?>');
 			$('#messages-recipient-'+chat_number).find('.messages-last-sent').attr('title', '0 seconds');
 			$('#messages-recipient-'+chat_number).find('.messages-last-sent').removeClass('ajax-time');
@@ -994,7 +1002,7 @@ function bcHideTyping() {
 var bcTypingDots = '<span class="bc-typing-dots"><svg width="25" height="20" viewBox="0 0 120 30" xmlns="http://www.w3.org/2000/svg" fill="currentColor"> <circle cx="15" cy="15" r="15"> <animate attributeName="r" from="15" to="15" begin="0s" dur="0.8s" values="15;9;15" calcMode="linear" repeatCount="indefinite"></animate> <animate attributeName="fill-opacity" from="1" to="1" begin="0s" dur="0.8s" values="1;.5;1" calcMode="linear" repeatCount="indefinite"></animate> </circle> <circle cx="60" cy="15" r="9" fill-opacity="0.3"> <animate attributeName="r" from="9" to="9" begin="0s" dur="0.8s" values="9;15;9" calcMode="linear" repeatCount="indefinite"></animate> <animate attributeName="fill-opacity" from="0.5" to="0.5" begin="0s" dur="0.8s" values=".5;1;.5" calcMode="linear" repeatCount="indefinite"></animate> </circle> <circle cx="105" cy="15" r="15"> <animate attributeName="r" from="15" to="15" begin="0s" dur="0.8s" values="15;9;15" calcMode="linear" repeatCount="indefinite"></animate> <animate attributeName="fill-opacity" from="1" to="1" begin="0s" dur="0.8s" values="1;.5;1" calcMode="linear" repeatCount="indefinite"></animate> </circle> </svg></span>';
 function messageTyping(){
   socket.on("typing",(data)=>{
-	var preview = $("#messages-recipient-" + data.sender_id).find('p').first();
+	var preview = $("#messages-recipient-" + data.sender_id).find('p, .header-message').first();
 	var started = data.is_typing == 200;
 	// In the list: swap the last message for dots, and put it back afterwards.
 	// A message that arrives meanwhile replaces the dots, so there is nothing to put back.
@@ -1100,7 +1108,7 @@ function Wo_GetUserMessages(user_id, user_name, userlink) {
 	$('#messages-group-id').attr('value', 0);
 	$('#messages-recipient-' + user_id).find('.new-message-alert').fadeOut(200);
 	$('#messages-recipient-' + user_id).find('.messages-last-sent').removeClass('new_msg_lst_lsent');
-	$('#messages-recipient-' + user_id).find('p').removeClass('new_msg_active_list');
+	$('#messages-recipient-' + user_id).find('p, .header-message').removeClass('new_msg_active_list');
 	$.get(Wo_Ajax_Requests_File(), {
 		f: 'messages',
 		s: 'get_user_messages',
@@ -1373,17 +1381,13 @@ function Wo_getNewMessages() {
         	}
         } 
         if (isMedia == true) {
-        	$("#messages-recipient-" + data.sender).find('p').html("<?php echo $wo['lang']['media'];?>");
+        	$("#messages-recipient-" + data.sender).find('p, .header-message').html("<?php echo $wo['lang']['media'];?>");
         } else {
-        	$("#messages-recipient-" + data.sender).find('p').html(data.message_html);
+        	$("#messages-recipient-" + data.sender).find('p, .header-message').html(data.message_html);
         }
         // Someone new wrote: they are not in the list yet, so load it again
         if (data.sender != <?php echo $wo['user']['user_id']; ?> && !$("#messages-recipient-" + data.sender).length && !$('.messages-search-users-form #query').val()) {
-        	$.get(Wo_Ajax_Requests_File(), {f: 'messages', s: 'update_recipients'}, function (list) {
-        		if (list.status == 200) {
-        			$('.messages-users-list').find('.messages-chat-list').html(list.html);
-        		}
-        	});
+        	bcRefreshList();
         }
         $("#messages-recipient-" + data.sender).parent().prepend($("#messages-recipient-" + data.sender));
         $("#messages-recipient-" + data.sender).find(".messages-last-sent").replaceWith(data.time);
@@ -1391,7 +1395,7 @@ function Wo_getNewMessages() {
         if ($('#user-id').val() != data.sender) {
 		    $("#messages-recipient-" + data.sender).find('.new-message-alert').removeClass("hidden").fadeIn(200);
 		    $("#messages-recipient-" + data.sender).find('.messages-last-sent').addClass('new_msg_lst_lsent');
-		    $("#messages-recipient-" + data.sender).find('p').addClass('new_msg_active_list');
+		    $("#messages-recipient-" + data.sender).find('p, .header-message').addClass('new_msg_active_list');
         }
         $("#messages-recipient-" + data.sender).attr("data-content", data.message);
         if(data.status == 200) {
@@ -1604,7 +1608,7 @@ function Wo_getOldMessages(user_id) {
 	before_message_id = $('.messages-text:first').attr('data-message-id');
 	$('.text-sender-container').find('.msg_progress').fadeIn(100);
 	let from_id = _getCookie("user_id")
-	let to_id = $(".messages-users-list").find(".active").find(".active").attr("id").substr("messages-recipient-".length)
+	let to_id = user_id
 	var hexDigits = new Array("0","1","2","3","4","5","6","7","8","9","a","b","c","d","e","f"); 
 	function rgb2hex(rgb) {
 		// The send button can have a gradient, which makes its plain colour transparent
@@ -1804,7 +1808,7 @@ function Wo_ShareFile() {
 
     	$('#messages-recipient-'+chat_number).insertBefore( $( "#"+first_chat_id ) );
 
-    	$('#messages-recipient-'+chat_number).find('p').text(sending_text);
+    	$('#messages-recipient-'+chat_number).find('p, .header-message').text(sending_text);
     	$('#messages-recipient-'+chat_number).find('.messages-last-sent').text('<?php echo $wo['lang']['now'];?>');
     	$('#messages-recipient-'+chat_number).find('.messages-last-sent').attr('title', '0 seconds');
     	$('#messages-recipient-'+chat_number).find('.messages-last-sent').removeClass('ajax-time');

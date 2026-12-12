@@ -10432,6 +10432,8 @@ html.bc-dark-mode .bc-fixdark, html.night-mode .bc-fixdark, body.night_mode .bc-
   .messages-container { padding: 60px 16px 10px; }
   /* Hidden message buttons still took a line of their own under each message */
   .messages-container .message-contnaier:not(:hover) .tag_chat_opts:not(.show) { display: none; }
+  /* Those buttons were also what pushed your own messages to the right */
+  .messages-container .message-contnaier .outgoing { margin-left: auto; }
   .tag_msg_emostick .emo-message.dropdown-toggle {
     left: 0;
     bottom: -2px;
