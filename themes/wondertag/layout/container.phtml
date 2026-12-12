@@ -782,30 +782,33 @@ if (mysqli_query($wo['sqlConnect'], "DESCRIBE `wondertage_settings`" )) {
         var main_hash_id = $('.main_session').val();
         try {
         <?php if ($wo['config']['nodejs_ssl'] == "1") {?>
-          socket = io("https://<?php echo $parse['host'];?>:<?php echo $wo['config']['nodejs_ssl_port'];?>/?hash=" + main_hash_id, {reconnectionAttempts: 3, timeout: 5000})
+          socket = io("https://<?php echo $parse['host'];?>:<?php echo $wo['config']['nodejs_ssl_port'];?>/?hash=" + main_hash_id, {reconnectionDelayMax: 30000, timeout: 10000})
         <?php } else {?>
-         socket = io("http://<?php echo $parse['host'];?>:<?php echo $wo['config']['nodejs_port'];?>/?hash=" + main_hash_id, {reconnectionAttempts: 3, timeout: 5000})
+         socket = io("http://<?php echo $parse['host'];?>:<?php echo $wo['config']['nodejs_port'];?>/?hash=" + main_hash_id, {reconnectionDelayMax: 30000, timeout: 10000})
         <?php } ?>
-        let recipient_ids = []
-        let recipient_group_ids = []
-        setTimeout(function(){ 
-          var inputs = $("input.chat-user-id");
+        // 'connect' fires on the first connection and after every reconnect. Phones drop the
+        // connection whenever the screen locks or the network changes, and the server forgets
+        // who we are, so 'join' has to be sent again each time.
+        socket.on("connect", function () { setTimeout(bcJoinChat, 300); });
+
+        function bcJoinChat() {
+          if (!socket.connected) { return; }
+          let recipient_ids = []
+          let recipient_group_ids = []
           $(".chat-wrapper").each(function(){
             let id = $(this).attr("class").substr("chat-wrapper".length);
-            let isGroup = $(this).attr("class").substr("chat-wrapper".length).split("_").includes("group")
+            let isGroup = id.split("_").includes("group")
             if(isGroup) {
-              id = id.substr(' chat_group_'.length)
-              recipient_group_ids.push(id)
+              recipient_group_ids.push(id.substr(' chat_group_'.length))
             } else{
-              id = id.substr(' chat_'.length)
-              recipient_ids.push(id)
+              recipient_ids.push(id.substr(' chat_'.length))
             }
           });
-		  socket.emit('join', {username: "<?php echo ($wo['loggedin'] ? $wo['user']['username'] : '');?>", user_id: _getCookie('user_id'), recipient_ids, recipient_group_ids }, ()=>{
+          socket.emit('join', {username: "<?php echo ($wo['loggedin'] ? $wo['user']['username'] : '');?>", user_id: _getCookie('user_id'), recipient_ids, recipient_group_ids }, ()=>{
               // Presence heartbeat: one timer (cleared on reconnect), every 15s while visible.
               bcStartPresence();
           });
-         }, 2500);
+        }
 
         function bcStartPresence() {
           clearInterval(window._bcPresenceTimer);
@@ -822,28 +825,6 @@ if (mysqli_query($wo['sqlConnect'], "DESCRIBE `wondertage_settings`" )) {
             socket.emit("ping_for_lastseen", {user_id: _getCookie("user_id")});
           }
         });
-        socket.on("reconnect", ()=>{
-          let recipient_ids = []
-          let recipient_group_ids = []
-          setTimeout(function(){ 
-            var inputs = $("input.chat-user-id");
-            $(".chat-wrapper").each(function(){
-              let id = $(this).attr("class").substr("chat-wrapper".length);
-              let isGroup = $(this).attr("class").substr("chat-wrapper".length).split("_").includes("group")
-              if(isGroup) {
-                id = id.substr(' chat_group_'.length)
-                recipient_group_ids.push(id)
-              } else{
-                id = id.substr(' chat_'.length)
-                recipient_ids.push(id)
-              }
-            });
-			socket.emit('join', {username: "<?php echo ($wo['loggedin'] ? $wo['user']['username'] : '');?>", user_id: _getCookie('user_id'), recipient_ids, recipient_group_ids }, ()=>{
-                // Presence heartbeat: one timer (cleared on reconnect), every 15s while visible.
-                bcStartPresence();
-            });
-          }, 3000);
-        })
 		socket.on("decline_call", (data) => {
           $('#re-calling-modal').addClass('calling');
           document.title = document_title;
@@ -2083,7 +2064,7 @@ if (mysqli_query($wo['sqlConnect'], "DESCRIBE `wondertage_settings`" )) {
 	<?php if ($wo['loggedin'] == true): ?>
 	<!-- UI-8: Floating Create Button (desktop) -->
 	<button type="button" class="bc-fab" id="bc-fab" title="Create Post" aria-label="Create post"
-		onclick="if($('#tagPostBox').length){$('#tagPostBox').modal('show');}">
+		onclick="bcMobNav('create');">
 		<svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
 			<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
 		</svg>
@@ -2095,17 +2076,17 @@ if (mysqli_query($wo['sqlConnect'], "DESCRIBE `wondertage_settings`" )) {
 			<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
 			<span>Feed</span>
 		</a>
-		<button type="button" class="bc-mob-nav-item" title="Search" onclick="$('.search-container').toggleClass('bc-search-open');$('.search-input').focus();">
+		<button type="button" class="bc-mob-nav-item" title="Search" onclick="bcMobNav('search');">
 			<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
 			<span>Search</span>
 		</button>
 		<button type="button" class="bc-mob-nav-item bc-mob-create-btn" title="Create Post"
-			onclick="if($('#tagPostBox').length){$('#tagPostBox').modal('show');}" aria-label="Create post">
+			onclick="bcMobNav('create');" aria-label="Create post">
 			<div class="bc-mob-create-icon">
 				<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
 			</div>
 		</button>
-		<button type="button" class="bc-mob-nav-item" title="Notifications" id="bc-mob-notif" onclick="$('.tag_hdr_notitog').trigger('click');Wo_OpenNotificationsMenu();">
+		<button type="button" class="bc-mob-nav-item" title="Notifications" id="bc-mob-notif" onclick="bcMobNav('alerts');">
 			<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
 			<span class="bc-mob-nav-badge" id="bc-mob-notif-badge"></span>
 			<span>Alerts</span>
@@ -2174,7 +2155,7 @@ if (mysqli_query($wo['sqlConnect'], "DESCRIBE `wondertage_settings`" )) {
 			<div class="bc-mob-profile-divider"></div>
 
 			<?php if ($wo['config']['user_registration'] == 1) { ?>
-			<a href="<?php echo Wo_SeoLink('index.php?link1=setting&page=invite-friends'); ?>" data-ajax="?link1=setting&page=invite-friends" class="bc-mob-profile-item">
+			<a href="<?php echo $wo['config']['site_url']; ?>/affiliates" data-ajax="?link1=affiliates" class="bc-mob-profile-item">
 				<svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm-.4 4.25l-6.54 4.09c-.65.41-1.47.41-2.12 0L4.4 8.25c-.25-.16-.4-.43-.4-.72 0-.67.73-1.07 1.3-.72L12 11l6.7-4.19c.57-.35 1.3.05 1.3.72 0 .29-.15.56-.4.72z"/></svg>
 				<span><?php echo $wo['lang']['invite_your_frineds_home']; ?></span>
 			</a>

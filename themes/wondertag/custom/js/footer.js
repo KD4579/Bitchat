@@ -855,6 +855,50 @@ document.addEventListener('click', function(e) {
 })();
 
 /* ==========================================================================
+   Mobile bottom bar: Alerts, + and Search
+   The header menus close on any click that reaches the document, so opening one directly from
+   the tap closed it again straight away. Open it after the tap has finished.
+   Pages without a header or post box (Messages, Wallet...) go to the feed and open it there.
+   ========================================================================== */
+window.bcMobNav = function(action) {
+    var panel = document.getElementById('bc-mobile-profile-panel');
+    if (panel) panel.classList.remove('open');
+
+    var bell = document.querySelector('.tag_hdr_notitog');
+    var alertsOpen = !!bell && $(bell).parent().hasClass('show');
+    var ready = { alerts: bell, search: document.querySelector('.search-container'), create: document.getElementById('tagPostBox') }[action];
+
+    if (!ready) {
+        try { sessionStorage.setItem('bc_open_on_feed', action); } catch (e) {}
+        window.location.href = (typeof websiteUrl !== 'undefined' ? websiteUrl : '') + '/';
+        return;
+    }
+    if (action !== 'search') $('.search-container').removeClass('bc-search-open');
+
+    if (action === 'alerts') {
+        // Already open: this same tap closes it
+        if (!alertsOpen) setTimeout(function() { bell.click(); }, 0);
+    } else if (action === 'search') {
+        // focus() must stay inside the tap or iOS will not show the keyboard
+        if ($('.search-container').toggleClass('bc-search-open').hasClass('bc-search-open')) {
+            $('.search-container .search-input').first().focus();
+        }
+    } else {
+        $('#tagPostBox').modal('show');
+    }
+};
+$(function() {
+    var action = null;
+    try {
+        action = sessionStorage.getItem('bc_open_on_feed');
+        sessionStorage.removeItem('bc_open_on_feed');
+    } catch (e) {}
+    // Only when the target is on this page, so a feed without a post box cannot loop
+    var target = { alerts: '.tag_hdr_notitog', search: '.search-container', create: '#tagPostBox' }[action];
+    if (target && $(target).length) setTimeout(function() { window.bcMobNav(action); }, 300);
+});
+
+/* ==========================================================================
    FIX-4: Post Composer Modal
    Moves #tagPostBox to <body> to escape CSS containment contexts.
    Prevents double-open via show.bs.modal gate.
@@ -865,8 +909,6 @@ document.addEventListener('click', function(e) {
 (function() {
     if (typeof $ === 'undefined' || window.__FIX4_LOADED) return;
     window.__FIX4_LOADED = true;
-
-    var _isOpen = false;
 
     // Dedupe + move #tagPostBox to <body>
     function moveToBody() {
@@ -881,11 +923,11 @@ document.addEventListener('click', function(e) {
 
     // Gate: prevent double-open
     $(document).on('show.bs.modal', '#tagPostBox', function(e) {
-        if (_isOpen) {
+        // Ask the element itself: a separate flag got stuck after page changes and blocked the + button
+        if (e.target === this && $(this).hasClass('show')) {
             e.preventDefault();
             return false;
         }
-        _isOpen = true;
     });
 
     // After shown: only clean extra backdrops (no inline styles!)
@@ -896,7 +938,6 @@ document.addEventListener('click', function(e) {
 
     // Reset on hide
     $(document).on('hidden.bs.modal', '#tagPostBox', function() {
-        _isOpen = false;
         $('.modal-backdrop').remove();
         $('body').removeClass('modal-open');
     });

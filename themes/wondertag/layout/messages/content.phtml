@@ -384,6 +384,13 @@ function MarkAsReadAll(self) {
 	});
 }
 
+<?php if (empty($user['user_id']) && empty($_GET['page']) && empty($_GET['user'])) { ?>
+// Phones show one side at a time: start on the list of chats, not on an empty chat
+if (window.matchMedia('(max-width: 780px)').matches) {
+	$('#tag_msg_right_prt').hide();
+}
+<?php } ?>
+
 $(document).on('click','.mobileopenlist',function(){
 	$('.tag_msg_user_chat').fadeIn(100);
 });

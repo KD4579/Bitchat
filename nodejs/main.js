@@ -133,8 +133,21 @@ async function init() {
 }
 
 
+// MySQL may still be starting when this service starts (server boot, database restart).
+// Without the retry the process stayed "online" but never opened its port.
+async function initWithRetry() {
+  for (;;) {
+    try {
+      return await init()
+    } catch (err) {
+      console.error('Startup failed, retrying in 5s:', err.message || err.code || err)
+      await new Promise(resolve => setTimeout(resolve, 5000))
+    }
+  }
+}
+
 async function main() {
-  await init()
+  await initWithRetry()
 
   app.get('/', (req, res) => {
     res.json({ status: 'ok', service: 'bitchat-realtime' });
@@ -184,6 +197,20 @@ async function main() {
   io.on('connection', async (socket) => {
     await listeners.registerListeners(socket, io, ctx)
   })
+
+  // Load renewed SSL certificates without a restart
+  if (ctx.globalconfig["nodejs_ssl"] == 1) {
+    setInterval(() => {
+      try {
+        server.setSecureContext({
+          key: fs.readFileSync(path.resolve(__dirname, ctx.globalconfig["nodejs_key_path"])),
+          cert: fs.readFileSync(path.resolve(__dirname, ctx.globalconfig["nodejs_cert_path"]))
+        });
+      } catch (err) {
+        console.error('Certificate reload failed:', err.message);
+      }
+    }, 12 * 60 * 60 * 1000);
+  }
 
   server.listen({
     port: serverPort,

@@ -10325,3 +10325,20 @@ html.bc-dark-mode #bc-theme-chooser .bc-tc-sheet { background: #1e222b; color: #
 .bc-bday-row select:focus{outline:none;border-color:#e8336e;box-shadow:0 0 0 3px rgba(232,51,110,.18)}
 html.bc-dark-mode .bc-bday-row select,html.night-mode .bc-bday-row select{background:#1e222b;color:#e8eaf0;border-color:rgba(255,255,255,.12)}
 html.bc-dark-mode .bc-bday-title,html.night-mode .bc-bday-title{color:#a3a9b7}
+
+/* ==========================================================================
+   Messages on phones: the open chat fills the visible screen. dvh follows the visible area
+   when the browser toolbar shows, so the typing box is not pushed below the fold.
+   ========================================================================== */
+@media (max-width: 780px) {
+  .tag_messages .tag_msg_user_chat {
+    min-height: 0;
+    height: 100vh;
+    height: 100dvh;
+    bottom: auto;
+  }
+  .tag_messages .text-sender-container { height: 100%; }
+  .tag_msg_write { padding: 8px 12px calc(10px + env(safe-area-inset-bottom, 0px)); }
+  /* Below 16px iOS zooms the page when the box is tapped */
+  .tag_write_msg > textarea { font-size: 16px; }
+}
