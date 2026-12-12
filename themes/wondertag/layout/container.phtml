@@ -395,7 +395,7 @@ if (mysqli_query($wo['sqlConnect'], "DESCRIBE `wondertage_settings`" )) {
 							type: 'push',
 							autoPrompt: true,
 							text: {
-								actionMessage: 'Get notified when people follow you, comment or react on Bitchat.',
+								actionMessage: 'Get notified about new messages, calls, comments and followers on Bitchat.',
 								acceptButton: 'Allow',
 								cancelButton: 'Later'
 							},
@@ -816,6 +816,7 @@ if (mysqli_query($wo['sqlConnect'], "DESCRIBE `wondertage_settings`" )) {
             }
           });
           socket.emit('join', {username: "<?php echo ($wo['loggedin'] ? $wo['user']['username'] : '');?>", user_id: _getCookie('user_id'), recipient_ids, recipient_group_ids }, ()=>{
+              socket.emit("bc_visible", !document.hidden);
               // Presence heartbeat: one timer (cleared on reconnect), every 15s while visible.
               bcStartPresence();
           });
@@ -832,6 +833,8 @@ if (mysqli_query($wo['sqlConnect'], "DESCRIBE `wondertage_settings`" )) {
           window._bcPresenceTimer = setInterval(ping, 15000);
         }
         document.addEventListener('visibilitychange', function () {
+          // Only while connected: a late "hidden" after reconnecting would be wrong
+          if (socket.connected) { socket.emit("bc_visible", !document.hidden); }
           if (document.visibilityState === 'visible' && window._bcPresenceTimer) {
             socket.emit("ping_for_lastseen", {user_id: _getCookie("user_id")});
           }

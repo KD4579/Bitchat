@@ -443,7 +443,7 @@ function Wo_IsBlocked($user_id) {
     $logged_user_id = Wo_Secure($wo['user']['user_id']);
     $user_id        = Wo_Secure($user_id);
     $query          = mysqli_query($sqlConnect, "SELECT COUNT(`id`) FROM " . T_BLOCKS . " WHERE (`blocker` = {$logged_user_id} AND `blocked` = {$user_id}) OR (`blocker` = {$user_id} AND `blocked` = {$logged_user_id})");
-    return (Wo_Sql_Result($query, 0) == 1) ? true : false;
+    return (Wo_Sql_Result($query, 0) > 0) ? true : false;
 }
 function Wo_RegisterBlock($user_id) {
     global $wo, $sqlConnect;

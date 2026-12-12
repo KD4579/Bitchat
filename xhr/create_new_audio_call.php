@@ -41,6 +41,7 @@ if ($f == 'create_new_audio_call') {
             'access_token' => $wo['AgoraToken']
         ));
         if ($insertData > 0) {
+            Wo_SendWebCallPush($_GET['user_id2'], 'audio');
             $wo['calling_user'] = $user_2;
             if (!empty($wo['calling_user']['ios_m_device_id']) && $wo['config']['ios_push_messages'] == 1) {
                 $send_array = array(
@@ -115,6 +116,7 @@ if ($f == 'create_new_audio_call') {
             'room_name' => $room_script
         ));
         if ($insertData > 0) {
+            Wo_SendWebCallPush($_GET['user_id2'], 'audio');
             $wo['calling_user'] = Wo_UserData($_GET['user_id2']);
             if (!empty($wo['calling_user']['ios_m_device_id']) && $wo['config']['ios_push_messages'] == 1) {
                 $send_array = array(

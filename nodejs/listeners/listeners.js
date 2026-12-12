@@ -1,6 +1,7 @@
 const funcs = require('../functions/functions')
 const compiledTemplates = require('../compiledTemplates/compiledTemplates')
 const socketEvents = require('../events/events')
+const push = require('../functions/push')
 const { Sequelize, Op, DataTypes } = require("sequelize");
 const striptags = require('striptags');
 const moment = require("moment")
@@ -101,6 +102,9 @@ async function allowedReplyId(ctx, data, me, kind) {
 async function prepareMessage(ctx, data, kind) {
     const me = ctx.userHashUserId[data.from_id];
     if (!me || (kind === 'private' && !(+data.to_id > 0)) || (kind === 'group' && !(+data.group_id > 0))) {
+        return 0;
+    }
+    if (kind === 'private' && await push.isBlocked(ctx, me, +data.to_id)) {
         return 0;
     }
     delete data.sent_message;
@@ -220,6 +224,8 @@ module.exports.registerListeners = async (socket, io, ctx) => {
         }
         callback()
     })
+    // The page tells us when it goes to the background, so messages can arrive as a notification instead
+    socket.on("bc_visible", (visible) => { socket.bcHidden = visible === false; })
     socket.on("ping_for_lastseen", async (data) => {
         if (ctx.userHashUserId[data.user_id]) {
             let userlastseen_status = await ctx.wo_users.findOne({
@@ -498,6 +504,7 @@ module.exports.registerListeners = async (socket, io, ctx) => {
                 time_api: ((data.sent_message && data.sent_message !== undefined && data.sent_message.time && data.sent_message.time !== undefined ) ? data.sent_message.time : 0),
             });
         }
+        push.chatPush(ctx, 'page', data, messageOwner, to_id)
     })
     socket.on("group_message", async (data, callback) => {
         if (!checkRateLimit(socket, 'group_message')) {
@@ -654,6 +661,7 @@ module.exports.registerListeners = async (socket, io, ctx) => {
         await socketEvents.emitUserStatus(ctx, socket, ctx.userHashUserId[data.from_id])
         await socketEvents.updateMessageGroupsList(ctx, io, ctx.userHashUserId[data.from_id])
         await socketEvents.emitUserStatus(ctx, socket, data.group_id)
+        push.chatPush(ctx, 'group', data, messageOwner)
     })
 
     socket.on("group_message_page", async (data, callback) => {
@@ -797,6 +805,7 @@ module.exports.registerListeners = async (socket, io, ctx) => {
         await socketEvents.emitUserStatus(ctx, socket, ctx.userHashUserId[data.from_id])
         await socketEvents.updateMessageGroupsList(ctx, io, ctx.userHashUserId[data.from_id])
         await socketEvents.emitUserStatus(ctx, socket, data.group_id)
+        push.chatPush(ctx, 'group', data, messageOwner)
     })
 
     // Private message message page
@@ -1074,6 +1083,7 @@ module.exports.registerListeners = async (socket, io, ctx) => {
         // if (ctx.userHashUserId[data.user_id]) {
         //     await funcs.Wo_LastSeen(ctx, ctx.userHashUserId[data.user_id])
         // }
+        push.chatPush(ctx, 'user', data, fromUser)
     })
     socket.on("active-message-user-change", async (data) => {
         if (data.group) {
@@ -1560,6 +1570,7 @@ module.exports.registerListeners = async (socket, io, ctx) => {
         // if (ctx.userHashUserId[data.user_id]) {
         //     await funcs.Wo_LastSeen(ctx, ctx.userHashUserId[data.user_id])
         // }
+        push.chatPush(ctx, 'user', data, fromUser)
     })
     socket.on("loadmore", async (data, callback) => {
         let fromUser = await ctx.wo_users.findOne({

@@ -65,8 +65,14 @@ function Wo_SendPushNotification($data = array(), $push_type = 'chat') {
             $final_request_data['chrome_web_icon'] = $data['notification']['notification_image'];
         }
     }
+    if (!empty($data['options'])) {
+        $final_request_data = array_merge($final_request_data, $data['options']);
+        unset($final_request_data['send_after']);
+    }
     $fields = json_encode($final_request_data);
     $ch     = curl_init();
+    curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 3);
+    curl_setopt($ch, CURLOPT_TIMEOUT, 6);
     curl_setopt($ch, CURLOPT_URL, "https://onesignal.com/api/v1/notifications");
     curl_setopt($ch, CURLOPT_HTTPHEADER, array(
         'Content-Type: application/json; charset=utf-8',
@@ -84,5 +90,34 @@ function Wo_SendPushNotification($data = array(), $push_type = 'chat') {
         return $response->id;
     }
     return false;
+}
+// Browser notification for a call. $state: 'calling' or 'missed'. The missed one replaces the calling one.
+function Wo_SendWebCallPush($to_id, $type, $state = 'calling') {
+    global $wo;
+    $to = Wo_UserData(intval($to_id));
+    if ($wo['config']['web_push'] != 1 || empty($to['web_device_id']) || $to['user_id'] == $wo['user']['user_id'] || Wo_IsBlocked($to['user_id'])) {
+        return false;
+    }
+    if ($state == 'calling' && class_exists('BitchatSecurity') && !BitchatSecurity::rateLimit('call_push', $wo['user']['user_id'] . '-' . $to['user_id'], 5, 120)) {
+        return false;
+    }
+    $site  = rtrim($wo['config']['site_url'], '/');
+    $label = ($type == 'audio') ? 'voice call' : 'video call';
+    return Wo_SendPushNotification(array(
+        'send_to' => array($to['web_device_id']),
+        'notification' => array(
+            'notification_content' => ($state == 'missed') ? 'Missed ' . $label : 'Incoming ' . $label . '. Tap to answer.',
+            'notification_title' => $wo['user']['name'],
+            'notification_image' => $wo['user']['avatar'],
+            'notification_data' => array(
+                'type' => 'call',
+                'url' => ($state == 'missed') ? $site . '/messages/' . $wo['user']['user_id'] : $site . '/?call=1'
+            )
+        ),
+        'options' => array(
+            'web_push_topic' => 'call-' . $wo['user']['user_id'],
+            'ttl' => ($state == 'missed') ? 86400 : 35
+        )
+    ), 'web');
 }
 ?>

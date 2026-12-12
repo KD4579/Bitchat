@@ -68,7 +68,8 @@ $(function () {
     $('body').scrollTop(0);
   });
   
-	intervalUpdates = setTimeout(Wo_intervalUpdates, 6000);
+	// Opened from a call notification: look for the call at once, it only rings for 40 seconds
+	intervalUpdates = setTimeout(Wo_intervalUpdates, /[?&]call=1/.test(location.search) ? 800 : 6000);
 	document.addEventListener('visibilitychange', function () {
 	  if (!document.hidden) { clearTimeout(intervalUpdates); Wo_intervalUpdates(0); }
 	});
