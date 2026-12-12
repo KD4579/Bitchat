@@ -367,10 +367,17 @@ if (mysqli_query($wo['sqlConnect'], "DESCRIBE `wondertage_settings`" )) {
 			<script src="<?php echo $wo['config']['theme_url'];?>/player/wavesurfer.cursor.min.js"></script>
 		<?php } ?>
 	  
-		<?php if ($wo['loggedin'] == true && $wo['page'] == 'home' && $wo['config']['web_push'] == 1) { ?>
+		<?php if ($wo['loggedin'] == true) { ?>
+			<?php /* Must load before anything that asks for the camera, microphone or location */ ?>
+			<script src="<?php echo $wo['config']['theme_url'];?>/custom/js/bc-ask.js<?php echo bc_v('custom/js/bc-ask.js'); ?>"></script>
+		<?php } ?>
+		<?php if ($wo['loggedin'] == true && in_array($wo['page'], array('home', 'messages', 'setting')) && $wo['config']['web_push'] == 1) { ?>
 			<script>
-			/* OneSignal web push — skip in native app (uses Firebase FCM instead) */
-			if (navigator.userAgent.indexOf('BitchatApp') === -1) {
+			/* Android app 1.0.7+ shows its own notifications; browsers use OneSignal. BcAsk puts the question. */
+			if (window.BitchatPerm) {
+				<?php if ($wo['page'] != 'setting') { ?>BcAsk.offerNotify(6000);<?php } ?>
+
+			} else if (navigator.userAgent.indexOf('BitchatApp') === -1) {
 				var _oss = document.createElement('script'); _oss.src='https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js'; _oss.defer=true; document.head.appendChild(_oss);
 				window.OneSignalDeferred = window.OneSignalDeferred || [];
 				OneSignalDeferred.push(async function (OneSignal) {
@@ -391,22 +398,23 @@ if (mysqli_query($wo['sqlConnect'], "DESCRIBE `wondertage_settings`" )) {
 						serviceWorkerParam: { scope: '/push/onesignal/' },
 						notifyButton: { enable: false },
 						welcomeNotification: { title: 'Bitchat', message: 'Thanks! Notifications are on.' },
-						promptOptions: { slidedown: { prompts: [{
-							type: 'push',
-							autoPrompt: true,
-							text: {
-								actionMessage: 'Get notified about new messages, calls, comments and followers on Bitchat.',
-								acceptButton: 'Allow',
-								cancelButton: 'Later'
-							},
-							delay: { pageViews: 1, timeDelay: 20 }
-						}] } }
+						promptOptions: { slidedown: { prompts: [{ type: 'push', autoPrompt: false }] } }
 					});
 					OneSignal.User.PushSubscription.addEventListener('change', function (e) {
 						if (e.current.optedIn) { save(); }
 						else if (e.previous.optedIn && e.previous.id === savedId) { savedId = ''; $.get(requests, {f: 'remove_user_device_id'}); }
 					});
 					save();
+					if (!OneSignal.Notifications.isPushSupported()) { return; }
+					async function turnOn() {
+						await OneSignal.User.PushSubscription.optIn();
+						return OneSignal.Notifications.permission;
+					}
+					/* Allowed in this browser earlier, but never signed up for push */
+					if (OneSignal.Notifications.permission && !OneSignal.User.PushSubscription.optedIn) { await turnOn(); }
+					BcAsk.setTurnOn(turnOn);
+					<?php if ($wo['page'] != 'setting') { ?>BcAsk.offerNotify(8000);<?php } ?>
+
 				});
 			}
 			</script>
@@ -468,62 +476,19 @@ if (mysqli_query($wo['sqlConnect'], "DESCRIBE `wondertage_settings`" )) {
 							);
 						}
 
-						// Show the Bitchat permission modal — only on pages that actually use location,
-						// so it never covers the feed, chat or wallet.
 						var BC_LOC_PAGE = <?php echo in_array($wo['page'], array('friends_nearby', 'nearby_shops', 'nearby_business')) ? 'true' : 'false'; ?>;
-						function bc_show_modal() {
-							if (!BC_LOC_PAGE) { return; }
-							if (!window.bc_modal_shown_this_load) {
-								window.bc_modal_shown_this_load = true;
-								$('#bc-location-modal').modal('show');
+						$(document).on('bc:allowed', function(e, names) {
+							if (names.indexOf('location') !== -1 && !BC_LOC_CONSENTED) { BC_LOC_CONSENTED = true; bc_save_consent(); }
+						});
+						// Where it is allowed, refresh the position quietly. Only the nearby pages ask, and BcAsk puts the question.
+						BcAsk.state('location').then(function(state) {
+							if (state === 'granted') {
+								if (!BC_LOC_CONSENTED) { BC_LOC_CONSENTED = true; bc_save_consent(); }
+								bc_silent_gps();
+							} else if (state === 'ask') {
+								if (BC_LOC_PAGE) { bc_silent_gps(); } else if (BC_LOC_CONSENTED) { bc_use_ip_geo(); }
 							}
-						}
-
-						if (BC_LOC_CONSENTED) {
-							// User previously allowed in Bitchat — never show modal again.
-							// Use GPS if browser still allows, otherwise fall back to IP geo.
-							if (navigator.permissions) {
-								navigator.permissions.query({name: 'geolocation'}).then(function(result) {
-									if (result.state === 'granted') {
-										bc_silent_gps();
-									} else if (result.state === 'prompt') {
-										// Browser cleared its permission (new browser/device) — IP geo, no popup
-										bc_use_ip_geo();
-									}
-								});
-							} else {
-								bc_silent_gps(); // Older browser — try GPS, fallback to IP geo on error
-							}
-						} else {
-							// User hasn't consented yet — ask them (or for the app, try directly)
-							if (BC_IS_APP) {
-								// Android WebView auto-approves the native prompt — call GPS directly
-								if (navigator.geolocation) {
-									navigator.geolocation.getCurrentPosition(
-										function(pos) { bc_save_consent(); Wo_UpdateLocation(pos); },
-										function() {},
-										{enableHighAccuracy: true, timeout: 10000}
-									);
-								}
-							} else if (navigator.geolocation) {
-								if (navigator.permissions) {
-									navigator.permissions.query({name: 'geolocation'}).then(function(result) {
-										if (result.state === 'granted') {
-											// Browser already granted (e.g. user did it via site settings)
-											bc_save_consent();
-											bc_silent_gps();
-										} else if (result.state === 'prompt') {
-											// Not decided yet — show our warm-up modal (no browser popup yet)
-											bc_show_modal();
-										}
-										// 'denied': browser hard-blocked — do nothing, avoid modal loop
-									});
-								} else {
-									// No Permissions API — show modal directly
-									bc_show_modal();
-								}
-							}
-						}
+						});
 					<?php } ?>
 					var box = $('#contnet');
 					var ISAPI = $('#ISAPI').val();
@@ -1744,118 +1709,6 @@ if (mysqli_query($wo['sqlConnect'], "DESCRIBE `wondertage_settings`" )) {
 		if ($wo['loggedin'] == true && $wo['config']['memories_system'] != 0 && $wo['user']['notification_settings']['e_memory'] == 1 && empty($_COOKIE['memory'])) { ?>
 			<script type="text/javascript">$.post(Wo_Ajax_Requests_File() + '?f=notify_memories', function(data, textStatus, xhr) {});</script>
 		<?php } } ?>
-
-		<?php if ($wo['loggedin'] == true && $wo['config']['find_friends'] == 1) { ?>
-		<!-- Location Permission Modal -->
-		<div class="modal fade" id="bc-location-modal" tabindex="-1" role="dialog" data-backdrop="static" data-keyboard="false">
-			<div class="modal-dialog modal-dialog-centered bc-loc-dialog" role="document">
-				<div class="modal-content bc-loc-modal">
-					<div class="bc-loc-header">
-						<div class="bc-loc-icon">
-							<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/></svg>
-						</div>
-						<h4 class="bc-loc-title" id="bc-loc-title">Enable Location Access</h4>
-						<p class="bc-loc-subtitle">Required for the <strong>Nearby Users</strong> feature</p>
-					</div>
-					<div class="bc-loc-body">
-						<div id="bc-loc-body-default">
-							<p class="bc-loc-desc">
-								Bitchat uses your location to show <strong>traders and users near you</strong> on the map. This helps you discover and connect with people in your area.
-							</p>
-							<p class="bc-loc-note">
-								Your location is never shared publicly. You can change this anytime in Privacy Settings.
-							</p>
-						</div>
-						<div id="bc-loc-body-denied" style="display:none">
-							<p class="bc-loc-desc"><strong>Location is blocked in your browser.</strong> To enable it:</p>
-							<ol class="bc-loc-steps" style="text-align:left;padding-left:20px;margin:10px 0">
-								<li>Click the <strong>lock icon</strong> in the address bar</li>
-								<li>Select <strong>Site settings</strong> &rarr; <strong>Location</strong></li>
-								<li>Change it to <strong>Allow</strong></li>
-								<li>Reload this page</li>
-							</ol>
-							<p class="bc-loc-note">On iPhone/iPad: Settings app &rarr; Safari &rarr; Location &rarr; Allow</p>
-						</div>
-					</div>
-					<div class="bc-loc-actions">
-						<button type="button" class="btn bc-loc-btn-skip" id="bc-loc-skip-btn" data-dismiss="modal">Not Now</button>
-						<button type="button" class="bc-loc-btn-allow" id="bc-location-allow-btn">Allow Location</button>
-					</div>
-				</div>
-			</div>
-		</div>
-		<script>
-		(function() {
-			var allowBtn = document.getElementById('bc-location-allow-btn');
-			var skipBtn  = document.getElementById('bc-loc-skip-btn');
-
-			// "Not Now" — save nothing; modal will reappear on every page load until user allows
-			skipBtn.addEventListener('click', function() {
-				$('#bc-location-modal').modal('hide');
-			});
-
-			function showDeniedState() {
-				document.getElementById('bc-loc-body-default').style.display = 'none';
-				document.getElementById('bc-loc-body-denied').style.display  = 'block';
-				document.getElementById('bc-loc-title').textContent = 'Location Blocked';
-				allowBtn.style.display = 'none';
-				skipBtn.textContent = 'Close';
-				skipBtn.removeAttribute('data-dismiss');
-				skipBtn.addEventListener('click', function() {
-					$('#bc-location-modal').modal('hide');
-				}, {once: true});
-			}
-
-			function onGpsSuccess(pos) {
-				// Consent is permanent — save to server and silently update location
-				$.post(BC_AJAX_URL + '?f=save_loc_permission', {action: 'grant'});
-				$('#bc-location-modal').modal('hide');
-				BC_LOC_CONSENTED = true;
-				Wo_UpdateLocation(pos);
-			}
-
-			function onGpsError(err) {
-				if (err.code === 1) {
-					// PERMISSION_DENIED — browser blocked; show instructions and locate nothing
-					showDeniedState();
-					return;
-				}
-				// Timeout / position unavailable (e.g. OS location services off):
-				// re-enable the button so the user can retry, and use IP geo meanwhile.
-				allowBtn.disabled = false;
-				allowBtn.textContent = 'Try again';
-				bc_use_ip_geo();
-			}
-
-			allowBtn.addEventListener('click', function() {
-				if (!navigator.geolocation) {
-					showDeniedState();
-					return;
-				}
-
-				// Disable button to prevent double-click
-				allowBtn.disabled = true;
-				allowBtn.textContent = 'Requesting...';
-
-				if (navigator.permissions) {
-					navigator.permissions.query({name: 'geolocation'}).then(function(result) {
-						if (result.state === 'denied') {
-							// Browser permanently blocked — show instructions, use IP geo anyway
-							allowBtn.disabled = false;
-							allowBtn.textContent = 'Allow Location';
-							showDeniedState();
-						} else {
-							// 'prompt' or 'granted' — fire the native browser prompt (only ever once per browser)
-							navigator.geolocation.getCurrentPosition(onGpsSuccess, onGpsError, {enableHighAccuracy: true, timeout: 15000});
-						}
-					});
-				} else {
-					navigator.geolocation.getCurrentPosition(onGpsSuccess, onGpsError, {enableHighAccuracy: true, timeout: 15000});
-				}
-			});
-		})();
-		</script>
-		<?php } ?>
 
 		<?php if ($wo['page'] == 'welcome') { ?>
 			<div id="select-language" class="modal fade" data-keyboard="false">

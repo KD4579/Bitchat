@@ -62,7 +62,9 @@ require_once('includes/functions_reward_guards.php');
 require_once('includes/functions_reward_engine.php');
 require_once('includes/ecosystem_helpers.php');
 require_once('includes/functions_admin_log.php');require_once('includes/functions_mail_campaigns.php');
+require_once('includes/functions_bc_engage.php'); // BC: engage
 // Welcome-back campaigns: mark returning recipients + pay their TRDC bonus (once per session)
-if (!empty($wo['loggedin']) && function_exists('Wo_MaybeAwardWelcomeBack')) {
+// BC: engage. The app's background check (bc_app_push) is not a person coming back
+if (!empty($wo['loggedin']) && function_exists('Wo_MaybeAwardWelcomeBack') && ($_GET['f'] ?? '') !== 'bc_app_push') {
     try { Wo_MaybeAwardWelcomeBack(); } catch (Throwable $e) { error_log('welcome_back: ' . $e->getMessage()); }
 }

@@ -2398,21 +2398,10 @@ function Wo_AddEmoToCommentInput(post_id, code, type) {
 function Wo_SendMessages() {
   $.get(Wo_Ajax_Requests_File(), {f: 'send_mails'});
 }
-// request permission on page load (skip in native app — uses FCM)
-document.addEventListener('DOMContentLoaded', function () {
-  if (navigator.userAgent.indexOf('BitchatApp') !== -1) return;
-  if (typeof Notification !== 'undefined' && Notification.permission !== "granted")
-    Notification.requestPermission();
-});
-
+// The permission question is put by custom/js/bc-ask.js
 function Wo_NotifyMe(icon, title, notification_text, url) {
   if (navigator.userAgent.indexOf('BitchatApp') !== -1) return;
-  if (!Notification) {
-    return;
-  }
-  if (Notification.permission !== "granted")
-    Notification.requestPermission();
-  else {
+  if (typeof Notification !== 'undefined' && Notification.permission === "granted") {
     var notification = new Notification(title, {
       icon: icon,
       body: notification_text,

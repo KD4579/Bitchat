@@ -14,6 +14,10 @@
 		$wo['setting']['notification_settings'] = (Array) json_decode(html_entity_decode($wo['setting']['notification_settings']));
 	}
 	?>
+	<div class="bc-notify-row" id="bc-notify-row" hidden>
+		<p>Notifications are off on this device.</p>
+		<button type="button" class="btn btn-main btn-mat" id="bc-notify-on">Turn on</button>
+	</div>
 	<form class="setting-general-form form-horizontal wo_settings_page" method="post">
 		<div class="setting-general-alert setting-update-alert"></div>
 		
@@ -109,6 +113,12 @@
 						<label for="e_nearby"><?php echo $wo['lang']['e_nearby_users'] ?? 'Someone new is nearby'; ?></label>
 					</div>
 				<?php } ?>
+
+				<?php $selected_e_reminders = (!isset($wo['setting']['notification_settings']['e_reminders']) || $wo['setting']['notification_settings']['e_reminders'] == 1) ? ' checked' : ''; ?>
+				<div class="col-12 round-check">
+					<input type="checkbox" name="e_reminders" id="e_reminders" value="1" <?php echo $selected_e_reminders; ?>>
+					<label for="e_reminders">I have been away and missed something</label>
+				</div>
 			</div>
 		</div>
 
@@ -122,6 +132,13 @@
 
 <script type="text/javascript">
 $(function() {
+  function showRow() {
+    if (!window.BcAsk || !BcAsk.canNotify()) { return; }
+    BcAsk.state('notify').then(function(s) { $('#bc-notify-row').prop('hidden', s === 'granted' || s === 'none'); });
+  }
+  showRow();
+  $(document).off('bc:can-notify.row').on('bc:can-notify.row', showRow);
+  $('#bc-notify-on').on('click', function() { BcAsk.notify(true).then(showRow); });
   $('form.setting-general-form').ajaxForm({
     url: Wo_Ajax_Requests_File() + '?f=update_notifications_settings',
     beforeSend: function() {

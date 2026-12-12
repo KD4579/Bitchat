@@ -448,6 +448,12 @@ if (function_exists('Wo_McCronTick')) {
 } catch (Throwable $e) { $_cron_errors[] = 'mail_campaigns: ' . $e->getMessage(); }
 // ********** Mail Campaigns **********
 
+// ********** Browser reminders for people who have been away (BC: engage) **********
+_cron_log_section('bc_web_reminders');
+try {
+    Bc_WebReminderTick();
+} catch (Throwable $e) { $_cron_errors[] = 'bc_web_reminders: ' . $e->getMessage(); }
+
 _cron_log_write();
 
 // Log any section errors

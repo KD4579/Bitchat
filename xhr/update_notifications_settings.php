@@ -16,6 +16,7 @@ if ($f == "update_notifications_settings") {
         $e_profile_wall_post = 0;
         $e_memory = 0;
         $e_nearby = 0;
+        $e_reminders = !empty($_POST['e_reminders']) ? 1 : 0;
         $array               = array(
             '0',
             '1'
@@ -86,6 +87,7 @@ if ($f == "update_notifications_settings") {
             }
         }
         $Update_data = array(
+            'e_reminders' => $e_reminders,
             'e_liked' => $e_liked,
             'e_shared' => $e_shared,
             'e_wondered' => $e_wondered,
