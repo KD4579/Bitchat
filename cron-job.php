@@ -330,6 +330,7 @@ if (!empty($wo['config']['trdc_creator_rewards_enabled']) && $wo['config']['trdc
     if (function_exists('Wo_ProcessMilestoneRewards')) {
         Wo_ProcessMilestoneRewards();
     }
+    Wo_ProcessPendingReferrals();
 }
 } catch (Exception $e) { $_cron_errors[] = 'trdc_rewards: ' . $e->getMessage(); }
 // ********** TRDC Creator Rewards **********

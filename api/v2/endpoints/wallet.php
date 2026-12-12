@@ -132,7 +132,7 @@ if (!empty($_POST['type']) && in_array($_POST['type'], $required_fields)) {
                 $create_payment_log = mysqli_query($sqlConnect, "INSERT INTO " . T_PAYMENT_TRANSACTIONS . " (`userid`, `kind`, `amount`, `notes`) VALUES ({$wo['user']['user_id']}, 'PRO', {$price}, '{$notes}')");
                 $create_payment     = Wo_CreatePayment($pro_type);
 
-                if ((!empty($_SESSION['ref']) || !empty($wo['user']['ref_user_id'])) && $wo['config']['affiliate_type'] == 1 && $wo['user']['referrer'] == 0) {
+                if (!empty($wo['user']['referrer']) || !empty($wo['user']['ref_user_id'])) {
                     affiliateRef($price);
                 }
                 updatePoints($price);

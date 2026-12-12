@@ -82,47 +82,15 @@ if (empty($error_code)) {
         if (!empty($_POST['ios_n_device_id'])) {
             $account_data['ios_n_device_id']  = Wo_Secure($_POST['ios_n_device_id']);
         }
-        if (!empty($_POST['ref'])) {
-            $get_ip = get_ip_address();
-            if (!empty($get_ip)) {
-                $_POST['ref'] = Wo_Secure($_POST['ref']);
-                $ref_user_id = Wo_UserIdFromUsername($_POST['ref']);
-                $user_date = Wo_UserData($ref_user_id);
-                if (!empty($user_date)) {
-                    // SECURITY: prevent self-referral (user signing up with their own ref code)
-                    if ($user_date['username'] === $_POST['username'] || $user_date['email'] === $_POST['email']) {
-                        $user_date = null;
-                    }
-                }
-                if (!empty($user_date)) {
-                    if (ip_in_range($user_date['ip_address'], '/24') === false && $user_date['ip_address'] != $get_ip) {
-                        $_SESSION['ref'] = $user_date['username'];
-                        if (!empty($_SESSION['ref']) && $wo['config']['affiliate_type'] == 0) {
-                            $ref_user_id = Wo_UserIdFromUsername($_SESSION['ref']);
-                            if (!empty($ref_user_id) && is_numeric($ref_user_id)) {
-                                $account_data['referrer'] = Wo_Secure($ref_user_id);
-                                $account_data['src']      = Wo_Secure('Referrer');
-                                if ($wo['config']['affiliate_level'] < 2) {
-                                    $update_balance      = Wo_UpdateBalance($ref_user_id, $wo['config']['amount_ref']);
-                                }
-                                unset($_SESSION['ref']);
-                            }
-                        }
-                        elseif (!empty($_SESSION['ref']) && $wo['config']['affiliate_type'] == 1) {
-                            $ref_user_id = Wo_UserIdFromUsername($_SESSION['ref']);
-                            if (!empty($ref_user_id) && is_numeric($ref_user_id)) {
-                                $account_data['ref_user_id']      = Wo_Secure($ref_user_id);
-                            }
-                        }
-                    }
-                }
-            }
+        $bc_referrer = 0;
+        if (!empty($_POST['ref']) && is_string($_POST['ref'])) {
+            $_SESSION['ref'] = $_POST['ref'];
+            $bc_referrer     = Wo_GetSignupReferrer();
         }
         $register     = Wo_RegisterUser($account_data);
         if ($register === true) {
-            if (!empty($account_data['referrer']) && is_numeric($wo['config']['affiliate_level']) && $wo['config']['affiliate_level'] > 1) {
-                $user_id = Wo_UserIdFromUsername($username);
-                AddNewRef($account_data['referrer'],$user_id,$wo['config']['amount_ref']);
+            if ($bc_referrer) {
+                Wo_ProcessReferralSignup(Wo_UserIdFromUsername($username), $bc_referrer);
             }
             if (!empty($wo['config']['auto_friend_users'])) {
                 $autoFollow = Wo_AutoFollow(Wo_UserIdFromUsername($_POST['username']));

@@ -244,7 +244,7 @@ function Wo_RewardGuard_Referral($referrerId, $newUserIp = '') {
     $referrerId = intval($referrerId);
 
     // 1. Daily cap: max 5 referral rewards per referrer per 24h
-    if (Wo_GetUserDailyRewardCount($referrerId, 'referral') >= 5) {
+    if (Wo_GetUserDailyRewardCount($referrerId, 'referral_signup') >= 5) {
         return false;
     }
 

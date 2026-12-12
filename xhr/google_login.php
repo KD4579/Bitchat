@@ -36,6 +36,7 @@ if ($f == 'google_login') {
         }
         if (!empty($social_id)) {
             $create_session = false;
+            $bc_referrer    = 0;
             if (Wo_EmailExists($social_email) === true) {
                 $create_session = true;
             } else {
@@ -53,6 +54,7 @@ if ($f == 'google_login') {
                     'social_login' => 1,
                     'active' => '1'
                 );
+                $bc_referrer = Wo_GetSignupReferrer();
                 if (Wo_RegisterUser($re_data) === true) {
                     $create_session = true;
                 }
@@ -77,44 +79,9 @@ if ($f == 'google_login') {
                     exit();
                 }
                 Wo_SetLoginWithSession($social_email);
-                // Restore referral from cookie if session lost
-                if (empty($_SESSION['ref']) && !empty($_COOKIE['ref'])) {
-                    $_SESSION['ref'] = Wo_Secure($_COOKIE['ref']);
-                }
-                if (!empty($_SESSION['ref']) && $wo['config']['affiliate_type'] == 0) {
-                    $ref_user_id = Wo_UserIdFromUsername($_SESSION['ref']);
-                    if (!empty($ref_user_id) && is_numeric($ref_user_id)) {
-                        $ref_user = Wo_UserData($ref_user_id);
-                        $is_admin = (!empty($ref_user['admin']) && $ref_user['admin'] == '1');
-                        $same_ip = (!empty($ref_user['ip_address']) && $ref_user['ip_address'] === Wo_Secure($_SERVER['REMOTE_ADDR'] ?? ''));
-                        if (!$is_admin && !$same_ip) {
-                            $re_data['referrer'] = Wo_Secure($ref_user_id);
-                            $re_data['src']      = Wo_Secure('Referrer');
-                            if ($wo['config']['affiliate_level'] < 2) {
-                                // TRDC referral reward via Reward Engine (guards + audit trail)
-                                if (function_exists('Wo_TriggerReward')) {
-                                    Wo_TriggerReward($ref_user_id, 'referral_signup', ['ip' => $_SERVER['REMOTE_ADDR'] ?? '']);
-                                }
-                            }
-                        }
-                        unset($_SESSION['ref']);
-                        @setcookie('ref', '', time() - 3600, '/');
-                    }
-                } elseif (!empty($_SESSION['ref']) && $wo['config']['affiliate_type'] == 1) {
-                    $ref_user_id = Wo_UserIdFromUsername($_SESSION['ref']);
-                    if (!empty($ref_user_id) && is_numeric($ref_user_id)) {
-                        $ref_user = Wo_UserData($ref_user_id);
-                        $is_admin = (!empty($ref_user['admin']) && $ref_user['admin'] == '1');
-                        $same_ip = (!empty($ref_user['ip_address']) && $ref_user['ip_address'] === Wo_Secure($_SERVER['REMOTE_ADDR'] ?? ''));
-                        if (!$is_admin && !$same_ip) {
-                            $re_data['ref_user_id'] = Wo_Secure($ref_user_id);
-                        }
-                        unset($_SESSION['ref']);
-                        @setcookie('ref', '', time() - 3600, '/');
-                    }
-                }
-                if (!empty($re_data['referrer']) && is_numeric($wo['config']['affiliate_level']) && $wo['config']['affiliate_level'] > 1) {
-                    AddNewRef($re_data['referrer'], $user_id, $wo['config']['amount_ref']);
+                // Only set for an account created just now, never for a returning user
+                if ($bc_referrer) {
+                    Wo_ProcessReferralSignup($user_id, $bc_referrer);
                 }
                 if (!empty($wo['config']['auto_friend_users'])) {
                     $autoFollow = Wo_AutoFollow($user_id);

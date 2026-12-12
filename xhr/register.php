@@ -296,48 +296,6 @@ if ($f == 'register') {
         if ($gender == 'female') {
             $re_data['avatar'] = "upload/photos/f-avatar.jpg";
         }
-        // Restore referral from cookie if session lost
-        if (empty($_SESSION['ref']) && !empty($_COOKIE['ref'])) {
-            $_SESSION['ref'] = Wo_Secure($_COOKIE['ref']);
-        }
-        if (!empty($_SESSION['ref']) && $wo['config']['affiliate_type'] == 0) {
-            $ref_user_id = Wo_UserIdFromUsername($_SESSION['ref']);
-            if (!empty($ref_user_id) && is_numeric($ref_user_id)) {
-                // Anti-abuse: block self-referral and admin accounts
-                $ref_user = Wo_UserData($ref_user_id);
-                $is_self_ref = (!empty($_POST['username']) && $_SESSION['ref'] === $_POST['username']);
-                $is_admin = (!empty($ref_user['admin']) && $ref_user['admin'] == '1');
-                $same_ip = (!empty($ref_user['ip_address']) && $ref_user['ip_address'] === Wo_Secure($_SERVER['REMOTE_ADDR'] ?? ''));
-                if (!$is_self_ref && !$is_admin && !$same_ip) {
-                    $re_data['referrer'] = Wo_Secure($ref_user_id);
-                    $re_data['src']      = Wo_Secure('Referrer');
-                    if ($wo['config']['affiliate_level'] < 2) {
-                        // Referral TRDC reward (via Reward Engine)
-                        if (function_exists('Wo_TriggerReward')) {
-                            Wo_TriggerReward($ref_user_id, 'referral_signup', ['ip' => $_SERVER['REMOTE_ADDR'] ?? '']);
-                        }
-                    }
-                }
-                unset($_SESSION['ref']);
-                @setcookie('ref', '', time() - 3600, '/');
-            }
-        } elseif (!empty($_SESSION['ref']) && $wo['config']['affiliate_type'] == 1) {
-            $ref_user_id = Wo_UserIdFromUsername($_SESSION['ref']);
-            if (!empty($ref_user_id) && is_numeric($ref_user_id)) {
-                // Anti-abuse: block self-referral and admin accounts
-                $ref_user = Wo_UserData($ref_user_id);
-                $is_self_ref = (!empty($_POST['username']) && $_SESSION['ref'] === $_POST['username']);
-                $is_admin = (!empty($ref_user['admin']) && $ref_user['admin'] == '1');
-                $same_ip = (!empty($ref_user['ip_address']) && $ref_user['ip_address'] === Wo_Secure($_SERVER['REMOTE_ADDR'] ?? ''));
-                if (!$is_self_ref && !$is_admin && !$same_ip) {
-                    $re_data['ref_user_id'] = Wo_Secure($ref_user_id);
-                    $re_data['referrer'] = Wo_Secure($ref_user_id);
-                    $re_data['src'] = Wo_Secure('Referrer');
-                }
-                unset($_SESSION['ref']);
-                @setcookie('ref', '', time() - 3600, '/');
-            }
-        }
         if (!empty($_POST['phone_num'])) {
             $re_data['phone_number'] = Wo_Secure($_POST['phone_num']);
         }
@@ -351,6 +309,7 @@ if ($f == 'register') {
             echo json_encode(array('errors' => ($error_icon ?? '') . 'Too many new accounts from this network. Please try again in an hour.'));
             exit();
         }
+        $bc_referrer = Wo_GetSignupReferrer($in_code ? $in_code : '');
         $register = Wo_RegisterUser($re_data, $in_code);
 
         if ($register !== true) {
@@ -397,23 +356,9 @@ if ($f == 'register') {
                 }
             }
 
-            if (!empty($re_data['referrer']) && is_numeric($wo['config']['affiliate_level']) && $wo['config']['affiliate_level'] > 1) {
-                AddNewRef($re_data['referrer'], $r_id, $wo['config']['amount_ref']);
-            }
-            if (!empty($re_data['referrer']) && function_exists('Wo_RegisterNotification')) {
-                $newUserName = !empty($_POST['first_name']) ? Wo_Secure($_POST['first_name']) : $_POST['username'];
-                Wo_RegisterNotification(array(
-                    'recipient_id' => intval($re_data['referrer']),
-                    'notifier_id'  => $r_id,
-                    'type'         => 'remaining',
-                    'text'         => htmlspecialchars($newUserName) . ' joined using your invite link!',
-                    'url'          => 'index.php?link1=timeline&u=' . $_POST['username']
-                ));
-            }
-
             // Store signup_method in DB for complete-profile redirect
-            // Preserve 'Referrer' src if user came via referral link
-            if ($r_id && empty($re_data['referrer'])) {
+            // 'Referrer' marks accounts that came via a referral link
+            if ($r_id && !$bc_referrer) {
                 mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET `src` = '" . Wo_Secure($signup_method) . "_signup' WHERE `user_id` = {$r_id}");
                 cache($r_id, 'users', 'delete');
             }
@@ -424,6 +369,11 @@ if ($f == 'register') {
                 $_POST['username'] = (!empty($_POST['bc_username_base']) ? $_POST['bc_username_base'] : $_POST['username']) . "_" . $r_id;
                 $db->where('user_id', $r_id)->update(T_USERS, array('username' => $_POST['username']));
                 cache($r_id, 'users', 'delete');
+            }
+            // Link to the referrer; the reward is paid once the account is verified (cron)
+            if ($bc_referrer) {
+                $db->where('user_id', $r_id)->update(T_USERS, array('src' => 'Referrer'));
+                Wo_ProcessReferralSignup($r_id, $bc_referrer);
             }
             if (!empty($wo['config']['auto_friend_users'])) {
                 $autoFollow = Wo_AutoFollow(Wo_UserIdFromUsername($_POST['username']));

@@ -7317,8 +7317,8 @@ function affiliateRef($price)
 {
     global $wo, $sqlConnect, $db;
 
-    if (!empty($_SESSION['ref'])) {
-        $ref_user_id = Wo_UserIdFromUsername($_SESSION['ref']);
+    if (!empty($wo['user']['referrer'])) {
+        $ref_user_id = $wo['user']['referrer'];
     } elseif (!empty($wo['user']['ref_user_id'])) {
         $ref_user_id = $wo['user']['ref_user_id'];
     }
@@ -7379,7 +7379,7 @@ function Wo_LogReferralReward($userId, $amount, $type, $referredUserId = 0) {
         if ($safeRefId > 0) $reason .= ' from user #' . $safeRefId;
         $reason = mysqli_real_escape_string($sqlConnect, $reason);
         $now = time();
-        mysqli_query($sqlConnect, "INSERT INTO " . T_TRDC_REWARDS . " (user_id, amount, reason, milestone_type, post_id, created_at) VALUES ({$safeUserId}, {$safeAmount}, '{$reason}', '{$type}', 0, {$now})");
+        mysqli_query($sqlConnect, "INSERT INTO " . T_TRDC_REWARDS . " (user_id, amount, reason, milestone_type, post_id, created_at) VALUES ({$safeUserId}, {$safeAmount}, '{$reason}', '{$type}', NULL, {$now})");
     }
 }
 

@@ -64,6 +64,9 @@ if ($f == 'pay_using_wallet') {
             // SECURITY: atomic deduction — prevents race condition double-spend
             $points_dec = ($wo['config']['point_allow_withdrawal'] == 0) ? ", `points` = `points` - {$safe_points}" : "";
             $query_one  = mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET `wallet` = `wallet` - {$safe_price}{$points_dec} WHERE `user_id` = {$safe_uid} AND `wallet` >= {$safe_price}");
+            if ($safe_price > 0 && $query_one && mysqli_affected_rows($sqlConnect) > 0) {
+                affiliateRef($safe_price); // referral commission
+            }
             cache($wo['user']['user_id'], 'users', 'delete');
             // Notify Tradex24 to grant fee discount for this Pro user (fire-and-forget)
             if (function_exists('Wo_FireTradex24FeeDiscount')) {

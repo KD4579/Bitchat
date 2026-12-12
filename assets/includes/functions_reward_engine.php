@@ -385,3 +385,143 @@ function Wo_UpdateRewardConfig($rewardKey, $data) {
 
     return ($result && mysqli_affected_rows($sqlConnect) >= 0);
 }
+
+// +------------------------------------------------------------------------+
+// | Referrals — every sign-up route (email, phone, Google, wallet, Tradex24,
+// | app) uses these three functions, so they all behave the same.
+// +------------------------------------------------------------------------+
+
+/**
+ * Who invited the visitor who is signing up right now?
+ * Looks at the session, then the 30-day cookie, then an invitation code.
+ *
+ * @param string $inviteCode Invitation-link code, if the form sent one
+ * @return int Referrer user ID, or 0 when there is none (or it is not allowed)
+ */
+function Wo_GetSignupReferrer($inviteCode = '') {
+    global $sqlConnect;
+
+    $referrerId = 0;
+    foreach (array($_SESSION['ref'] ?? '', $_COOKIE['ref'] ?? '') as $username) {
+        if (!empty($username) && is_string($username)) {
+            $referrerId = intval(Wo_UserIdFromUsername($username));
+            if ($referrerId > 0) break;
+        }
+    }
+    if ($referrerId <= 0 && !empty($inviteCode) && is_string($inviteCode)) {
+        $code = mysqli_real_escape_string($sqlConnect, $inviteCode);
+        $q = mysqli_query($sqlConnect, "SELECT user_id FROM " . T_INVITAION_LINKS . " WHERE code = '{$code}' LIMIT 1");
+        if ($q && ($row = mysqli_fetch_assoc($q))) {
+            $referrerId = intval($row['user_id']);
+        }
+    }
+    if ($referrerId <= 0) return 0;
+
+    // Anti-abuse: no admin/banned referrers, and nobody inviting themselves from the same connection
+    $q = mysqli_query($sqlConnect, "SELECT admin, active, ip_address FROM " . T_USERS . " WHERE user_id = {$referrerId} LIMIT 1");
+    $referrer = $q ? mysqli_fetch_assoc($q) : null;
+    if (!$referrer || $referrer['active'] != '1' || $referrer['admin'] == '1') return 0;
+    if (!empty($referrer['ip_address']) && $referrer['ip_address'] === get_ip_address()) return 0;
+
+    return $referrerId;
+}
+
+/**
+ * Link a new account to its referrer and pay the 'referral_signup' reward.
+ *
+ * Safe to call any number of times: the reward row is keyed on the new user's ID, so each
+ * referred user pays out once. Unverified accounts (active = 0) are linked but not paid;
+ * the cron pays them once they are verified.
+ *
+ * @param int $newUserId  The account that was created
+ * @param int $referrerId Referrer from Wo_GetSignupReferrer(); 0 = use what is stored
+ * @return bool True if the reward was paid now
+ */
+function Wo_ProcessReferralSignup($newUserId, $referrerId = 0) {
+    global $wo, $sqlConnect;
+
+    $newUserId  = intval($newUserId);
+    $referrerId = intval($referrerId);
+    if ($newUserId <= 0) return false;
+
+    $q = mysqli_query($sqlConnect, "SELECT referrer, ref_user_id, active, ip_address FROM " . T_USERS . " WHERE user_id = {$newUserId} LIMIT 1");
+    $user = $q ? mysqli_fetch_assoc($q) : null;
+    if (!$user) return false;
+
+    // A referrer that is already stored always wins
+    if ($user['referrer'] > 0) {
+        $referrerId = intval($user['referrer']);
+    } elseif ($user['ref_user_id'] > 0) {
+        $referrerId = intval($user['ref_user_id']);
+    }
+    if ($referrerId <= 0 || $referrerId === $newUserId) return false;
+
+    // Notifications are only sent for a logged-in user, and nobody is logged in during sign-up
+    // or cron: act as the new user until this function returns
+    $prevLoggedin = $wo['loggedin'] ?? false;
+    $prevUser     = $wo['user'] ?? null;
+    $newUser      = Wo_UserData($newUserId);
+    $wo['loggedin'] = true;
+    $wo['user']     = $newUser;
+
+    if ($user['referrer'] != $referrerId) {
+        mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET referrer = {$referrerId}, ref_user_id = {$referrerId} WHERE user_id = {$newUserId}");
+        cache($newUserId, 'users', 'delete');
+        AddNewRef($referrerId, $newUserId, 0); // referral tree only, no money
+        if (function_exists('Wo_RegisterNotification')) {
+            Wo_RegisterNotification(array(
+                'recipient_id' => $referrerId,
+                'notifier_id'  => $newUserId,
+                'type'         => 'remaining',
+                'text'         => ($newUser['name'] ?? 'A friend') . ' joined using your invite link!',
+                'url'          => 'index.php?link1=timeline&u=' . ($newUser['username'] ?? '')
+            ));
+        }
+    }
+
+    // The visitor's referral has been used
+    unset($_SESSION['ref'], $_COOKIE['ref']);
+    if (!headers_sent()) {
+        @setcookie('ref', '', time() - 3600, '/');
+    }
+
+    $paid = false;
+    if ($user['active'] == '1') {
+        $paid = Wo_TriggerReward($referrerId, 'referral_signup', array(
+            'ip'      => $user['ip_address'],
+            'post_id' => $newUserId // unique key (user_id, milestone_type, post_id) = once per referred user
+        ));
+    }
+
+    $wo['loggedin'] = $prevLoggedin;
+    $wo['user']     = $prevUser;
+
+    return $paid;
+}
+
+/**
+ * Cron: pay referral rewards that could not be paid at sign-up (email verified later,
+ * or the referrer had reached the daily limit). Looks back 7 days.
+ *
+ * @return int Number of rewards paid
+ */
+function Wo_ProcessPendingReferrals() {
+    global $sqlConnect;
+
+    $since = time() - (7 * 86400);
+    $q = mysqli_query($sqlConnect,
+        "SELECT u.user_id FROM " . T_USERS . " u
+         LEFT JOIN " . T_TRDC_REWARDS . " r
+           ON r.user_id = IF(u.referrer > 0, u.referrer, u.ref_user_id)
+          AND r.milestone_type = 'referral_signup' AND r.post_id = u.user_id
+         WHERE u.joined > {$since} AND u.active = '1'
+           AND (u.referrer > 0 OR u.ref_user_id > 0)
+           AND r.id IS NULL
+         ORDER BY u.user_id ASC LIMIT 100"
+    );
+    $paid = 0;
+    while ($q && ($row = mysqli_fetch_assoc($q))) {
+        if (Wo_ProcessReferralSignup($row['user_id'])) $paid++;
+    }
+    return $paid;
+}

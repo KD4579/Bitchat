@@ -132,6 +132,7 @@ if ($f == 'wallet_login') {
                             Wo_SetLoginWithSession($gen_email);
 
                             $new_user_id = Wo_UserIdFromEmail($gen_email);
+                            Wo_ProcessReferralSignup($new_user_id, Wo_GetSignupReferrer());
 
                             if (!empty($wo['config']['auto_friend_users'])) {
                                 Wo_AutoFollow($new_user_id);

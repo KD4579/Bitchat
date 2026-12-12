@@ -8854,7 +8854,7 @@ function Wo_GetOpenToWorkPosts($limit = 10, $offset = 0) {
 }
 function AddNewRef($ref_id, $user_id, $amount) {
     global $wo, $sqlConnect, $db;
-    if (empty($ref_id) || !is_numeric($ref_id) || empty($user_id) || !is_numeric($user_id) || empty($amount) || !is_numeric($amount)) {
+    if (empty($ref_id) || !is_numeric($ref_id) || empty($user_id) || !is_numeric($user_id) || !is_numeric($amount)) {
         return false;
     }
     if ($wo['config']['affiliate_level'] < 2) {
@@ -8885,7 +8885,9 @@ function AddNewRef($ref_id, $user_id, $amount) {
             $ref_level = json_decode($user->ref_level, true);
             if ($i == 0) {
                 //$update_array['balance'] = $db->inc($amount);
-                $ref_level[$user_id] = array();
+                if (!isset($ref_level[$user_id])) {
+                    $ref_level[$user_id] = array();
+                }
             }
             $update_array['ref_level'] = json_encode($ref_level);
             $db->where('user_id', $ref_id)->update(T_USERS, $update_array);
@@ -8913,13 +8915,15 @@ function AddNewRef($ref_id, $user_id, $amount) {
             break;
         }
     }
-    if (!empty($parents)) {
+    // $amount = 0 only records the new user in the referral tree
+    if (!empty($parents) && $amount > 0) {
         foreach ($parents as $key => $value) {
             $u_amount = ($amount / ($key + 1));
             $db->where('user_id', $value)->update(T_USERS, array(
                 'wallet' => $db->inc($u_amount)
             ));
             cache($value, 'users', 'delete');
+            Wo_LogReferralReward($value, $u_amount, 'referral_percent', $user_id);
         }
     }
 }
