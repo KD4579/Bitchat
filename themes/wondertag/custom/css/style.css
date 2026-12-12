@@ -10367,3 +10367,25 @@ body:has(.tag_messages) .tag_content { margin-left: 0 !important; }
 /* Invite page: title spacing, and boxes that stayed white in dark mode */
 h2.tag_page_title:has(+ .wow_sett_content .tag_aff_usr_head) { padding-left: 15px; }
 html.bc-dark-mode .bc-fixdark, html.night-mode .bc-fixdark, body.night_mode .bc-fixdark { --bc-card-bg: #222733; --bc-text-secondary: #a3a9b7; }
+
+/* ==========================================================================
+   Phones: Search is in the header; bottom bar is Feed, Alerts, +, Chat, Me
+   ========================================================================== */
+.bc-hdr-search { display: none; }
+@media (max-width: 768px) {
+  .bc-hdr-search {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-left: auto;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: #334155;
+  }
+  html.bc-dark-mode .bc-hdr-search, body.night_mode .bc-hdr-search { color: #e8eaf0; }
+  /* Equal columns keep + exactly in the middle whatever the label lengths */
+  #bc-mobile-nav .bc-mob-nav-item { flex: 1 1 0; min-width: 0; }
+}

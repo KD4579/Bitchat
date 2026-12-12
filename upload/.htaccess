@@ -1,6 +1,5 @@
-# SECURITY: Disable PHP execution in upload directories
-# Prevents uploaded files from being executed as PHP even if extension filtering is bypassed
-php_flag engine off
+# SECURITY: uploaded scripts must never run. PHP runs through PHP-FPM here, so "php_flag" is not
+# a valid command: it made Apache answer every request in this folder with an error.
 
 <FilesMatch "\.(php|phtml|php[345s]|phar|shtml|cgi|pl|py|sh|bash)$">
     <IfModule mod_authz_core.c>
