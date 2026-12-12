@@ -501,7 +501,7 @@ $(function () {
             if($('.messages-container').length == 0) {
               $(".messages-container").html(data.html);
             } else {
-              $(".no-messages").hide();
+              $(".no-messages").remove();
               $(".messages-container").append(data.html);
             }
             var user_id_ = $('#user-id').val();
@@ -578,7 +578,7 @@ $(function () {
           if($('.messages-container').length == 0) {
             $(".messages-container").html(data.html);
           } else {
-            $(".no-messages").hide();
+            $(".no-messages").remove();
             $(".messages-container").append(data.html);
           }
           var user_id_ = $('#user-id').val();
@@ -674,7 +674,7 @@ $(function () {
         if($('.messages-container').length == 0) {
           $(".messages-container").html(data.html);
         } else {
-          $(".no-messages").hide();
+          $(".no-messages").remove();
           $(".messages-container").append(data.html);
         }
         var user_id_ = $('#user-id').val();
@@ -790,7 +790,7 @@ $(function () {
 				if($('.messages-container').length == 0) {
 					$(".messages-container").html(data.html);
 				} else {
-					$(".no-messages").hide();
+					$(".no-messages").remove();
 					$(".messages-container").append(data.html);
 				}
 				var user_id_ = $('#user-id').val();
@@ -1273,6 +1273,14 @@ function Wo_getNewMessages() {
         } else {
         	$("#messages-recipient-" + data.sender).find('p').html(data.message_html);
         }
+        // Someone new wrote: they are not in the list yet, so load it again
+        if (data.sender != <?php echo $wo['user']['user_id']; ?> && !$("#messages-recipient-" + data.sender).length && !$('.messages-search-users-form #query').val()) {
+        	$.get(Wo_Ajax_Requests_File(), {f: 'messages', s: 'update_recipients'}, function (list) {
+        		if (list.status == 200) {
+        			$('.messages-users-list').find('.messages-chat-list').html(list.html);
+        		}
+        	});
+        }
         $("#messages-recipient-" + data.sender).parent().prepend($("#messages-recipient-" + data.sender));
         $("#messages-recipient-" + data.sender).find(".messages-last-sent").replaceWith(data.time);
 
@@ -1283,6 +1291,8 @@ function Wo_getNewMessages() {
         }
         $("#messages-recipient-" + data.sender).attr("data-content", data.message);
         if(data.status == 200) {
+          // First message of a new chat: the "No messages yet" picture must not block it
+          if(+user_id === +data.sender || +data.id === +user_id) { $(".messages-container .no-messages").remove(); }
           if(!$(".messages-container").find(".no-messages").length){
 			if(+user_id === +data.sender || ((+data.id === +user_id))){
               $('.message-contnaier:last').find('.message-typing').empty()
@@ -1320,6 +1330,8 @@ function Wo_getNewMessages() {
             $(".text-sender-container .red-list").css('background', data.color);
         }
         if(data.status == 200) {
+          // First message of a new chat: the "No messages yet" picture must not block it
+          if(+group_id === +data.id) { $(".messages-container .no-messages").remove(); }
           if(!$(".messages-container").find(".no-messages").length){
             if(+group_id === +data.id || (data.self && (+data.id === +group_id))){
               $('.message-contnaier:last').find('.message-typing').empty()
@@ -1726,7 +1738,7 @@ function Wo_ShareFile() {
         if($('.messages-container').length == 0) {
           $(".messages-container").html(data.html);
         } else {
-          $(".no-messages").hide();
+          $(".no-messages").remove();
           $(".messages-container").append(data.html);
         }
         var user_id_ = $('#user-id').val();
