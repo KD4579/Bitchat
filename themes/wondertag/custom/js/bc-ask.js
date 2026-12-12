@@ -57,7 +57,7 @@
         box.setAttribute('role', 'dialog');
         box.setAttribute('aria-modal', 'true');
         box.setAttribute('aria-labelledby', 'bc-ask-title');
-        box.innerHTML = '<div class="bc-ask-card"><div class="bc-ask-art">' + ART[t.art] + '</div>' +
+        box.innerHTML = '<div class="bc-ask-card" tabindex="-1"><div class="bc-ask-art">' + ART[t.art] + '</div>' +
             '<h3 id="bc-ask-title"></h3><p class="bc-ask-text" aria-live="polite"></p><ol class="bc-ask-steps" hidden></ol><p class="bc-ask-small"></p>' +
             '<button type="button" class="bc-ask-yes"></button><button type="button" class="bc-ask-no">Not now</button></div>';
         var q = function(s) { return box.querySelector(s); };
@@ -91,7 +91,7 @@
         document.body.appendChild(box);
         void box.offsetWidth;
         box.classList.add('is-open');
-        q('.bc-ask-yes').focus({ preventScroll: true });
+        q('.bc-ask-card').focus({ preventScroll: true });
         return {
             answer: answer,
             waiting: function() {
