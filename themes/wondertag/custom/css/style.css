@@ -10450,3 +10450,5 @@ html.bc-dark-mode .bc-fixdark, html.night-mode .bc-fixdark, body.night_mode .bc-
   .charsLeft-message:not(.bc-near-limit) { display: none !important; }
   .charsLeft-message.bc-near-limit { bottom: auto; top: -18px; }
 }
+/* The install banner covered the typing box */
+body:has(.tag_messages) #bc-install-popup { display: none !important; }

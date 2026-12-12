@@ -436,6 +436,25 @@ function bcChatClose() {
 	<?php } ?>
 }
 
+// One line of text for the list: keeps the emoji icons, shows no other formatting
+function bcPreview(html) {
+	var body = new DOMParser().parseFromString(html || '', 'text/html').body;
+	var out = document.createElement('div');
+	(function walk(node) {
+		node.childNodes.forEach(function (child) {
+			if (child.nodeType === 3) { out.appendChild(document.createTextNode(child.textContent)); }
+			else if (child.nodeName === 'I' && /^[\w\s-]*\btwa\b[\w\s-]*$/.test(child.className)) {
+				var icon = document.createElement('i');
+				icon.className = child.className;
+				out.appendChild(icon);
+			}
+			else if (child.nodeName === 'BR') { out.appendChild(document.createTextNode(' ')); }
+			else { walk(child); }
+		});
+	})(body);
+	return out.innerHTML;
+}
+
 function bcRefreshList() {
 	if ($('.messages-search-users-form #query').val()) { return; }
 	$.get(Wo_Ajax_Requests_File(), {f: 'messages', s: 'update_recipients'}, function (list) {
@@ -1383,7 +1402,7 @@ function Wo_getNewMessages() {
         if (isMedia == true) {
         	$("#messages-recipient-" + data.sender).find('p, .header-message').html("<?php echo $wo['lang']['media'];?>");
         } else {
-        	$("#messages-recipient-" + data.sender).find('p, .header-message').html(data.message_html);
+        	$("#messages-recipient-" + data.sender).find('p, .header-message').html(bcPreview(data.message_html));
         }
         // Someone new wrote: they are not in the list yet, so load it again
         if (data.sender != <?php echo $wo['user']['user_id']; ?> && !$("#messages-recipient-" + data.sender).length && !$('.messages-search-users-form #query').val()) {
