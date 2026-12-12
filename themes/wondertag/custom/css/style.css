@@ -6150,9 +6150,6 @@ body {
   body {
     padding-bottom: 52px !important;
   }
-  #bc-install-popup {
-    bottom: 56px !important;
-  }
   #tagPostBox.show .modal-dialog {
     max-width: 80% !important;
     height: auto !important;
