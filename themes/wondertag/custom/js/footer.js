@@ -450,92 +450,55 @@ document.addEventListener('DOMContentLoaded', function() {
         deferredPWAPrompt = e;
     });
 
-    /* 15 vibrant color pairs: [background, text] */
-    var colorPairs = [
-        ['#FF6B6B', '#FFFFFF'], /* Coral red */
-        ['#4ECDC4', '#FFFFFF'], /* Teal */
-        ['#FFE66D', '#1a1a2e'], /* Sunny yellow */
-        ['#6C5CFF', '#FFFFFF'], /* Brand purple */
-        ['#FF9F43', '#FFFFFF'], /* Warm orange */
-        ['#00D2D3', '#1a1a2e'], /* Cyan */
-        ['#EE5A24', '#FFFFFF'], /* Burnt orange */
-        ['#0ABDE3', '#FFFFFF'], /* Sky blue */
-        ['#10AC84', '#FFFFFF'], /* Emerald */
-        ['#F368E0', '#FFFFFF'], /* Pink */
-        ['#1B9CFC', '#FFFFFF'], /* Bright blue */
-        ['#FF6348', '#FFFFFF'], /* Tomato */
-        ['#2ED573', '#1a1a2e'], /* Lime green */
-        ['#A55EEA', '#FFFFFF'], /* Amethyst */
-        ['#FD7272', '#FFFFFF']  /* Salmon */
-    ];
-    var usedColors = [];
-
-    function pickColor() {
-        if (usedColors.length >= colorPairs.length) usedColors = [];
-        var idx;
-        do { idx = Math.floor(Math.random() * colorPairs.length); }
-        while (usedColors.indexOf(idx) !== -1);
-        usedColors.push(idx);
-        return colorPairs[idx];
-    }
-
-    /* localStorage key — clears on logout (session end) */
+    /* Set for good by installing, or by closing with X */
     var KEY = 'bc_install_v2';
-    /* At most one appearance per day; dismiss/install hides it for good (localStorage). */
-    var COUNT_KEY = 'bc_install_v2_count_' + new Date().toISOString().slice(0, 10);
-
-    if (localStorage.getItem(KEY)) return;
-
-    var showCount = parseInt(localStorage.getItem(COUNT_KEY) || '0', 10);
-    var MAX_SHOWS = 1;
-    var SHOW_DURATION = 5000;   /* 5 seconds visible */
-    var INTERVAL = 300000;      /* 5 minutes between shows */
+    /* Otherwise it comes back at most once every 3 days */
+    var LAST_KEY = 'bc_install_v2_last';
+    var PAUSE = 3 * 24 * 60 * 60 * 1000;
+    var FIRST_DELAY = 15000;    /* let people read first */
+    var SHOW_DURATION = 7000;
     var hideTimer = null;
 
-    function applyColors() {
-        var pair = pickColor();
-        popup.style.background = pair[0];
-        popup.style.color = pair[1];
-        popup.querySelector('.bc-install-btn').style.color = pair[0];
-        popup.querySelector('.bc-install-btn').style.background = pair[1];
-        popup.querySelector('.bc-install-close').style.color = pair[1];
-        popup.querySelector('.bc-install-icon').style.color = pair[1];
+    if (localStorage.getItem(KEY)) return;
+    if (Date.now() - parseInt(localStorage.getItem(LAST_KEY) || '0', 10) < PAUSE) return;
+
+    /* Never on top of something the person is doing */
+    function isBusy() {
+        var el = document.activeElement;
+        return document.hidden
+            || (el && /^(INPUT|TEXTAREA|SELECT|IFRAME)$/.test(el.tagName)) || (el && el.isContentEditable)
+            || !!document.querySelector('.modal.show, .modal.in, .dropdown-menu.show, .dropdown.open, .lightbox-container, .bc-search-open, #bc-consent-modal, body.side_open')
+            || !!document.querySelector('.user-details, .story-container-large');
     }
 
     function showPopup() {
         if (localStorage.getItem(KEY)) return;
-        if (showCount >= MAX_SHOWS) return;
+        /* Pages change without reloading: only the home feed has the card */
+        if (!document.body.contains(popup) || location.pathname.replace(/\/$/, '') !== '') return;
+        if (isBusy()) { setTimeout(showPopup, 10000); return; }
 
-        showCount++;
-        localStorage.setItem(COUNT_KEY, String(showCount));
-
-        applyColors();
+        localStorage.setItem(LAST_KEY, String(Date.now()));
         popup.style.display = 'flex';
-        /* Let browser paint, then trigger entrance animation */
-        requestAnimationFrame(function() {
-            popup.classList.add('bc-install-visible');
-        });
-
-        /* Full 5 seconds AFTER entrance animation (300ms) completes */
-        hideTimer = setTimeout(function() {
-            popup.classList.remove('bc-install-visible');
-            setTimeout(function() { popup.style.display = 'none'; }, 300);
-
-            /* Schedule next show if under max */
-            if (showCount < MAX_SHOWS && !localStorage.getItem(KEY)) {
-                setTimeout(showPopup, INTERVAL);
-            }
-        }, 300 + SHOW_DURATION);
+        popup.offsetWidth; /* start the entrance animation from the hidden state */
+        popup.classList.add('bc-install-visible');
+        hideTimer = setTimeout(hidePopup, SHOW_DURATION);
+        /* Scrolling or tapping anywhere else means "not now" */
+        window.addEventListener('scroll', hidePopup, {passive: true});
+        document.addEventListener('pointerdown', onOutside, true);
     }
+
+    function onOutside(e) { if (!popup.contains(e.target)) hidePopup(); }
 
     /* Never show again: installed, downloaded, read the steps, or closed with X */
     function markDone() { localStorage.setItem(KEY, '1'); }
 
     /* Hide for now; unless markDone() was called it comes back another day */
     function hidePopup() {
-        if (hideTimer) clearTimeout(hideTimer);
+        clearTimeout(hideTimer);
+        window.removeEventListener('scroll', hidePopup);
+        document.removeEventListener('pointerdown', onOutside, true);
         popup.classList.remove('bc-install-visible');
-        setTimeout(function() { popup.style.display = 'none'; }, 300);
+        setTimeout(function() { popup.style.display = 'none'; }, 250);
     }
 
     function dismiss() { markDone(); hidePopup(); }
@@ -717,8 +680,7 @@ document.addEventListener('DOMContentLoaded', function() {
     /* Close X button */
     document.getElementById('bc-install-close').addEventListener('click', dismiss);
 
-    /* First show after 3 seconds (let page settle) */
-    setTimeout(showPopup, 3000);
+    setTimeout(showPopup, FIRST_DELAY);
 });
 
 /* ---- Part 4: App Update Popup ---- */

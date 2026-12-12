@@ -1932,76 +1932,71 @@ body.night_mode #bc-market-strip {
 /* ---- Part 3: Install App Popup ---- */
 #bc-install-popup {
   position: fixed;
-  bottom: 24px;
+  top: 50%;
   left: 50%;
-  transform: translateX(-50%) translateY(20px);
+  transform: translate(-50%, -50%) scale(.92);
   z-index: 9999;
   display: none;
+  flex-direction: column;
   align-items: center;
-  gap: 12px;
-  padding: 10px 14px;
-  border-radius: 14px;
-  box-shadow: 0 8px 32px rgba(0,0,0,.18);
-  max-width: 480px;
-  width: calc(100% - 32px);
+  justify-content: center;
+  gap: 8px;
+  width: 168px;
+  height: 168px;
+  padding: 14px;
+  border-radius: 40px;
+  background: rgba(255,255,255,.96);
+  color: #0f172a;
+  border: 1px solid rgba(15,23,42,.08);
+  box-shadow: 0 12px 40px rgba(15,23,42,.22);
   opacity: 0;
-  transition: opacity 0.3s ease, transform 0.3s ease;
+  transition: opacity .25s ease, transform .25s ease;
 }
-#bc-install-popup.bc-install-visible {
-  opacity: 1;
-  transform: translateX(-50%) translateY(0);
+#bc-install-popup.bc-install-visible { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+html.bc-dark-mode #bc-install-popup, html.night-mode #bc-install-popup, body.night_mode #bc-install-popup {
+  background: rgba(30,34,43,.97);
+  color: #e8eaf0;
+  border-color: rgba(255,255,255,.1);
 }
 .bc-install-close {
   position: absolute;
-  top: -8px;
-  right: -8px;
-  width: 24px;
-  height: 24px;
+  top: -6px;
+  right: -6px;
+  width: 32px;
+  height: 32px;
+  padding: 0;
   border-radius: 50%;
-  border: none;
-  background: rgba(0,0,0,.35);
-  font-size: 16px;
-  line-height: 1;
+  border: 0;
+  background: #334155;
+  color: #fff;
+  font-size: 18px;
+  line-height: 32px;
+  text-align: center;
   cursor: pointer;
+}
+.bc-install-icon {
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: background 0.15s;
+  width: 46px;
+  height: 46px;
+  border-radius: 15px;
+  background: linear-gradient(135deg, #ff6a3d, #e8336e 55%, #8b3fd9);
+  color: #fff;
 }
-.bc-install-close:hover { background: rgba(0,0,0,.55); }
-.bc-install-body {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex: 1;
-  min-width: 0;
-}
-.bc-install-icon {
-  flex-shrink: 0;
-}
-.bc-install-text {
-  font-size: 13px;
-  line-height: 1.4;
-}
-.bc-install-text b {
-  font-weight: 700;
-}
+.bc-install-text { font-size: 13px; font-weight: 600; line-height: 1.25; text-align: center; }
 .bc-install-btn {
-  flex-shrink: 0;
-  padding: 7px 18px;
-  border: none;
-  border-radius: 9999px;
-  font-size: 13px;
+  min-height: 36px;
+  padding: 0 24px;
+  border: 0;
+  border-radius: 999px;
+  background: #d81f5c;
+  color: #fff;
+  font-size: 14px;
   font-weight: 700;
   cursor: pointer;
-  white-space: nowrap;
-  transition: opacity 0.15s;
 }
-.bc-install-btn:hover { opacity: 0.85; }
-@media (max-width: 480px) {
-  #bc-install-popup { bottom: 70px; gap: 8px; padding: 10px 12px; }
-  .bc-install-text { font-size: 12px; }
-}
+@media (prefers-reduced-motion: reduce) { #bc-install-popup { transition: none; } }
 
 /* ---- Part 3b: Install Guide Modal (non-PWA fallback) ---- */
 #bc-install-guide-modal,
@@ -5623,16 +5618,6 @@ html.bc-dark-mode #tagPostBox.show .modal-content {
 @media (max-width: 768px) {
   input, textarea, select, .form-control {
     font-size: 16px !important;
-  }
-}
-
-/* --------------------------------------------------------------------------
-   RR-2: Install popup — position above mobile nav on all mobile sizes
-   Currently only adjusted at ≤480px. Mobile nav shows at ≤900px.
-   -------------------------------------------------------------------------- */
-@media (max-width: 900px) {
-  #bc-install-popup {
-    bottom: 76px !important;
   }
 }
 
@@ -10450,5 +10435,8 @@ html.bc-dark-mode .bc-fixdark, html.night-mode .bc-fixdark, body.night_mode .bc-
   .charsLeft-message:not(.bc-near-limit) { display: none !important; }
   .charsLeft-message.bc-near-limit { bottom: auto; top: -18px; }
 }
-/* The install banner covered the typing box */
-body:has(.tag_messages) #bc-install-popup { display: none !important; }
+
+/* Calls: loudspeaker button. Pale = ear speaker, filled = loudspeaker */
+.btn.bc-call-speaker { width: 50px; min-width: 50px; height: 50px; line-height: 50px; padding: 0; border-radius: 50%; background: #ebeef0; color: #313131; margin-right: 18px; }
+.btn.bc-call-speaker.bc-loud { background: #2563eb; color: #fff; }
+.btn.bc-call-speaker-video { position: fixed; left: 16px; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); z-index: 5; margin: 0; }

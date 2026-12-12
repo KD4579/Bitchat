@@ -1,0 +1,85 @@
+/* Ear speaker / loudspeaker switch for calls.
+ *
+ * BcCallAudio.start({track: microphone track from Agora, button: element, mode: 'ear' | 'speaker'})
+ * BcCallAudio.stop()
+ *
+ * Android has no "play on the earpiece" call for web pages. The phone plays a call on the same
+ * device it records from, so picking the "Headset earpiece" microphone moves the sound too.
+ * The Bitchat app can also switch the phone itself (BitchatAudio, from app 1.0.6).
+ * iPhone browsers choose the speaker themselves; the button is shown only where switching works. */
+window.BcCallAudio = (function () {
+    var EAR = /ear\s?piece|receiver/i;
+    var LOUD = /speaker\s?phone|^speaker$/i;
+    var HEADSET = /bluetooth|wired|usb|headphone|headset(?!\s*ear)/i;
+    var track = null, button = null, mode = 'ear', busy = false, running = false;
+
+    var ICONS = {
+        ear: '<path fill="currentColor" d="M17 1H7a2 2 0 0 0-2 2v18a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V3a2 2 0 0 0-2-2zm-7 2.5h4v1.3h-4zM17 18H7V7h10z"/>',
+        speaker: '<path fill="currentColor" d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05A4.5 4.5 0 0 0 16.5 12zM14 3.23v2.06a7 7 0 0 1 0 13.42v2.06a9 9 0 0 0 0-17.54z"/>'
+    };
+
+    function bridge() { return window.BitchatAudio && window.BitchatAudio.setMode ? window.BitchatAudio : null; }
+
+    function inputs() {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) { return Promise.resolve([]); }
+        return navigator.mediaDevices.enumerateDevices().then(function (list) {
+            return list.filter(function (d) { return d.kind === 'audioinput' && d.deviceId !== 'default'; });
+        }).catch(function () { return []; });
+    }
+    function find(list, re) { return list.filter(function (d) { return re.test(d.label); })[0]; }
+
+    function draw(canSwitch) {
+        if (!button) { return; }
+        button.style.display = canSwitch ? '' : 'none';
+        var loud = mode === 'speaker';
+        button.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">' + ICONS[loud ? 'speaker' : 'ear'] + '</svg>';
+        button.title = loud ? 'Loudspeaker is on' : 'Loudspeaker is off';
+        button.setAttribute('aria-label', 'Loudspeaker');
+        button.setAttribute('aria-pressed', loud ? 'true' : 'false');
+        button.classList.toggle('bc-loud', loud);
+    }
+
+    /* onlyIfNeeded: the first run of a video call leaves the phone's own choice alone */
+    function apply(wanted, onlyIfNeeded) {
+        if (busy || !running) { return Promise.resolve(); }
+        busy = true;
+        var can = false;
+        return inputs().then(function (list) {
+            var ear = find(list, EAR), loud = find(list, LOUD), headset = find(list, HEADSET);
+            can = !!bridge() || !!(ear && loud);
+            if (!can || onlyIfNeeded) { return; }
+            var target = wanted === 'speaker' ? loud : (headset || ear);
+            var moved = target && track && track.setDevice ? track.setDevice(target.deviceId) : null;
+            return Promise.resolve(moved).then(function () {
+                if (running && bridge()) { bridge().setMode(wanted); }
+            });
+        }).then(function () { if (can) { mode = wanted; } }, function (err) {
+            console.log('Could not switch the speaker', err);
+        }).then(function () { busy = false; if (running) { draw(can); } });
+    }
+
+    function onClick(e) { e.preventDefault(); apply(mode === 'speaker' ? 'ear' : 'speaker'); }
+
+    function stop() {
+        if (!running) { return; }
+        running = false;
+        if (button) { button.removeEventListener('click', onClick); button.style.display = 'none'; }
+        if (bridge()) { bridge().setMode('off'); }
+        track = button = null;
+    }
+    window.addEventListener('pagehide', stop);
+    /* Headphones plugged in or removed during the call */
+    if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
+        navigator.mediaDevices.addEventListener('devicechange', function () { if (running && mode === 'ear') { apply('ear'); } });
+    }
+
+    return {
+        start: function (opt) {
+            stop();
+            track = opt.track; button = opt.button; mode = opt.mode || 'ear'; running = true;
+            if (button) { button.addEventListener('click', onClick); }
+            return apply(mode, mode === 'speaker');
+        },
+        stop: stop
+    };
+})();

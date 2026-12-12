@@ -1,4 +1,5 @@
 <script src="<?php echo $wo['config']['theme_url'];?>/javascript/agora.js?v=4.22.0"></script>
+<script src="<?php echo $wo['config']['theme_url'];?>/custom/js/bc-call-audio.js<?php echo bc_v('custom/js/bc-call-audio.js'); ?>"></script>
 <script type="text/javascript">
 (async function() {
 var agoraAppId = "<?php echo $wo['config']['agora_chat_app_id'];?>";
@@ -97,6 +98,8 @@ try {
   $('.end_vdo_call').removeClass('hidden');
 
   await client.publish([localAudioTrack, localVideoTrack]);
+  // A video call is held in front of the face, so it starts on the loudspeaker
+  BcCallAudio.start({track: localAudioTrack, button: document.getElementById('bc-call-speaker'), mode: 'speaker'});
   console.log("Local tracks published");
 } catch (err) {
   console.log("[ERROR] : Agora video call failed", err);
@@ -150,6 +153,7 @@ function addRemoteStreamMiniView(user) {
 }
 
 function leaveChannel() {
+  BcCallAudio.stop();
   if (localAudioTrack) { localAudioTrack.close(); }
   if (localVideoTrack) { localVideoTrack.close(); }
   if (screenShareActive && screenClient) {

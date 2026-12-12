@@ -2050,15 +2050,15 @@ if (mysqli_query($wo['sqlConnect'], "DESCRIBE `wondertage_settings`" )) {
 	<?php } ?>
 
 	<?php if ($wo['loggedin'] == true): ?>
-	<!-- Part 3: Install App Popup — 5s flash, 5min interval, 5x max, random colors -->
-	<div id="bc-install-popup" style="display:none;">
-		<button id="bc-install-close" class="bc-install-close" aria-label="Close">&times;</button>
-		<div class="bc-install-body">
-			<svg class="bc-install-icon" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-			<span class="bc-install-text"><b>Bitchat</b> — Install the app for a faster experience!</span>
-		</div>
-		<button id="bc-install-btn" class="bc-install-btn">Install Now</button>
+	<!-- Part 3: Install App card: small, centred, on the home feed only. Rules are in footer.js -->
+	<?php if ($wo['page'] == 'home') { ?>
+	<div id="bc-install-popup" role="dialog" aria-label="Install Bitchat" style="display:none;">
+		<button type="button" id="bc-install-close" class="bc-install-close" aria-label="Close">&times;</button>
+		<span class="bc-install-icon"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></span>
+		<span class="bc-install-text">Get the Bitchat app</span>
+		<button type="button" id="bc-install-btn" class="bc-install-btn">Install</button>
 	</div>
+	<?php } ?>
 	<?php endif; ?>
 
 	<?php if ($wo['loggedin'] == true): ?>
