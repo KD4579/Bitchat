@@ -737,6 +737,8 @@ $(function () {
       })
     }
   } else {
+  	// Text in a page chat goes out with the form, so put it back after the box was emptied above
+  	if (bcOpenPage()) { $('.tag_msg_user_chat .text-sender-container textarea').val(sending_text); }
   	$('form.sendMessages').ajaxSubmit({
     url: Wo_Ajax_Requests_File() + '?f=messages&s=send_message&hash=' + main_hash_id,
     beforeSend: function () {
