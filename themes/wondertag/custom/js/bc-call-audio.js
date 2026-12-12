@@ -91,10 +91,10 @@ window.BcCall = (function () {
     return {
         /* Plain-language reason why the microphone or camera did not start. what: 'camera', 'microphone' or both */
         mediaMessage: function (err, what) {
-            var code = String((err && (err.code || err.name)) || ''), text = code + ' ' + String((err && err.message) || '');
+            var code = String((err && (err.code || err.name)) || ''), are = what.indexOf(' and ') > 0 ? ' are' : ' is', text = code + ' ' + String((err && err.message) || '');
             if (/NOT_FOUND|NotFound/i.test(text)) { return 'No ' + what + ' was found on this device.'; }
-            if (inApp) { return 'Your ' + what + ' is off. Open phone Settings \u2192 Apps \u2192 Bitchat \u2192 Permissions, allow Camera and Microphone, then call again.'; }
-            if (/PERMISSION|NotAllowed|denied/i.test(text)) { return 'Your ' + what + ' is blocked. Allow it for this site in your browser settings, then call again.'; }
+            if (inApp) { return 'Your ' + what + are + ' off. Open phone Settings \u2192 Apps \u2192 Bitchat \u2192 Permissions, allow Camera and Microphone, then call again.'; }
+            if (/PERMISSION|NotAllowed|denied/i.test(text)) { return 'Your ' + what + are + ' blocked. Allow access for this site in your browser settings, then call again.'; }
             return 'Your ' + what + ' could not start. Close other apps that use it, then call again.';
         },
         /* Tell the server the call is over, then go. Never waits long: the person pressed hang up. */
