@@ -370,6 +370,7 @@ if (mysqli_query($wo['sqlConnect'], "DESCRIBE `wondertage_settings`" )) {
 		<?php if ($wo['loggedin'] == true) { ?>
 			<?php /* Must load before anything that asks for the camera, microphone or location */ ?>
 			<script src="<?php echo $wo['config']['theme_url'];?>/custom/js/bc-ask.js<?php echo bc_v('custom/js/bc-ask.js'); ?>"></script>
+			<script src="<?php echo $wo['config']['theme_url'];?>/custom/js/bc-tables.js<?php echo bc_v('custom/js/bc-tables.js'); ?>"></script>
 		<?php } ?>
 		<?php if ($wo['loggedin'] == true && in_array($wo['page'], array('home', 'messages', 'setting')) && $wo['config']['web_push'] == 1) { ?>
 			<script>

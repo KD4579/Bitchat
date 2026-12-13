@@ -1656,3 +1656,30 @@ html.bcx:not(#_bcx1):not(#_bcx2) .bc-game.bc-game-full .tag_game_play { flex: 1;
   html.bcx:not(#_bcx1):not(#_bcx2) .bc-game.bc-game-own.bc-game-full .tag_game_play { min-height: 0; }
   html.bcx:not(#_bcx1):not(#_bcx2) .wow_games > [id^="game_"], html.bcx:not(#_bcx1):not(#_bcx2) .wow_games > .col-sm-12 { flex: 0 0 50%; max-width: 50%; }
 }
+
+/* ===== 15. Tables: never one letter per line; cards on phones (footer.js adds .bc-cards) ===== */
+html.bcx:not(#_bcx1):not(#_bcx2) :is(.wow_wallet_trans, .bc-cards) :is(td, th) { word-break: normal !important; overflow-wrap: break-word; }
+html.bcx:not(#_bcx1):not(#_bcx2) .wow_wallet_trans :is(td, th):nth-child(2) { min-width: 150px; }
+@media (max-width: 600px) {
+  html.bcx:not(#_bcx1):not(#_bcx2) table.bc-cards { display: block; width: 100% !important; min-width: 0 !important; margin: 0; }
+  html.bcx:not(#_bcx1):not(#_bcx2) table.bc-cards > :is(thead, tbody) { display: block; width: 100%; }
+  html.bcx:not(#_bcx1):not(#_bcx2) table.bc-cards tr.bc-cards-head { display: none; }
+  html.bcx:not(#_bcx1):not(#_bcx2) table.bc-cards tr { display: block; padding: 10px 2px; border-bottom: 1px solid rgba(128, 128, 140, .25) !important; background: none !important; }
+  html.bcx:not(#_bcx1):not(#_bcx2) table.bc-cards tr:last-child { border-bottom: 0 !important; }
+  html.bcx:not(#_bcx1):not(#_bcx2) table.bc-cards td { display: flex; justify-content: space-between; align-items: center; gap: 16px; width: auto !important; min-width: 0 !important; max-width: none !important; padding: 4px 0 !important; border: 0 !important; text-align: right !important; white-space: normal !important; font-size: 14px !important; }
+  html.bcx:not(#_bcx1):not(#_bcx2) table.bc-cards td > * { min-width: 0; overflow-wrap: anywhere; }
+  html.bcx:not(#_bcx1):not(#_bcx2) table.bc-cards td[data-bc-l]:not([data-bc-l=""])::before { content: attr(data-bc-l); flex: none; max-width: 45%; text-align: left; font-weight: 500; font-size: 13px; opacity: .65; }
+  html.bcx:not(#_bcx1):not(#_bcx2) table.bc-cards td:empty { display: none; }
+  html.bcx:not(#_bcx1):not(#_bcx2) table.bc-cards td[colspan] { display: block; text-align: left !important; }
+  html.bcx:not(#_bcx1):not(#_bcx2) table.bc-cards td:has(> div) { display: block; }
+  html.bcx:not(#_bcx1):not(#_bcx2) table.bc-cards td:has(> div)::before { display: block; max-width: none; margin-bottom: 6px; }
+
+  /* Wallet transactions: kind + amount on top, then what it was for, then when */
+  html.bcx:not(#_bcx1):not(#_bcx2) table.bc-cards.bc-trans tr:not(.bc-cards-head) { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 14px; }
+  html.bcx:not(#_bcx1):not(#_bcx2) table.bc-cards.bc-trans td::before { display: none !important; }
+  html.bcx:not(#_bcx1):not(#_bcx2) table.bc-cards.bc-trans td { display: block; padding: 0 !important; text-align: left !important; }
+  html.bcx:not(#_bcx1):not(#_bcx2) table.bc-cards.bc-trans td:nth-child(1) { grid-area: 1 / 1; font-size: 13px !important; letter-spacing: .02em; }
+  html.bcx:not(#_bcx1):not(#_bcx2) table.bc-cards.bc-trans td:nth-child(4) { grid-area: 1 / 2; text-align: right !important; font-weight: 700; font-size: 15px !important; }
+  html.bcx:not(#_bcx1):not(#_bcx2) table.bc-cards.bc-trans td:nth-child(2) { grid-area: 2 / 1 / 3 / 3; line-height: 1.4; }
+  html.bcx:not(#_bcx1):not(#_bcx2) table.bc-cards.bc-trans td:nth-child(3) { grid-area: 3 / 1 / 4 / 3; font-size: 12.5px !important; opacity: .65; }
+}

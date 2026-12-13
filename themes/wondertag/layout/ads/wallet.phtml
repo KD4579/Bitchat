@@ -460,7 +460,7 @@
 						</div>
 						<div style="display:flex;align-items:center;gap:8px;justify-content:center;">
 							<code id="deposit-address-text" style="font-size:13px;word-break:break-all;background:#fff;padding:8px 12px;border-radius:6px;border:1px solid #e2e8f0;"></code>
-							<button onclick="copyDepositAddress()" style="background:#3b82f6;color:#fff;border:none;border-radius:6px;padding:6px 12px;cursor:pointer;font-size:12px;white-space:nowrap;">
+							<button onclick="copyDepositAddress()" style="flex:none;min-height:40px;min-width:64px;text-align:center;background:#3b82f6;color:#fff;border:none;border-radius:6px;padding:6px 12px;cursor:pointer;font-size:12px;white-space:nowrap;">
 								Copy
 							</button>
 						</div>
@@ -586,9 +586,10 @@
 					hash: '<?php echo Wo_CreateMainSession(); ?>'
 				}, function(resp) {
 					if (resp.status === 200 && resp.balances) {
-						document.getElementById('bal-trdc').textContent = resp.balances.trdc || '0';
-						document.getElementById('bal-usdt').textContent = resp.balances.usdt || '0';
-						document.getElementById('bal-bnb').textContent = resp.balances.bnb || '0';
+						var bcTrim = function(v) { v = String(v || '0'); return v.indexOf('.') < 0 ? v : v.replace(/0+$/, '').replace(/\.$/, ''); };
+						document.getElementById('bal-trdc').textContent = bcTrim(resp.balances.trdc);
+						document.getElementById('bal-usdt').textContent = bcTrim(resp.balances.usdt);
+						document.getElementById('bal-bnb').textContent = bcTrim(resp.balances.bnb);
 					}
 				}, 'json');
 			}
