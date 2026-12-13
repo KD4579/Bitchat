@@ -5,6 +5,10 @@ if ($wo['loggedin'] == false) {
 }
 if (!empty($_GET['user']) && empty($_GET['page'])) {
     $user_id = Wo_Secure($_GET['user']);
+    // BC: /messages/<username> works too, not only /messages/<id>
+    if (!is_numeric($user_id)) {
+        $user_id = Wo_UserIdFromUsername($user_id);
+    }
     $user    = Wo_UserData($user_id);
     if (empty($user['user_id'])) {
         unset($user);

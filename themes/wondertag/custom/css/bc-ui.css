@@ -1451,3 +1451,187 @@ html.bcx:not(#_bcx1):not(#_bcx2) .bc-upd-icon { background: var(--bcx-grad); }
 html.bcx:not(#_bcx1):not(#_bcx2) .bc-upd-btn { border-radius: var(--bcx-r-md); background: var(--bcx-accent-strong); }
 html.bcx:not(#_bcx1):not(#_bcx2) .bc-upd-card p { color: var(--bcx-text-2); }
 html.bcx:not(#_bcx1):not(#_bcx2) .bc-upd-card p.bc-upd-news { color: var(--bcx-text); }
+
+/* ===== 13. Phones: overlap audit (2026-12-13) ===== */
+/* No stories yet: the theme draws grey boxes that look like they never load */
+html.bcx:not(#_bcx1):not(#_bcx2) .tag_stories_on_home .story_empty { display: none !important; }
+html.bcx:not(#_bcx1):not(#_bcx2) .tag_pub_box_bg_text { line-height: 42px; padding-top: 0 !important; padding-bottom: 0 !important; }
+html.bcx:not(#_bcx1):not(#_bcx2) .bc-creator-strip-scroll { padding-top: 4px; }
+@media (min-width: 768px) and (max-width: 1150px) {
+  /* The chat bar started under the price strip */
+  html.bcx:not(#_bcx1):not(#_bcx2) .chat-container { padding-top: 44px; }
+  html.bcx:not(#_bcx1):not(#_bcx2) .my_wallet.wow_mini_wallets { gap: 16px; }
+  html.bcx:not(#_bcx1):not(#_bcx2) .wow_mini_wallets_btns { display: flex; flex: 0 0 auto; flex-wrap: nowrap; gap: 8px; }
+  html.bcx:not(#_bcx1):not(#_bcx2) .wow_mini_wallets_btns .btn { margin: 0 !important; }
+  html.bcx:not(#_bcx1):not(#_bcx2) .tag_job_jumbo { flex-direction: column; align-items: stretch !important; gap: 10px; }
+  html.bcx:not(#_bcx1):not(#_bcx2) .tag_job_jumbo > div { width: 100%; }
+  html.bcx:not(#_bcx1):not(#_bcx2) .tag_job_jumbo .btn.btn-mat { border: 0 !important; background: var(--bcx-sunken) !important; border-radius: 14px !important; }
+}
+@media (max-width: 1150px) {
+  /* Covers were pulled 30px up, under the price strip and the notice bar */
+  html.bcx:not(#_bcx1):not(#_bcx2) .tag_cover_bg { margin-top: 0 !important; }
+}
+@media (max-width: 767px) {
+  /* Buttons are 44px tall on phones; links and labels do not centre their text by themselves */
+  html.bcx:not(#_bcx1):not(#_bcx2) :is(a, label, span, div).btn.btn-mat:not(.tag_pub_box_bg_camlve) { line-height: 42px; }
+  html.bcx:not(#_bcx1):not(#_bcx2) :is(.wow_mini_wallets_btns) .btn.btn-mat { line-height: normal !important; }
+  html.bcx:not(#_bcx1):not(#_bcx2) .wow_user_page_btns a.btn.btn-mat { line-height: 30px !important; }
+  html.bcx:not(#_bcx1):not(#_bcx2) .tag_job_jumbo .btn.btn-mat { line-height: 50px !important; padding-top: 0 !important; padding-bottom: 0 !important; }
+  html.bcx:not(#_bcx1):not(#_bcx2) .btn.btn-mat:not(.tag_pub_box_bg_camlve) { border-radius: 22px !important; }
+  html.bcx:not(#_bcx1):not(#_bcx2) .tag_job_jumbo .btn.btn-mat, html.bcx:not(#_bcx1):not(#_bcx2) .wow_mini_wallets_btns .btn.btn-mat { border-radius: 14px !important; }
+
+  /* Post box and the filter row below it */
+  html.bcx:not(#_bcx1):not(#_bcx2) .tag_pub_box_bg { padding: 10px 12px !important; gap: 8px; }
+  html.bcx:not(#_bcx1):not(#_bcx2) .tag_pub_box_bg > * { margin-left: 0 !important; margin-right: 0 !important; }
+  html.bcx:not(#_bcx1):not(#_bcx2) .tag_pub_box_bg .tag_pub_box_avatar { flex: 0 0 36px; line-height: 0; }
+  html.bcx:not(#_bcx1):not(#_bcx2) .tag_pub_box_bg_text { padding: 0 14px !important; line-height: 42px !important; text-overflow: ellipsis; min-width: 0; }
+  html.bcx:not(#_bcx1):not(#_bcx2) .tag_pub_box_bg_camlve { flex: 0 0 40px; width: 40px; border-radius: 14px; }
+  html.bcx:not(#_bcx1):not(#_bcx2) .tag_home_filters { margin-top: 0 !important; }
+
+  /* Covers: the picture fills its box */
+  html.bcx:not(#_bcx1):not(#_bcx2) .tag_cover_bg .cardheader > img#cover-image { height: 100% !important; object-fit: cover; }
+
+  /* Photo buttons on a profile: small and round instead of a dark square over the face */
+  html.bcx:not(#_bcx1):not(#_bcx2) .profile-avatar-changer .btn.btn-file { width: 34px; height: 34px; min-width: 0; min-height: 0; padding: 0 !important; border-radius: 50% !important; display: flex; align-items: center; justify-content: center; line-height: 1 !important; overflow: hidden; }
+  html.bcx:not(#_bcx1):not(#_bcx2) .profile-avatar-changer .btn.btn-file svg { margin: 0; }
+
+  /* Search page */
+  html.bcx:not(#_bcx1):not(#_bcx2) .tag_srch_input { gap: 10px; }
+  html.bcx:not(#_bcx1):not(#_bcx2) .tag_srch_input #query { flex: 1 1 auto; width: auto !important; min-width: 0; text-align: left !important; padding: 0 16px !important; }
+  html.bcx:not(#_bcx1):not(#_bcx2) .tag_srch_input .btn { flex: 0 0 45px; margin: 0 !important; }
+
+  /* Wallet */
+  html.bcx:not(#_bcx1):not(#_bcx2) .my_wallet.wow_mini_wallets { flex-direction: column; align-items: stretch; }
+  html.bcx:not(#_bcx1):not(#_bcx2) .wow_mini_wallets_btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; }
+  html.bcx:not(#_bcx1):not(#_bcx2) .wow_mini_wallets_btns .btn { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; height: auto !important; margin: 0 !important; }
+  html.bcx:not(#_bcx1):not(#_bcx2) .wow_mini_wallets_btns .btn svg { margin: 0 0 6px; }
+
+  /* Chat list */
+  html.bcx:not(#_bcx1):not(#_bcx2) .messages-recipients-list .new-message-alert:empty { width: 14px; height: 14px; min-width: 0; padding: 0; top: -2px; left: auto; right: 4px; }
+  html.bcx:not(#_bcx1):not(#_bcx2) .tag_msg_header > h2 { flex: 1 1 auto; margin: 0 8px !important; text-align: left; font-size: 20px; }
+
+  /* Leaderboard and steps stay on one line */
+  html.bcx:not(#_bcx1):not(#_bcx2) .bc-lb-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  html.bcx:not(#_bcx1):not(#_bcx2) .bc-lb-tabs::-webkit-scrollbar { display: none; }
+  html.bcx:not(#_bcx1):not(#_bcx2) .bc-lb-tab { flex: 0 0 auto; white-space: nowrap; padding: 0 16px !important; }
+  html.bcx:not(#_bcx1):not(#_bcx2) .tag_steps { display: flex; }
+  html.bcx:not(#_bcx1):not(#_bcx2) .tag_steps > li { flex: 1 1 auto; white-space: nowrap; font-size: 13px; }
+
+  /* Home: creators and the welcome card */
+  html.bcx:not(#_bcx1):not(#_bcx2) .bc-creator-strip-scroll { padding: 4px 3px 2px !important; }
+  html.bcx:not(#_bcx1):not(#_bcx2) .bc-creator-card { flex: 0 0 60px !important; width: 60px; }
+  html.bcx:not(#_bcx1):not(#_bcx2) .bc-hero-eyebrow { margin-bottom: 10px !important; }
+  html.bcx:not(#_bcx1):not(#_bcx2) .bc-hero-inner > .bc-hero-content { margin: 0 !important; width: 100%; }
+
+  /* Pictures with a fixed box (style.css gives every image height:auto !important) */
+  html.bcx:not(#_bcx1):not(#_bcx2) .bc-discover-card-avatar { width: 28px !important; height: 28px !important; flex: 0 0 28px; border-radius: 50%; object-fit: cover; }
+  html.bcx:not(#_bcx1):not(#_bcx2) .fundings .avatar img { height: 100% !important; object-fit: cover; }
+
+  /* Jobs */
+  html.bcx:not(#_bcx1):not(#_bcx2) .tag_job_jumbo { flex-direction: column; align-items: stretch !important; gap: 10px; }
+  html.bcx:not(#_bcx1):not(#_bcx2) .tag_job_jumbo > div { width: 100%; }
+  html.bcx:not(#_bcx1):not(#_bcx2) .tag_job_jumbo .btn.btn-mat { border: 0 !important; background: var(--bcx-sunken) !important; text-align: left; }
+
+  /* Post header: the rank badge sits on the name's line */
+  html.bcx:not(#_bcx1):not(#_bcx2) .post .meta .title .bc-rank-badge { vertical-align: middle; margin: 0 0 4px 6px; }
+
+  /* Setting titles that need two lines keep the arrow on the left */
+  html.bcx:not(#_bcx1):not(#_bcx2) h2.tag_page_title:has(> a, > button) { display: flex; align-items: center; }
+
+  /* Feed tabs keep their distance from the post box */
+  html.bcx:not(#_bcx1):not(#_bcx2) .bc-feed-tabs { margin: 10px 0 8px !important; padding: 0 !important; gap: 6px; background: transparent !important; }
+
+  /* Photos of people stay round: style.css gives every image height:auto !important */
+  html.bcx:not(#_bcx1):not(#_bcx2) :is(.post, .comment, .messages-recipients-list) .avatar img, html.bcx:not(#_bcx1):not(#_bcx2) img.avatar, html.bcx:not(#_bcx1):not(#_bcx2) .post-avatar img { aspect-ratio: 1; object-fit: cover; }
+  /* ...and these pictures fill their frame instead of hiding the text below it */
+  html.bcx:not(#_bcx1):not(#_bcx2) :is(.wow_my_groups .avatar, .tag_main_blog .avatar, .fund_main_img) img { height: 100% !important; aspect-ratio: auto; object-fit: cover; }
+  html.bcx:not(#_bcx1):not(#_bcx2) .tag_main_blog { margin-bottom: 24px; }
+  html.bcx:not(#_bcx1):not(#_bcx2) .wo_comment_combo img.avatar { width: 36px !important; height: 36px !important; flex: 0 0 36px; align-self: center; }
+  html.bcx:not(#_bcx1):not(#_bcx2) .wo_comment_combo:not(:focus-within) .charsLeft-post { display: none; }
+
+  /* Profile cover fills its box */
+  html.bcx:not(#_bcx1):not(#_bcx2) :is(.user-cover-reposition-container, .user-cover-reposition-w) { height: 100%; }
+  html.bcx:not(#_bcx1):not(#_bcx2) :is(.user-cover-reposition-container, .user-cover-reposition-w) #cover-image { min-height: 100%; object-fit: cover; }
+
+  /* First card does not stick to the notice bar */
+  html.bcx:not(#_bcx1):not(#_bcx2) #contnet > .page-margin > .container, html.bcx:not(#_bcx1):not(#_bcx2) #contnet > .page-margin > .tag_cont_fluid:not(:has(.tag_cover_bg)) { padding-top: 10px !important; }
+
+  /* Story maker and story viewer use the whole screen */
+  html.bcx:not(#_bcx1):not(#_bcx2) #contnet > .story_lightbox { width: 100% !important; max-width: none; left: 0; right: 0; }
+  html.bcx:not(#_bcx1):not(#_bcx2) #contnet > .story_lightbox .tag_story_side { position: static !important; width: 100% !important; max-height: none !important; padding-bottom: 90px; }
+
+  html.bcx:not(#_bcx1):not(#_bcx2) .tag_story_side .tag_create_story { padding: 12px !important; }
+
+  /* Bottom bar: the Me photo leaves room for its label */
+  html.bcx:not(#_bcx1):not(#_bcx2) .bc-mob-nav-item img { width: 22px !important; height: 22px !important; }
+
+  /* Article editor */
+  html.bcx:not(#_bcx1):not(#_bcx2) .tag_cr_blog_fields :is(input, textarea) { padding-left: 14px !important; padding-right: 14px !important; }
+  html.bcx:not(#_bcx1):not(#_bcx2) #blog_content { margin-left: 0 !important; margin-right: 0 !important; }
+  html.bcx:not(#_bcx1):not(#_bcx2) .g-recaptcha { height: 78px; overflow: hidden; }
+
+  /* People nearby */
+  html.bcx:not(#_bcx1):not(#_bcx2) #map.wow_frnd_map { margin-top: 0 !important; height: 150px !important; }
+  html.bcx:not(#_bcx1):not(#_bcx2) #map .leaflet-control-zoom { display: none; }
+  html.bcx:not(#_bcx1):not(#_bcx2) .tag_onboarding_upprnt { min-height: 470px; }
+  html.bcx:not(#_bcx1):not(#_bcx2) .tag_onboarding { position: absolute !important; inset: 0 !important; width: auto !important; height: auto !important; padding: 16px; z-index: 5; border-radius: 0; justify-content: center; }
+  html.bcx:not(#_bcx1):not(#_bcx2) .tag_onboarding > img { max-height: 190px; object-fit: contain; margin-bottom: 16px; }
+  html.bcx:not(#_bcx1):not(#_bcx2) .tag_onboarding .tag_onboard_btn { margin-top: 20px; }
+  html.bcx:not(#_bcx1):not(#_bcx2) .tag_games_left_pane .tag_page_title { padding-left: 0 !important; }
+  html.bcx:not(#_bcx1):not(#_bcx2) .movies-subheadnav, html.bcx:not(#_bcx1):not(#_bcx2) .movies-subheadnav > a { border-radius: 20px !important; }
+
+  /* Help centre, contact, forum members */
+  html.bcx:not(#_bcx1):not(#_bcx2) .bc-support-search input { min-width: 0; padding-left: 16px; padding-right: 8px; }
+  html.bcx:not(#_bcx1):not(#_bcx2) .bc-support-search button { flex: 0 0 auto; padding: 0 18px; }
+  html.bcx:not(#_bcx1):not(#_bcx2) #contnet li.lclk { white-space: nowrap; letter-spacing: 0; font-size: 10px; }
+  html.bcx:not(#_bcx1):not(#_bcx2) .tag_contact_form { padding: 10px 0 !important; }
+  html.bcx:not(#_bcx1):not(#_bcx2) .tag_contact_sub, html.bcx:not(#_bcx1):not(#_bcx2) .tag_contact_title { margin-left: 0 !important; }
+  html.bcx:not(#_bcx1):not(#_bcx2) .tag_contact_title ~ svg { width: 100% !important; margin-left: 0 !important; }
+
+  /* Forum help printed each question twice */
+  html.bcx:not(#_bcx1):not(#_bcx2) #help .f_category { display: none; }
+  html.bcx:not(#_bcx1):not(#_bcx2) #help .small h3 { font-size: 17px; margin: 0 0 6px; }
+
+  /* Side menu: solid, a little wider, words are not cut in two */
+  html.bcx:not(#_bcx1):not(#_bcx2) .tag_sidebar:has(> .tag_sidebar_mobi) { opacity: 1 !important; width: 264px !important; min-width: 264px !important; max-width: 85vw !important; }
+  html.bcx:not(#_bcx1):not(#_bcx2) .tag_sidebar .sidebar_innr { width: 100% !important; }
+  html.bcx:not(#_bcx1):not(#_bcx2) .tag_sidebar .tag_sidebar_section { width: 100%; }
+  html.bcx:not(#_bcx1):not(#_bcx2) .tag_sidebar .tag_sidebar_section > a { word-break: normal; overflow-wrap: normal; font-size: 11px !important; letter-spacing: 0; padding-left: 1px !important; padding-right: 1px !important; }
+  html.bcx:not(#_bcx1):not(#_bcx2) .tag_sidebar .tag_sidebar_section > a * { font-size: 11px; letter-spacing: 0; }
+  html.bcx:not(#_bcx1):not(#_bcx2) .post .wo_comment_combo { margin-bottom: 8px; }
+
+  /* Alerts panel: full width, down to the bottom bar */
+  html.bcx:not(#_bcx1):not(#_bcx2) .tag_hdr_right .notification-container > .dropdown-static-menu.show { width: 100% !important; max-width: none !important; left: 0 !important; right: 0 !important; height: calc(100% - 58px) !important; max-height: none !important; border-radius: 0 !important; border: 0; }
+
+  /* Post window */
+  html.bcx:not(#_bcx1):not(#_bcx2) #tagPostBox .tag_pub_box_btns { line-height: 42px; }
+  html.bcx:not(#_bcx1):not(#_bcx2) #tagPostBox .pub-footer-bottom .tag_pub_btn_color { display: inline-flex; align-items: center; justify-content: center; }
+  html.bcx:not(#_bcx1):not(#_bcx2) #tagPostBox .pub-footer-bottom > div:first-child { display: flex; align-items: center; }
+
+  /* Posts: space between "Read more" and the picture */
+  html.bcx:not(#_bcx1):not(#_bcx2) .post-description > .ReadMoreAdded + a.main { display: block; margin-bottom: 10px; }
+}
+@media (max-width: 600px) {
+  /* Columns have 10px side padding here, rows still reached out 15px: fields and cards sat crooked */
+  html.bcx:not(#_bcx1):not(#_bcx2) :is(#contnet, .modal) .row:not(.tag_profile_row):not(.no-gutters) { margin-left: -10px; margin-right: -10px; }
+  html.bcx:not(#_bcx1):not(#_bcx2) :is(#contnet, .modal) .row:not(.tag_profile_row):not(.no-gutters) > .col-md-6 { padding-left: 10px; padding-right: 10px; }
+}
+@media (max-width: 520px) {
+  /* One 12px edge on every page */
+  html.bcx:not(#_bcx1):not(#_bcx2) #contnet .page-margin > .container, html.bcx:not(#_bcx1):not(#_bcx2) #contnet > .container, html.bcx:not(#_bcx1):not(#_bcx2) #contnet .tag_cont_fluid .container { padding-left: 12px !important; padding-right: 12px !important; }
+  html.bcx:not(#_bcx1):not(#_bcx2) .tag_cover_bg .card.hovercard, html.bcx:not(#_bcx1):not(#_bcx2) .tag_event_name_hdr { margin-left: -12px !important; margin-right: -12px !important; }
+  html.bcx:not(#_bcx1):not(#_bcx2) #contnet .page-margin > .container > :is(.bc-hero, .bc-creator-strip, .bc-story-prompt) { margin-left: 0 !important; margin-right: 0 !important; }
+  html.bcx:not(#_bcx1):not(#_bcx2) #contnet :not(.wow_content) > .tag_page_title.m5:not(.text-center), html.bcx:not(#_bcx1):not(#_bcx2) #contnet > .container > .tag_page_title:not(.text-center), html.bcx:not(#_bcx1):not(#_bcx2) #contnet > .page-margin > .container > .tag_page_title:not(.text-center) { padding-left: 4px !important; }
+  html.bcx:not(#_bcx1):not(#_bcx2) #contnet .post-container { padding-left: 0 !important; padding-right: 0 !important; }
+  html.bcx:not(#_bcx1):not(#_bcx2) #contnet .post-container .tag_sidebar_widget { margin-left: 0 !important; margin-right: 0 !important; }
+  html.bcx:not(#_bcx1):not(#_bcx2) #contnet .container > ul.tag_page_nav:not(#filterby-post) { padding-left: 0 !important; padding-right: 0 !important; }
+  html.bcx:not(#_bcx1):not(#_bcx2) #contnet .tag_cont_fluid > .wow_content { margin-left: 12px; margin-right: 12px; }
+  html.bcx:not(#_bcx1):not(#_bcx2) #contnet > .tag_page_title:not(.text-center) { padding-left: 16px !important; }
+  html.bcx:not(#_bcx1):not(#_bcx2) #contnet > :is(.wow_content, .bc-cd-cta) { margin-left: 12px !important; margin-right: 12px !important; }
+  html.bcx:not(#_bcx1):not(#_bcx2) .tag_grpage_sett .tag_cont_fluid > .container { padding-top: 10px !important; }
+  html.bcx:not(#_bcx1):not(#_bcx2) .bc-lb-wrap { padding-left: 12px !important; padding-right: 12px !important; }
+}
+@media (max-width: 389px) {
+  html.bcx:not(#_bcx1):not(#_bcx2) .g-recaptcha > div { transform: scale(.79) !important; transform-origin: 0 0; }
+  html.bcx:not(#_bcx1):not(#_bcx2) .g-recaptcha { height: 64px; }
+}

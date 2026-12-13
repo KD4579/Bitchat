@@ -9,6 +9,11 @@ if ($wo['config']['forum'] == 0) {
 	header("Location: " . $wo['config']['site_url']);
     exit();
 }
+// BC: this theme has no forum events page, show the forum instead of an error
+if (!file_exists('themes/' . $wo['config']['theme'] . '/layout/forum/events.phtml')) {
+	header("Location: " . $wo['config']['site_url'] . '/forum');
+	exit();
+}
 $wo['description'] = $wo['config']['siteDesc'];
 $wo['keywords']    = $wo['config']['siteKeywords'];
 $wo['page']        = 'forum';

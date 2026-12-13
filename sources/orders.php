@@ -8,7 +8,7 @@ if ($wo['loggedin'] == false) {
     exit();
 }
 $wo['orders'] = $db->where('product_owner_id', $wo['user']['user_id'])->orderBy('id', 'DESC')->groupBy('hash_id')->get(T_USER_ORDERS, 10);
-$wo['html']   = '<div class="orders_empty_state"><img class="orders_empty_state_img" src="' . $wo['config']['theme_url'] . '/img/no_transaction.svg"> ' . $wo['lang']['no_orders_found'] . '</div>';
+$wo['html']   = '<div class="empty_state"><svg viewBox="0 0 24 24" width="70" height="70" fill="none" stroke="#e91e63" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2zM9 8h6M9 12h6"/></svg> ' . $wo['lang']['no_orders_found'] . '</div>'; // BC: this theme has no no_transaction.svg
 if (!empty($wo['orders'])) {
     $wo['html'] = '';
     foreach ($wo['orders'] as $key => $wo['order']) {

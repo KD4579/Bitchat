@@ -224,12 +224,14 @@ function FileListItemsP (files) {
 }
 
 $(function() {
-   	if (navigator.geolocation) {
-        var location = navigator.geolocation.getCurrentPosition(function (position) {
-            $("#lng-product").val(position.coords.longitude);
-            $("#lat-product").val(position.coords.latitude);
-        });
-    }
+	// BC: ask for the location when the form is opened, not when the post box loads it in the background
+	$('#create-product-modal').one('shown.bs.modal', function () {
+		if (!navigator.geolocation) { return; }
+		navigator.geolocation.getCurrentPosition(function (position) {
+			$("#lng-product").val(position.coords.longitude);
+			$("#lat-product").val(position.coords.latitude);
+		});
+	});
 	var create_bar = $('.create-product-bar');
     var status = $('#status');
      $('form.create-album-form').ajaxForm({

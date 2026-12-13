@@ -7436,6 +7436,10 @@ function Wo_GetCommonUsers($args = array()) {
             $sub_sql .= " `city`  = '" . $wo['user']['city'] . "' ";
         }
     }
+    // BC: an empty profile has nothing to compare, the query below would be broken
+    if (empty($sub_sql)) {
+        return $data;
+    }
     $sub_sql2 = "";
     if ($before && is_numeric($before) && $before > 0) {
         $sub_sql2 = " AND `user_id` > '$before' ";

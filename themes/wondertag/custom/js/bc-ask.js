@@ -277,7 +277,7 @@
         var el = document.activeElement;
         return document.hidden || /video-call/.test(location.href) ||
             !!(el && (/^(INPUT|TEXTAREA|SELECT|IFRAME)$/.test(el.tagName) || el.isContentEditable)) ||
-            !!document.querySelector('.modal.show, .modal.in, .video-con, #re-calling-modal, #calling-modal, #re-talking-modal, #bc-update-popup, #bc-consent-modal, .bc-install-visible, .bc-ask, .lightbox-container, .story-container-large, body.side_open, .dropdown-menu.show');
+            !!document.querySelector('.modal.show, .modal.in, .video-con, #re-calling-modal, #calling-modal, #re-talking-modal, #bc-update-popup, #bc-consent-modal, .bc-install-visible, .bc-ask, .lightbox-container, .story-container-large, body.side_open, .dropdown-menu.show, #bc-mobile-profile-panel.open');
     }
     function offer() {
         if (!canNotify()) { return; }

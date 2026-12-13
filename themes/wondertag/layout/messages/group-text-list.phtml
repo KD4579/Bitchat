@@ -83,7 +83,7 @@ if (trim((string) ($bc_m['text'] ?? '')) === '' && empty($bc_m['media']) && empt
 						foreach ($wo['reactions_types'] as $key => $value) {
 							if ($value['status'] == 1) {
 					?>
-						<li class="valign reaction reaction-<?php echo $value['id'];?>" data-reaction="<?php echo $value['name'];?>" data-reaction-id="<?php echo $value['id'];?>" data-reaction-lang="<?php echo $value['name'];?>" title="<?php echo $value['name'];?>" data-post-id="<?php echo $wo['message']['id']; ?>" onclick="Wo_RegisterMessageReaction(this,'<?php echo($value['wowonder_small_icon']) ?>',<?php echo($value['is_html']) ?>);">
+						<li class="valign reaction reaction-<?php echo $value['id'];?>" data-reaction="<?php echo $value['name'];?>" data-reaction-id="<?php echo $value['id'];?>" data-reaction-lang="<?php echo $value['name'];?>" title="<?php echo $value['name'];?>" data-post-id="<?php echo $wo['message']['id']; ?>" onclick="Wo_RegisterMessageReaction(this,'<?php echo htmlspecialchars($value['wowonder_small_icon'], ENT_QUOTES, 'UTF-8') ?>',<?php echo($value['is_html']) ?>);">
 							<?php if (preg_match("/<[^<]+>/",$value['wowonder_icon'],$m)) {
 									echo($value['wowonder_icon']);
 								 }
