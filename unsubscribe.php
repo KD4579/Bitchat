@@ -28,7 +28,7 @@ if ($user) {
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         Wo_McSuppress($user['email'], 'unsubscribe', 'campaign ' . $cid);
         $e = mysqli_real_escape_string($sqlConnect, strtolower($user['email']));
-        mysqli_query($sqlConnect, "UPDATE " . T_MAIL_QUEUE . " SET status = 'skipped', error = 'unsubscribed' WHERE email = '{$e}' AND status = 'pending'");
+        mysqli_query($sqlConnect, "UPDATE " . T_MAIL_QUEUE . " SET status = 'skipped', error = 'unsubscribed' WHERE email = '{$e}' AND status IN ('pending','full')");
         $state = 'done';
         if (empty($_POST['confirm'])) {
             // One-click request from the mail client: no page needed

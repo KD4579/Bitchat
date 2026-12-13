@@ -4706,7 +4706,7 @@ if ($f == 'admin_setting' AND (Wo_IsAdmin() || Wo_IsModerator())) {
             // Campaigns may run side by side: the cron tick shares the daily cap between them.
             Wo_McSetStatus($id, $map[$s], $s == 'campaign_pause' ? 'Paused by admin' : ($s == 'campaign_cancel' ? 'Cancelled by admin' : ''));
             if ($s == 'campaign_cancel') {
-                mysqli_query($sqlConnect, "UPDATE " . T_MAIL_QUEUE . " SET status = 'skipped', error = 'campaign cancelled' WHERE campaign_id = {$id} AND status = 'pending'");
+                mysqli_query($sqlConnect, "UPDATE " . T_MAIL_QUEUE . " SET status = 'skipped', error = 'campaign cancelled' WHERE campaign_id = {$id} AND status IN ('pending','full')");
             }
             echo json_encode(array('status' => 200));
             exit();
@@ -4723,7 +4723,7 @@ if ($f == 'admin_setting' AND (Wo_IsAdmin() || Wo_IsModerator())) {
                 'status'     => 200,
                 'campaigns'  => $list,
                 'warmup'     => array(
-                    'day'        => $start ? intval(floor((strtotime('today') - $start) / 86400)) + 1 : 0,
+                    'day'        => $start ? intval(Wo_McConfig('campaign_ramp_step', 0)) + 1 : 0, // BC: step, not calendar day
                     'daily_cap'  => Wo_McDailyCap(),
                     'sent_today' => Wo_McSentSince(strtotime('today')),
                     'hour_cap'   => intval(Wo_McConfig('campaign_hour_cap')),

@@ -4,6 +4,7 @@
  *   0-59/5 * * * * cd /home/KamalDave/web/bitchat.live/public_html && /usr/bin/php tools/email-templates/bounce_sync.php >/dev/null 2>&1
  *
  * - Hard bounce for a non-existent mailbox  -> Wo_Mail_Suppression (never emailed again)
+ * - Full mailbox -> queue row 'full' with a later retry_at (tried again by Wo_McCronTick)
  * - Any permanent failure of a campaign email -> queue row 'bounced' (counts toward auto-pause)
  * - Temporary deferral (e.g. Gmail 421 rate limiting) -> queue row deferrals++ (auto-pause signal)
  *
@@ -15,6 +16,7 @@ if (PHP_SAPI !== 'cli') {
 }
 chdir(dirname(__DIR__, 2));
 require 'config.php';
+require 'assets/includes/functions_bc_mail_rules.php';
 $db = new mysqli($sql_db_host, $sql_db_user, $sql_db_pass, $sql_db_name);
 $db->set_charset('utf8mb4');
 
@@ -41,10 +43,7 @@ if ($r && ($row = $r->fetch_row()) && !empty($row[0])) {
     $from = strtolower($row[0]);
 }
 
-$hard = $soft = $policy = 0;
-$is_mailbox_gone = function ($msg) {
-    return (bool) preg_match('/\b5\.1\.[0-9]\b|\b5\.2\.1\b|user unknown|no such user|does not exist|unknown user|mailbox unavailable|invalid recipient|recipient address rejected|address rejected|mailbox not found|account.*disabled|unrouteable address|all relevant MX records point to non-existent hosts|no mx|Domain .* not found/i', $msg);
-};
+$hard = $soft = $policy = $full = 0;
 
 foreach ($files as $f) {
     list($path, $offset) = $f;
@@ -73,7 +72,18 @@ foreach ($files as $f) {
         $e = $db->real_escape_string($addr);
         $d = $db->real_escape_string($detail);
         if ($flag === '**') {
-            if ($is_mailbox_gone($rest)) {
+            $kind = Bc_McBounceKind($rest);
+            if ($kind == 'full') {
+                // Try again later; after the last try this campaign leaves the address alone
+                if (isset($campaign_ids[$msgid])) {
+                    $db->query("UPDATE Wo_Mail_Campaign_Queue SET status = IF(tries + 1 >= " . BC_MAIL_FULL_TRIES . ", 'skipped', 'full'), error = '{$d}',
+                                    retry_at = " . time() . " + IF(tries = 0, 7, 21) * 86400, tries = tries + 1
+                                WHERE email = '{$e}' AND status = 'sent' ORDER BY sent_at DESC LIMIT 1");
+                }
+                $full++;
+                continue;
+            }
+            if ($kind == 'dead') {
                 $db->query("INSERT INTO Wo_Mail_Suppression (email, reason, detail, time) VALUES ('{$e}', 'bounce', '{$d}', " . time() . ")
                             ON DUPLICATE KEY UPDATE detail = VALUES(detail)");
                 $hard++;
@@ -101,10 +111,10 @@ foreach ($files as $f) {
 if (end($files)[0] === $log) {
     $st['inode'] = $inode;
 }
-// keep 4 days of campaign message ids
-$cut = time() - 4 * 86400;
+// keep 8 days of campaign message ids: exim gives up on a full mailbox only after 4
+$cut = time() - 8 * 86400;
 $st['campaign_ids'] = array_filter($campaign_ids, function ($t) use ($cut) {
     return $t >= $cut;
 });
 file_put_contents($state, json_encode($st));
-echo date('c') . " hard=$hard policy=$policy deferred=$soft tracked=" . count($st['campaign_ids']) . "\n";
+echo date('c') . " hard=$hard full=$full policy=$policy deferred=$soft tracked=" . count($st['campaign_ids']) . "\n";
