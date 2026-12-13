@@ -2,5 +2,4 @@
 :root{--mono:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 html body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 button,select,input{font-family:inherit}
-.topbar .back{display:none}
-.topbar h1{text-transform:none}
+.topbar{display:none} /* the page around the game shows its name */
