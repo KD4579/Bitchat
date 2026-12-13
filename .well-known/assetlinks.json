@@ -1,0 +1,8 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "live.bitchat.app",
+    "sha256_cert_fingerprints": ["D1:17:28:F1:72:BE:33:52:6E:E5:AE:03:78:F4:4B:EC:6B:2B:52:C0:1D:61:EC:89:60:78:46:1E:C9:58:47:B7"]
+  }
+}]
