@@ -17,7 +17,9 @@ header('Access-Control-Allow-Methods: GET');
 header('Cache-Control: public, max-age=60');
 header_remove('Server');
 
-require_once('../../assets/init.php');
+// init.php loads its libraries relative to the site root (same as api/oauth/me.php)
+chdir(__DIR__ . '/../../');
+require_once('assets/init.php');
 
 // ── Rate limit: 60 req/min per IP ──────────────────────────────────────────
 function get_client_ip() {
