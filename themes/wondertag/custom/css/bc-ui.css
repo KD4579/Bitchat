@@ -1444,3 +1444,10 @@ html.bcx:not(#_bcx1):not(#_bcx2) .bc-ask-voice b:nth-child(3n) { animation-delay
 @keyframes bc-ask-wave { to { transform: scaleY(1); } }
 html.bcx:not(#_bcx1):not(#_bcx2) .bc-notify-row:not([hidden]) { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 14px 0; padding: 12px 16px; border-radius: var(--bcx-r-md); background: var(--bcx-sunken); }
 html.bcx:not(#_bcx1):not(#_bcx2) .bc-notify-row p { margin: 0; font-size: 15px; color: var(--bcx-text); }
+
+/* App update popup in the brand colours */
+html.bcx:not(#_bcx1):not(#_bcx2) .bc-upd-card { border-radius: var(--bcx-r-xl); background: var(--bcx-card); color: var(--bcx-text); }
+html.bcx:not(#_bcx1):not(#_bcx2) .bc-upd-icon { background: var(--bcx-grad); }
+html.bcx:not(#_bcx1):not(#_bcx2) .bc-upd-btn { border-radius: var(--bcx-r-md); background: var(--bcx-accent-strong); }
+html.bcx:not(#_bcx1):not(#_bcx2) .bc-upd-card p { color: var(--bcx-text-2); }
+html.bcx:not(#_bcx1):not(#_bcx2) .bc-upd-card p.bc-upd-news { color: var(--bcx-text); }

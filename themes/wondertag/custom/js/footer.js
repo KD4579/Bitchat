@@ -427,8 +427,9 @@ if (marketStrip) {
    here and the link in get-app.html. Everyone with an older app then gets the update popup.
    published:false hides the APK download and the update popup. */
 window.BC_APK = {
-    version: '1.0.4',
-    size: '2.5 MB',
+    version: '1.0.7',
+    size: '2.7 MB',
+    news: 'Alerts for new messages and followers, even when the app is closed.',
     published: true
 };
 window.BC_APK.url = '/download-app.php?v=' + window.BC_APK.version;
@@ -723,6 +724,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 '<div class="bc-upd-icon"><svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></div>' +
                 '<h3 id="bc-update-title">Update Bitchat</h3>' +
                 '<p class="bc-upd-lead">Version ' + apk.version + ' is ready. You have ' + match[1] + '.</p>' +
+                (apk.news ? '<p class="bc-upd-news"><strong>New:</strong> ' + apk.news + '</p>' : '') +
                 '<ol class="bc-upd-steps" hidden><li>Wait for the download to finish.</li><li>Pull down from the top of your screen and tap the Bitchat file.</li><li>Tap Install. If your phone asks, allow installing from this app.</li></ol>' +
                 '<p class="bc-upd-keep">Your account and messages stay the same.</p>' +
                 '<button type="button" class="bc-upd-btn">Update now</button>' +
@@ -734,6 +736,7 @@ document.addEventListener('DOMContentLoaded', function() {
             box.querySelector('.bc-upd-steps').hidden = false;
             box.querySelector('.bc-upd-lead').textContent = 'Downloading version ' + apk.version + '...';
             update.textContent = 'Download again';
+            if (box.querySelector('.bc-upd-news')) { box.querySelector('.bc-upd-news').remove(); }
             later.textContent = 'Close';
             window.location.href = apk.url;
         });
