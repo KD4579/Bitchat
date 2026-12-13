@@ -1683,3 +1683,9 @@ html.bcx:not(#_bcx1):not(#_bcx2) .wow_wallet_trans :is(td, th):nth-child(2) { mi
   html.bcx:not(#_bcx1):not(#_bcx2) table.bc-cards.bc-trans td:nth-child(2) { grid-area: 2 / 1 / 3 / 3; line-height: 1.4; }
   html.bcx:not(#_bcx1):not(#_bcx2) table.bc-cards.bc-trans td:nth-child(3) { grid-area: 3 / 1 / 4 / 3; font-size: 12.5px !important; opacity: .65; }
 }
+/* Soft row lines, labels stay whole, readable colours on the dark wallet boxes */
+html.bcx:not(#_bcx1):not(#_bcx2) table.bc-cards tr { border-color: rgba(128, 128, 140, .25) !important; }
+html.bcx:not(#_bcx1):not(#_bcx2) table.bc-cards td > span[style*="inline-block"] { white-space: nowrap; overflow-wrap: normal; word-break: normal; }
+html.bcx:not(#_bcx1):not(#_bcx2).bc-dark-mode .bc-fixdark :is([style*="color:#0369a1"], [style*="color:#3b82f6"]:not(button), [style*="color:#2563eb"], [style*="color:#1d4ed8"]) { color: #7cc4ff !important; }
+html.bcx:not(#_bcx1):not(#_bcx2).bc-dark-mode .bc-fixdark :is([style*="color:#92400e"], [style*="color:#a16207"], [style*="color:#ca8a04"], [style*="color:#78350f"], [style*="color:#78716c"]) { color: #f3c969 !important; }
+html.bcx:not(#_bcx1):not(#_bcx2).bc-dark-mode .bc-fixdark :is([style*="color:#15803d"], [style*="color:#16a34a"]) { color: #5fd98a !important; }
