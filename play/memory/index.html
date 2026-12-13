@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Memory Cards</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0a0a0a">
+<meta name="description" content="Memory Match: flip pairs of cards, remember positions, clear the board.">
+<link rel="icon" type="image/svg+xml" href="../favicon.svg">
+<link rel="stylesheet" href="../shared.css">
+<link rel="stylesheet" href="../manpage.css">
+<link rel="stylesheet" href="../soft.css">
+<style>
+  /* Board theme (moved from soft.css) */
+  body.g-memory .panel .mem { gap: 8px; }
+  body.g-memory .panel .mem .card {
+    background: linear-gradient(145deg, #3a4a6a, #4a3a6a);
+    border: none;
+    border-radius: 14px;
+    color: transparent;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.25);
+  }
+  body.g-memory .panel .mem .card:hover {
+    box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+  }
+  body.g-memory .panel .mem .card.flip,
+  body.g-memory .panel .mem .card.match {
+    background: var(--bg-2);
+    color: var(--fg);
+    box-shadow: 0 1px 4px rgba(0,0,0,0.2);
+  }
+  body.g-memory .panel .mem .card.match {
+    background: rgba(109,213,140,0.12);
+    border: 1px solid rgba(109,213,140,0.3);
+    box-shadow: 0 0 8px rgba(109,213,140,0.15);
+  }
+  .mem {
+    display: grid;
+    gap: 6px;
+    width: min(460px, 92vw);
+    margin: 0 auto;
+  }
+  /* Note: game.js uses `.card` for memory tiles; hub also uses `.card`.
+     Scoping to `.mem .card` avoids any cross-bleed. */
+  .mem .card {
+    aspect-ratio: 1;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: clamp(1.4rem, 6vw, 2rem);
+    cursor: pointer;
+    user-select: none;
+    transition: transform 0.15s, background 0.15s, border-color 0.15s;
+    min-height: 0;
+    padding: 0;
+  }
+  .mem .card:hover { background: var(--panel); }
+  .mem .card.flip { background: var(--panel); border-color: var(--border-hi); }
+  .mem .card.match { border-color: var(--accent-2); }
+  .mem .card .face { opacity: 0; transition: opacity 0.15s; }
+  .mem .card.flip .face, .mem .card.match .face { opacity: 1; }
+
+</style>
+<link rel="stylesheet" href="../bc.css">
+</head>
+<body class="g-memory">
+<main class="wrap">
+  <div class="topbar">
+    <h1>Memory Cards</h1>
+  </div>
+  <div class="panel">
+    <div class="row">
+      <p class="status" id="status" aria-live="polite">Flip two. Match all pairs.</p>
+      <p class="status">Moves: <span id="moves">0</span> · Time: <span id="time">0:00</span> · Best: <span id="best">-</span></p>
+      <button class="btn ghost tool-btn man-trigger" data-man="memory" data-man-title="Memory Cards" type="button">
+        <span class="q">?</span> rules
+      </button>
+    </div>
+    <div class="game-controls">
+      <div class="chips" id="chips" role="group" aria-label="Board size">
+        <button class="chip" data-diff="easy" type="button">Easy</button>
+        <button class="chip" data-diff="medium" type="button">Medium</button>
+        <button class="chip" data-diff="hard" type="button">Hard</button>
+      </div>
+    </div>
+    <div class="mem" id="board"></div>
+    <div class="toolbar">
+      <button class="btn primary" id="new-btn" type="button">↻ new game</button>
+    </div>
+  </div>
+</main>
+
+<template id="man-memory">
+  <h2>Name</h2>
+  <p>memory: flip pairs, clear the board, beat your best time.</p>
+
+  <h2>Rules</h2>
+  <ul>
+    <li>All cards start face-down. Each symbol appears exactly twice.</li>
+    <li>Flip two cards per turn. If they match, they stay up; otherwise they flip back.</li>
+    <li>Clear every pair to win.</li>
+  </ul>
+
+  <h2>Controls</h2>
+  <ul>
+    <li><strong>Tap / click</strong> a card to flip it.</li>
+    <li>The <code>Easy</code> / <code>Medium</code> / <code>Hard</code> chips pick a 4×4, 6×6 or 8×8 board; switching deals a new one.</li>
+    <li><code>↻ new game</code> shuffles a fresh board of the same size.</li>
+    <li>The stats line shows your <strong>Moves</strong> (pairs turned), the <strong>Time</strong> since your first flip, and your <strong>Best</strong> time for this size.</li>
+    <li><strong>Keyboard</strong>: Tab to the board, arrow keys move, Enter or Space flips a card.</li>
+  </ul>
+
+  <h2>Notes</h2>
+  <p class="muted">Best time is stored per board size on this device.</p>
+</template>
+
+<script defer src="../manpage.js"></script>
+<script defer src="../gamekit.js"></script>
+<script defer src="game.js"></script>
+<script>window.addEventListener("load", () => Manpage.autoOpen("memory"));</script>
+</body>
+</html>

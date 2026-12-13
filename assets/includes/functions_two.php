@@ -3552,7 +3552,7 @@ function Wo_ImportGamesFromFeed($provider = 'gamemonetize', $amount = 50, $sid =
             $games[] = array('name' => $item['title'], 'link' => $item['url'], 'thumb' => !empty($item['image']) ? $item['image'] : '');
         }
     } else {
-        $raw  = fetchDataFromURL('https://gamemonetize.com/rssfeed.php?format=json&category=All&type=html5&popularity=newest&company=All&amount=' . $amount);
+        $raw  = fetchDataFromURL('https://rss.gamemonetize.com/rssfeed.php?format=json&category=All&type=html5&popularity=newest&company=All&amount=' . $amount);
         $json = json_decode($raw, true);
         if (empty($json) || !is_array($json)) {
             $result['error'] = 'Could not read the GameMonetize feed.';

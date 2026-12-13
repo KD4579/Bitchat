@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tic Tac Toe</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0a0a0a">
+<meta name="description" content="Tic-Tac-Toe against an unbeatable minimax AI, or a friend on this device or online.">
+<link rel="icon" type="image/svg+xml" href="../favicon.svg">
+<link rel="stylesheet" href="../shared.css">
+<link rel="stylesheet" href="../manpage.css">
+<link rel="stylesheet" href="../soft.css">
+<style>
+  /* Board theme (moved from soft.css) */
+  body.g-tic-tac-toe .panel .board {
+    background: var(--bg);
+    border: none;
+    border-radius: 16px;
+    padding: 10px;
+    gap: 10px;
+  }
+  body.g-tic-tac-toe .panel .cell {
+    background: var(--bg-2);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    color: var(--fg);
+    font-weight: 700;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+  }
+  body.g-tic-tac-toe .panel .cell:hover:not([aria-disabled="true"]):not(.taken) {
+    background: var(--border);
+    border-color: var(--border-hi);
+  }
+  body.g-tic-tac-toe .panel .cell.x { color: var(--coral); }
+  body.g-tic-tac-toe .panel .cell.o { color: var(--teal); }
+  body.g-tic-tac-toe .panel .cell.win {
+    background: rgba(109,213,140,0.15);
+    border-color: rgba(109,213,140,0.4);
+  }
+  .board {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    grid-template-rows: repeat(3, 1fr);
+    gap: 6px;
+    width: min(360px, 90vw);
+    aspect-ratio: 1;
+    margin: 0 auto;
+  }
+  .cell {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    font-size: clamp(2rem, 10vw, 3.2rem);
+    font-weight: 700;
+    font-family: inherit;
+    cursor: pointer;
+    color: var(--fg);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    user-select: none;
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
+    transition: background 0.12s, border-color 0.12s;
+  }
+  .cell:hover:not(.taken):not([aria-disabled="true"]) { background: var(--panel); border-color: var(--border-hi); }
+  .cell[aria-disabled="true"] { cursor: default; opacity: 0.45; }
+  .cell.taken { cursor: default; }
+  .cell.x { color: var(--accent); }
+  .cell.o { color: var(--accent-2); }
+  .cell.win { border-color: var(--accent-2); background: rgba(138, 255, 193, 0.08); }
+</style>
+<link rel="stylesheet" href="../bc.css">
+</head>
+<body class="g-tic-tac-toe">
+<main class="wrap">
+  <div class="topbar">
+    <h1>Tic Tac Toe</h1>
+  </div>
+  <div class="panel">
+    <div class="row">
+      <p class="status" id="status" aria-live="polite">Your turn (X).</p>
+      <p class="status">Record: <span id="record">0 wins · 0 draws · 0 losses</span></p>
+      <button class="btn ghost tool-btn man-trigger" data-man="tic-tac-toe" data-man-title="Tic Tac Toe" type="button">
+        <span class="q">?</span> rules
+      </button>
+    </div>
+    <div class="game-controls">
+      <select id="mode" aria-label="Mode">
+        <option value="ai-x" selected>Play X (first) vs AI</option>
+        <option value="ai-o">Play O (second) vs AI</option>
+        <option value="local">2 players (this device)</option>
+      </select>
+    </div>
+    <div class="board" id="board" role="group" aria-label="Tic-tac-toe board"></div>
+    <div class="toolbar">
+      <button class="btn primary" id="new-btn" type="button">↻ new game</button>
+    </div>
+  </div>
+</main>
+
+<template id="man-tic-tac-toe">
+  <h2>Name</h2>
+  <p>tic-tac-toe: three in a row against an unbeatable AI.</p>
+
+  <h2>Synopsis</h2>
+  <p>Take turns marking cells on a 3×3 grid. First to line up three wins.</p>
+
+  <h2>Rules</h2>
+  <ul>
+    <li>You play <strong>X</strong> by default and move first; the AI plays <strong>O</strong>. Pick <code>Play O (second) vs AI</code> in the mode selector to let the AI open.</li>
+    <li>Win by getting three marks in a row, column, or diagonal.</li>
+    <li>If the grid fills with no winner, it's a <strong>draw</strong>.</li>
+  </ul>
+
+  <h2>Controls</h2>
+  <ul>
+    <li><strong>Tap / click</strong> any empty cell to place your mark.</li>
+    <li>The mode selector picks <code>Play X (first) vs AI</code>, <code>Play O (second) vs AI</code>, <code>2 players (this device)</code> or <code>Online with a friend</code>, and starts a new game; your choice is remembered.</li>
+    <li><strong>Online with a friend</strong>: send the invite link, paste back the reply code your friend gets, and play on two devices with no server. You host as X and move first. <code>↻ new game</code> restarts both boards; online games don't count toward the record.</li>
+    <li><code>↻ new game</code> resets the board.</li>
+    <li>The stats line shows your wins · draws · losses against the AI, kept on this device. Each finished game counts once.</li>
+    <li><strong>Keyboard</strong>: Tab to the board, arrow keys move, Enter or Space plays the square.</li>
+  </ul>
+
+  <h2>Notes</h2>
+  <p class="muted">The AI uses full-tree minimax, so perfect play will always draw. Aim for a tie.</p>
+</template>
+
+<script defer src="../manpage.js"></script>
+<script defer src="../gamekit.js"></script>
+<script defer src="../net.js"></script>
+<script defer src="game.js"></script>
+<script>window.addEventListener("load", () => Manpage.autoOpen("tic-tac-toe"));</script>
+</body>
+</html>

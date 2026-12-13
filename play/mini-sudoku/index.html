@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mini Sudoku</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0a0a0a">
+<meta name="description" content="Mini Sudoku: a 6×6 grid with 2×3 boxes. Three difficulties, daily puzzle, pencil marks.">
+<link rel="icon" type="image/svg+xml" href="../favicon.svg">
+<link rel="stylesheet" href="../shared.css">
+<link rel="stylesheet" href="../manpage.css">
+<link rel="stylesheet" href="../soft.css">
+<style>
+  .sk-grid {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    grid-template-rows: repeat(6, 1fr);
+    gap: 0;
+    width: min(420px, 92vw);
+    aspect-ratio: 1;
+    margin: 8px auto;
+    border: 2px solid var(--ink);
+    border-radius: 6px;
+    overflow: hidden;
+    background: var(--paper);
+  }
+  body.g-mini-sudoku .panel .sk-cell {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    border: 1px solid var(--rule);
+    background: var(--paper);
+    color: #24507a;
+    font-size: clamp(1.4rem, 6.5vw, 2rem);
+    font-weight: 500;
+    cursor: pointer;
+    user-select: none;
+  }
+  /* 2×3 boxes: thick lines under rows 2 and 4 and right of column 3. */
+  body.g-mini-sudoku .panel .sk-cell[data-r="1"], body.g-mini-sudoku .panel .sk-cell[data-r="3"] { border-bottom: 2px solid var(--ink); }
+  body.g-mini-sudoku .panel .sk-cell[data-c="2"] { border-right: 2px solid var(--ink); }
+  body.g-mini-sudoku .panel .sk-cell.given { background: var(--paper-given); color: var(--ink); font-weight: 700; }
+  body.g-mini-sudoku .panel .sk-cell.peer { background: var(--paper-hover); }
+  body.g-mini-sudoku .panel .sk-cell.same-num { background: #e8dcb0; }
+  body.g-mini-sudoku .panel .sk-cell.sel { background: var(--select); }
+  body.g-mini-sudoku .panel .sk-cell.conflict { color: var(--ink-error); }
+  .sk-cell .notes {
+    position: absolute;
+    inset: 3px;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    grid-template-rows: repeat(2, 1fr);
+    font-size: clamp(0.55rem, 2vw, 0.75rem);
+    color: var(--ink-soft);
+    pointer-events: none;
+  }
+  .sk-cell .notes span { display: flex; align-items: center; justify-content: center; }
+
+  .sk-pad {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 6px;
+    width: min(420px, 92vw);
+    margin: 8px auto 0;
+  }
+  body.g-mini-sudoku .panel .sk-pad button { min-width: 0; min-height: var(--tap); padding: 0; font-size: 1.05rem; }
+  body.g-mini-sudoku .panel .sk-pad button.done { opacity: 0.35; }
+  body.g-mini-sudoku .panel .sk-pad .pencil-on { color: var(--accent); border-color: var(--accent); }
+</style>
+<link rel="stylesheet" href="../bc.css">
+</head>
+<body class="g-mini-sudoku">
+<main class="wrap">
+  <div class="topbar">
+    <h1>Mini Sudoku</h1>
+  </div>
+  <div class="panel">
+    <div class="row">
+      <p class="status" id="status">Fill each row, column, and 2×3 box with 1-6.</p>
+      <p class="status">Time: <span id="time">0:00</span> · Best: <span id="best">-</span></p>
+      <button class="btn ghost tool-btn man-trigger" data-man="mini-sudoku" data-man-title="Mini Sudoku" type="button">
+        <span class="q">?</span> rules
+      </button>
+    </div>
+    <div class="game-controls">
+      <div class="chips" id="chips" role="group" aria-label="Difficulty">
+        <button class="chip" data-diff="easy" type="button">Easy</button>
+        <button class="chip" data-diff="medium" type="button">Medium</button>
+        <button class="chip" data-diff="hard" type="button">Hard</button>
+      </div>
+      <button class="btn ghost tool-btn" id="new-btn" type="button"><span class="glyph">↻</span> new</button>
+    </div>
+    <div class="sk-grid" id="board"></div>
+    <div class="sk-pad" id="pad"></div>
+    <div class="toolbar">
+      <button class="btn ghost tool-btn" id="undo-btn" type="button"><span class="glyph">↶</span> undo</button>
+      <button class="btn ghost tool-btn" id="reset-btn" type="button"><span class="glyph">↻</span> reset</button>
+    </div>
+  </div>
+</main>
+
+<template id="man-mini-sudoku">
+  <h2>Name</h2>
+  <p>mini-sudoku: 6×6 sudoku with 2×3 boxes.</p>
+
+  <h2>Rules</h2>
+  <ul>
+    <li>Fill every empty cell with a digit from <strong>1 to 6</strong>.</li>
+    <li>No digit may repeat in any <strong>row</strong>, any <strong>column</strong>, or any <strong>2×3 box</strong> (boxes are outlined in amber).</li>
+    <li>Pre-filled cells (dim) are fixed and can't be changed.</li>
+  </ul>
+
+  <h2>Controls</h2>
+  <ul>
+    <li><strong>Tap a cell</strong> to select it, then tap a number in the pad to place it.</li>
+    <li>Tap <code>✎ pencil</code> to toggle pencil-mark mode; number taps then toggle candidates instead of placing a value.</li>
+    <li><code>⌫</code> clears the selected cell.</li>
+    <li>Keyboard: arrow keys move, <span class="k">1</span>-<span class="k">6</span> place a digit, <span class="k">P</span> toggles pencil, <span class="k">Del</span>/<span class="k">Backspace</span> clears.</li>
+    <li><code>↶ undo</code> takes back one entry. <code>↻ reset</code> clears all your entries.</li>
+    <li><code>↻ new</code> generates a fresh puzzle at the current difficulty.</li>
+  </ul>
+
+  <h2>Difficulty</h2>
+  <ul>
+    <li><strong>Easy</strong>: ~22 clues given. <strong>Medium</strong>: ~18 clues. <strong>Hard</strong>: ~14 clues.</li>
+    <li>Every puzzle has exactly one solution.</li>
+  </ul>
+</template>
+
+<script defer src="../manpage.js"></script>
+<script defer src="../gamekit.js"></script>
+<script defer src="game.js"></script>
+</body>
+</html>

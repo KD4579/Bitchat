@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>2048</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0a0a0a">
+<meta name="description" content="2048: slide tiles and merge matching numbers to reach the 2048 tile.">
+<link rel="icon" type="image/svg+xml" href="../favicon.svg">
+<link rel="stylesheet" href="../shared.css">
+<link rel="stylesheet" href="../manpage.css">
+<link rel="stylesheet" href="../soft.css">
+<style>
+  /* Board theme (moved from soft.css) */
+  body.g-2048 .panel .board2048 {
+    background: var(--bg);
+    border: none;
+    border-radius: 16px;
+    padding: 10px;
+    gap: 10px;
+  }
+  body.g-2048 .panel .tile {
+    background: #2a2520;
+    border: none;
+    color: var(--muted);
+    border-radius: 12px;
+    font-weight: 700;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.2);
+  }
+  body.g-2048 .panel .t2    { background: #3a3428; color: #c8c0b0; }
+  body.g-2048 .panel .t4    { background: #4a4030; color: #d8d0c0; }
+  body.g-2048 .panel .t8    { background: #7a5528; color: #fff; }
+  body.g-2048 .panel .t16   { background: #a8632d; color: #fff; }
+  body.g-2048 .panel .t32   { background: #b8562d; color: #fff; }
+  body.g-2048 .panel .t64   { background: var(--coral); color: #111; }
+  body.g-2048 .panel .t128  {
+    background: #a08a20;
+    color: #111;
+    box-shadow: 0 0 16px rgba(160,138,32,0.4);
+  }
+  body.g-2048 .panel .t256  {
+    background: #c8a820;
+    color: #111;
+    box-shadow: 0 0 18px rgba(200,168,32,0.45);
+  }
+  body.g-2048 .panel .t512  {
+    background: var(--sun);
+    color: #1a1210;
+    box-shadow: 0 0 20px rgba(245,184,0,0.5);
+  }
+  body.g-2048 .panel .t1024 {
+    background: #e8a000;
+    color: #1a1210;
+    box-shadow: 0 0 24px rgba(232,160,0,0.5);
+    font-size: clamp(0.9rem, 4vw, 1.5rem);
+  }
+  body.g-2048 .panel .t2048 {
+    background: linear-gradient(145deg, #f5c800, #e8a000);
+    color: #1a1210;
+    box-shadow: 0 0 30px rgba(245,200,0,0.55);
+    font-size: clamp(0.9rem, 4vw, 1.5rem);
+  }
+  body.g-2048 .panel .t4096,
+  body.g-2048 .panel .t8192 {
+    background: var(--grape);
+    color: #111;
+    box-shadow: 0 0 26px rgba(167,139,250,0.45);
+    font-size: clamp(0.9rem, 4vw, 1.5rem);
+  }
+  .board2048 {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    grid-template-rows: repeat(4, 1fr);
+    gap: 8px;
+    background: var(--bg-2);
+    border: 1px solid var(--border);
+    padding: 8px;
+    border-radius: var(--r-md);
+    width: min(420px, 92vw);
+    margin: 8px auto 0;
+    aspect-ratio: 1;
+    touch-action: none;
+  }
+  .tile {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: var(--r-sm);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: clamp(1.1rem, 5vw, 1.8rem);
+    color: var(--fg);
+    user-select: none;
+    transition: background .1s, color .1s, border-color .1s;
+  }
+  /* Amber-scaled tile ramp */
+  .t2    { background: #1a1a17; color: var(--muted); }
+  .t4    { background: #1e1d18; color: var(--fg); }
+  .t8    { background: #2a2318; color: var(--warn); border-color: rgba(245,197,66,0.25); }
+  .t16   { background: #33271a; color: var(--warn); border-color: rgba(245,197,66,0.35); }
+  .t32   { background: #3d2b1d; color: var(--accent); border-color: rgba(245,197,66,0.45); }
+  .t64   { background: #4a3320; color: var(--accent); border-color: rgba(245,197,66,0.55); }
+  .t128  { background: #2a3a28; color: var(--accent-2); border-color: rgba(138,255,193,0.35); }
+  .t256  { background: #2d4a34; color: var(--accent-2); border-color: rgba(138,255,193,0.45); }
+  .t512  { background: #335a3c; color: var(--accent-2); border-color: rgba(138,255,193,0.55); }
+  .t1024 { background: #3a6a45; color: #0a0a0a; border-color: var(--accent-2); font-size: clamp(0.9rem, 4vw, 1.5rem); }
+  .t2048 { background: var(--accent-2); color: #0a0a0a; border-color: var(--accent-2); font-size: clamp(0.9rem, 4vw, 1.5rem); box-shadow: 0 0 24px rgba(138,255,193,0.35); }
+  .t4096, .t8192 { background: var(--accent); color: #0a0a0a; border-color: var(--accent); font-size: clamp(0.9rem, 4vw, 1.5rem); }
+  @keyframes pop { 0% { transform: scale(1); } 40% { transform: scale(1.12); } 100% { transform: scale(1); } }
+  .tile.merged { animation: pop 0.18s ease-out; }
+  .hint-2048 { margin: 12px 0 0; text-align: center; color: var(--muted); font-size: var(--fs-xs); }
+</style>
+<link rel="stylesheet" href="../bc.css">
+</head>
+<body class="g-2048">
+<main class="wrap">
+  <div class="topbar">
+    <h1>2048</h1>
+  </div>
+  <div class="panel">
+    <div class="row">
+      <p class="status" id="status" aria-live="polite">Slide tiles. Merge to 2048.</p>
+      <p class="status">Score: <span class="hot" id="score">0</span> · Best: <span id="best">0</span> · Top tile: <span id="top">-</span></p>
+      <button class="btn ghost tool-btn man-trigger" data-man="2048" data-man-title="2048" type="button">
+        <span class="q">?</span> rules
+      </button>
+    </div>
+    <div class="board2048" id="board" role="group" aria-label="2048 game board" aria-live="polite"></div>
+    <p class="hint-2048"><span class="kbd">↑ ← ↓ →</span> or <span class="kbd">W A S D</span> · swipe on touch screens</p>
+    <div class="toolbar">
+      <button class="btn primary" id="new-btn" type="button">↻ new game</button>
+    </div>
+  </div>
+</main>
+
+<template id="man-2048">
+  <h2>Name</h2>
+  <p>2048: slide numbered tiles, merge matching pairs, reach <strong>2048</strong>.</p>
+
+  <h2>Rules</h2>
+  <ul>
+    <li>Every move slides <strong>all</strong> tiles as far as they can go in that direction.</li>
+    <li>When two tiles of the same value collide, they merge into one tile of double the value.</li>
+    <li>A new <code>2</code> (or occasionally a <code>4</code>) appears in a random empty cell after each move.</li>
+    <li>You win when a <code>2048</code> tile is created. Keep going for higher scores.</li>
+    <li>You lose when the board is full and no moves are possible.</li>
+  </ul>
+
+  <h2>Controls</h2>
+  <ul>
+    <li><strong>Swipe</strong> up/down/left/right on the board (mobile).</li>
+    <li>Keyboard: <span class="k">↑</span> <span class="k">↓</span> <span class="k">←</span> <span class="k">→</span> or <span class="k">W</span> <span class="k">A</span> <span class="k">S</span> <span class="k">D</span>.</li>
+    <li><code>↻ new game</code> in the toolbar starts a fresh board.</li>
+    <li>The stats line shows your <strong>Score</strong>, your <strong>Best</strong> score and the <strong>Top tile</strong> you have ever reached; best and top tile are kept on this device.</li>
+  </ul>
+
+  <h2>Strategy</h2>
+  <p class="muted">Pick one corner and keep your largest tile parked there. Never break the ramp.</p>
+</template>
+
+<script defer src="../manpage.js"></script>
+<script defer src="../gamekit.js"></script>
+<script defer src="game.js"></script>
+<script>window.addEventListener("load", () => Manpage.autoOpen("2048"));</script>
+</body>
+</html>

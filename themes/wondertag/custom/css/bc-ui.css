@@ -1639,3 +1639,20 @@ html.bcx:not(#_bcx1):not(#_bcx2) .tag_create_story .bc-story-colors, html.bcx:no
   html.bcx:not(#_bcx1):not(#_bcx2) .g-recaptcha > div { transform: scale(.79) !important; transform-origin: 0 0; }
   html.bcx:not(#_bcx1):not(#_bcx2) .g-recaptcha { height: 64px; }
 }
+
+/* ===== 14. Games ===== */
+html.bcx:not(#_bcx1):not(#_bcx2) .bc-game { padding: 0; overflow: hidden; background: #1a1715; color: #fff; }
+html.bcx:not(#_bcx1):not(#_bcx2) .bc-game-bar { display: flex; align-items: center; gap: 6px; height: 48px; padding: 0 6px; background: #14110f; color: #fff; }
+html.bcx:not(#_bcx1):not(#_bcx2) .bc-game-bar b { flex: 1; min-width: 0; font-size: 16px; }
+html.bcx:not(#_bcx1):not(#_bcx2) .bc-game-btn { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 12px; background: transparent; color: #fff; }
+html.bcx:not(#_bcx1):not(#_bcx2) .bc-game-btn .out, html.bcx:not(#_bcx1):not(#_bcx2) .bc-game-full .bc-game-btn .in { display: none; }
+html.bcx:not(#_bcx1):not(#_bcx2) .bc-game-full .bc-game-btn .out { display: inline; }
+html.bcx:not(#_bcx1):not(#_bcx2) .bc-game .tag_game_play { display: block; width: 100%; height: calc(100vh - 180px); min-height: 480px; border: 0; }
+html.bcx:not(#_bcx1):not(#_bcx2) .bc-game.bc-game-full { position: fixed; inset: 0; z-index: 100000; margin: 0 !important; border-radius: 0; display: flex; flex-direction: column; }
+html.bcx:not(#_bcx1):not(#_bcx2) .bc-game.bc-game-full .tag_game_play { flex: 1; height: auto; min-height: 0; }
+@media (max-width: 768px) {
+  html.bcx:not(#_bcx1):not(#_bcx2) .bc-game .tag_game_play { height: calc(100vh - 240px); height: calc(100dvh - 240px); min-height: 460px; }
+  html.bcx:not(#_bcx1):not(#_bcx2) .bc-game.bc-game-own .tag_game_play { min-height: 690px; }
+  html.bcx:not(#_bcx1):not(#_bcx2) .bc-game.bc-game-own.bc-game-full .tag_game_play { min-height: 0; }
+  html.bcx:not(#_bcx1):not(#_bcx2) .wow_games > [id^="game_"], html.bcx:not(#_bcx1):not(#_bcx2) .wow_games > .col-sm-12 { flex: 0 0 50%; max-width: 50%; }
+}

@@ -1,7 +1,37 @@
+<?php
+// BC: "play/..." links are the built-in games served from this site; anything else is an outside game.
+$bc_src = $wo['game']['game_link'];
+$bc_own = strpos($bc_src, 'play/') === 0;
+if ($bc_own) {
+	$bc_src = $wo['config']['site_url'] . '/' . $bc_src . '?v=' . (int) @filemtime($bc_src);
+}
+?>
 <div class="page-margin tag_play_game_page">
 	<div class="container-fluid tag_cont_fluid">
-		<div class="wow_content p15">
-			<iframe src="<?php echo htmlspecialchars($wo['game']['game_link']);?>" class="tag_game_play" style="border:none;width:100%;height:85vh;min-height:520px;" allow="fullscreen; autoplay; gamepad; accelerometer; gyroscope" allowfullscreen scrolling="no"></iframe>
+		<div class="wow_content bc-game<?php echo $bc_own ? ' bc-game-own' : '';?>" id="bc_game">
+			<div class="bc-game-bar">
+				<a class="bc-game-btn" href="<?php echo Wo_SeoLink('index.php?link1=new-game');?>" data-ajax="?link1=new-game" aria-label="<?php echo $wo['lang']['games'];?>"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></a>
+				<b class="truncate"><?php echo $wo['game']['game_name'];?></b>
+				<button type="button" class="bc-game-btn" id="bc_game_full" aria-label="Full screen"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path class="in" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path class="out" d="M6 6l12 12M18 6L6 18"/></svg></button>
+			</div>
+			<iframe src="<?php echo htmlspecialchars($bc_src);?>" class="tag_game_play" title="<?php echo $wo['game']['game_name'];?>" <?php if (!$bc_own) { /* adverts inside outside games may open a new tab, but never replace this page */ ?>sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-pointer-lock allow-orientation-lock allow-presentation"<?php } ?> allow="fullscreen; autoplay; gamepad; accelerometer; gyroscope" allowfullscreen></iframe>
 		</div>
 	</div>
 </div>
+<script>
+(function () {
+	var box = document.getElementById('bc_game'), btn = document.getElementById('bc_game_full');
+	if (!box || !btn) return;
+	btn.onclick = function () {
+		var on = box.classList.toggle('bc-game-full');
+		btn.setAttribute('aria-label', on ? 'Close full screen' : 'Full screen');
+		try {
+			var p = on ? box.requestFullscreen && box.requestFullscreen() : document.fullscreenElement && document.exitFullscreen();
+			if (p && p.catch) p.catch(function () {});
+		} catch (e) {}
+	};
+	box.onfullscreenchange = function () {
+		if (!document.fullscreenElement) box.classList.remove('bc-game-full');
+	};
+})();
+</script>
