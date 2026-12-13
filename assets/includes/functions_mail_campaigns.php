@@ -15,6 +15,8 @@
  * (created by tools/email-templates/migrate_campaigns.php).
  */
 
+require_once __DIR__ . '/functions_bc_mail_rules.php'; // BC: who, in which order, how fast
+
 define('T_MAIL_CAMPAIGNS', 'Wo_Mail_Campaigns');
 define('T_MAIL_QUEUE', 'Wo_Mail_Campaign_Queue');
 define('T_MAIL_SUPPRESSION', 'Wo_Mail_Suppression');
@@ -340,6 +342,10 @@ function Wo_McCreateCampaign($data) {
             SELECT email, MAX(priority) keep_p FROM " . T_MAIL_QUEUE . " WHERE campaign_id = {$cid} GROUP BY email HAVING COUNT(*) > 1
         ) d ON d.email = q.email SET q.status = 'skipped', q.error = 'duplicate address'
         WHERE q.campaign_id = {$cid} AND q.priority < d.keep_p");
+    if ($bonus > 0) {
+        $total -= Bc_McSkipPresent($cid); // BC: they are here already
+    }
+    Bc_McPrioritise($cid); // BC: most active people first
     mysqli_query($sqlConnect, "UPDATE " . T_MAIL_CAMPAIGNS . " SET `total` = " . intval($total) . " WHERE id = {$cid}");
     return array('id' => $cid, 'total' => $total);
 }
@@ -359,7 +365,7 @@ function Wo_McCampaignStats($id) {
     global $sqlConnect;
     $id = intval($id);
     $r = mysqli_query($sqlConnect, "SELECT status, COUNT(*) n FROM " . T_MAIL_QUEUE . " WHERE campaign_id = {$id} GROUP BY status");
-    $s = array('pending' => 0, 'sent' => 0, 'failed' => 0, 'bounced' => 0, 'skipped' => 0);
+    $s = array('pending' => 0, 'sent' => 0, 'failed' => 0, 'bounced' => 0, 'skipped' => 0, 'full' => 0);
     while ($r && ($row = mysqli_fetch_assoc($r))) {
         $s[$row['status']] = intval($row['n']);
     }
@@ -381,16 +387,13 @@ function Wo_McCampaignStats($id) {
 /* ---------------------------------------------------------------- sending */
 
 /**
- * Domain warm-up: daily cap by day index since the first campaign email.
+ * Domain warm-up: daily cap by step; Bc_McRampTick() moves the step once a day.
  * Slow ramp (2026-12-08): the first fast ramp landed in Gmail spam, so this
  * takes ~2 weeks to reach 1,000/day and then grows 10% a day.
  */
 function Wo_McDailyCap() {
-    $start = intval(Wo_McConfig('campaign_warmup_start'));
-    $day   = $start > 0 ? max(0, intval(floor((strtotime('today') - $start) / 86400))) : 0;
-    $ramp  = array(30, 40, 55, 75, 100, 130, 170, 220, 280, 350, 450, 550, 700, 850, 1000);
-    $cap   = $day < count($ramp) ? $ramp[$day] : intval(round(1000 * pow(1.10, $day - count($ramp) + 1)));
-    return min($cap, intval(Wo_McConfig('campaign_daily_max')));
+    return min(Bc_McRampCap(intval(Wo_McConfig('campaign_ramp_step', 0))), // BC: goes up only after a good day
+         intval(Wo_McConfig('campaign_daily_max')));
 }
 
 /** Minimum days between two campaign emails to the same address. */
@@ -398,7 +401,7 @@ define('MC_RECIPIENT_GAP_DAYS', 7);
 
 function Wo_McSentSince($since) {
     global $sqlConnect;
-    $r = mysqli_query($sqlConnect, "SELECT COUNT(*) c FROM " . T_MAIL_QUEUE . " WHERE status IN ('sent','bounced') AND sent_at >= " . intval($since));
+    $r = mysqli_query($sqlConnect, "SELECT COUNT(*) c FROM " . T_MAIL_QUEUE . " WHERE status IN ('sent','bounced','full') AND sent_at >= " . intval($since));
     return $r ? intval(mysqli_fetch_assoc($r)['c']) : 0;
 }
 
@@ -440,7 +443,7 @@ function Wo_McHealthCheck($cid) {
     $bad = intval($r['b']) + intval($r['f']);
     if ($n < 50) {
         // Small sample: one stray bounce is noise; only stop on a clear problem.
-        if ($bad >= 3) {
+        if ($bad >= 4) {
             Wo_McSetStatus($cid, 'paused', sprintf('Auto-paused: %d bounces/failures in the first %d emails', $bad, $n));
             return false;
         }
@@ -448,7 +451,7 @@ function Wo_McHealthCheck($cid) {
     }
     $bounce = $bad / $n;
     $defer  = intval($r['d']) / $n;
-    if ($bounce > 0.02 && $bad >= 3) {
+    if ($bounce > 0.05 && $bad >= 4) { // BC: from 2% Bc_McNextStep() holds or lowers the daily number
         Wo_McSetStatus($cid, 'paused', sprintf('Auto-paused: %.1f%% bounces/failures in the last %d emails', $bounce * 100, $n));
         return false;
     }
@@ -479,6 +482,7 @@ function Wo_McCronTick() {
     if (!Wo_McHealthCheck($cid)) {
         return 0;
     }
+    Bc_McRampTick(); // BC
     $allow = Wo_McBatchAllowance();
     if ($allow <= 0) {
         return 0;
@@ -486,14 +490,14 @@ function Wo_McCronTick() {
     // Skip (for now) anyone who got another campaign email recently; they stay pending.
     $gap_since = time() - MC_RECIPIENT_GAP_DAYS * 86400;
     $q = mysqli_query($sqlConnect, "SELECT q.id qid, u.user_id, u.username, u.first_name, u.last_name, q.email,
-               u.banned, u.emailNotification
+               u.banned, u.emailNotification, u.lastseen, u.src
         FROM " . T_MAIL_QUEUE . " q JOIN " . T_USERS . " u ON u.user_id = q.user_id
-        WHERE q.campaign_id = {$cid} AND q.status = 'pending'
+        WHERE q.campaign_id = {$cid} AND (q.status = 'pending' OR (q.status = 'full' AND q.retry_at < " . time() . "))
           AND NOT EXISTS (SELECT 1 FROM " . T_MAIL_QUEUE . " r WHERE r.email = q.email AND r.campaign_id <> {$cid}
-                          AND r.status IN ('sent','sending','bounced') AND r.sent_at > {$gap_since})
+                          AND r.status IN ('sent','sending','bounced','full') AND r.sent_at > {$gap_since})
         ORDER BY q.priority DESC LIMIT {$allow}");
     if (!$q || !mysqli_num_rows($q)) {
-        $pending = mysqli_fetch_assoc(mysqli_query($sqlConnect, "SELECT COUNT(*) c FROM " . T_MAIL_QUEUE . " WHERE campaign_id = {$cid} AND status = 'pending'"));
+        $pending = mysqli_fetch_assoc(mysqli_query($sqlConnect, "SELECT COUNT(*) c FROM " . T_MAIL_QUEUE . " WHERE campaign_id = {$cid} AND status IN ('pending','full')"));
         if (intval($pending['c']) === 0) {
             Wo_McSetStatus($cid, 'done', 'All emails sent');
         }
@@ -511,8 +515,13 @@ function Wo_McCronTick() {
             mysqli_query($sqlConnect, "UPDATE " . T_MAIL_QUEUE . " SET status = 'skipped', error = 'opted out or suppressed' WHERE id = {$qid}");
             continue;
         }
+        $why = Bc_McSkipReason($campaign, $row); // BC: fake address, or already active again
+        if ($why != '') {
+            mysqli_query($sqlConnect, "UPDATE " . T_MAIL_QUEUE . " SET status = 'skipped', error = '" . mysqli_real_escape_string($sqlConnect, $why) . "' WHERE id = {$qid}");
+            continue;
+        }
         // Claim the row first so an overlapping run can never send it twice
-        mysqli_query($sqlConnect, "UPDATE " . T_MAIL_QUEUE . " SET status = 'sending', sent_at = " . time() . " WHERE id = {$qid} AND status = 'pending'");
+        mysqli_query($sqlConnect, "UPDATE " . T_MAIL_QUEUE . " SET status = 'sending', sent_at = " . time() . " WHERE id = {$qid} AND status IN ('pending','full')");
         if (mysqli_affected_rows($sqlConnect) !== 1) {
             continue;
         }
@@ -527,7 +536,7 @@ function Wo_McCronTick() {
         usleep(400000); // ~2.5 msg/s max, gentle on the local MTA
     }
     mysqli_query($sqlConnect, "UPDATE " . T_MAIL_CAMPAIGNS . " c SET
-        c.sent = (SELECT COUNT(*) FROM " . T_MAIL_QUEUE . " WHERE campaign_id = {$cid} AND status IN ('sent','bounced')),
+        c.sent = (SELECT COUNT(*) FROM " . T_MAIL_QUEUE . " WHERE campaign_id = {$cid} AND status IN ('sent','bounced','full')),
         c.failed = (SELECT COUNT(*) FROM " . T_MAIL_QUEUE . " WHERE campaign_id = {$cid} AND status IN ('failed','bounced'))
         WHERE c.id = {$cid}");
     return $sent;
