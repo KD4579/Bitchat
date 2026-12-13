@@ -406,12 +406,17 @@ if (mysqli_query($wo['sqlConnect'], "DESCRIBE `wondertage_settings`" )) {
 					});
 					save();
 					if (!OneSignal.Notifications.isPushSupported()) { return; }
+					/* Signs this browser up. optIn() alone does not: only requestPermission() creates the subscription. */
+					function signUp() {
+						OneSignal.Notifications.requestPermission().then(function () { return OneSignal.User.PushSubscription.optIn(); }).catch(function () {});
+					}
 					async function turnOn() {
-						await OneSignal.User.PushSubscription.optIn();
-						return OneSignal.Notifications.permission;
+						var allowed = (await Notification.requestPermission()) === 'granted';
+						if (allowed) { signUp(); }
+						return allowed;
 					}
 					/* Allowed in this browser earlier, but never signed up for push */
-					if (OneSignal.Notifications.permission && !OneSignal.User.PushSubscription.optedIn) { await turnOn(); }
+					if (Notification.permission === 'granted' && !OneSignal.User.PushSubscription.id) { signUp(); }
 					BcAsk.setTurnOn(turnOn);
 					<?php if ($wo['page'] != 'setting') { ?>BcAsk.offerNotify(8000);<?php } ?>
 
