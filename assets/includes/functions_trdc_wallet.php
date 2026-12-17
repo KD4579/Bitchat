@@ -236,6 +236,9 @@ function Bc_WithdrawalRiskCheck($userId, $amount, $address) {
         return array('score' => 1, 'flags' => array('Account not found'));
     }
     $joined = intval($u['joined']);
+    if (function_exists('Wo_GetGhostAccounts') && in_array($userId, Wo_GetGhostAccounts(), true)) {
+        $flags[] = 'Bitchat system (ghost) account: should never withdraw';
+    }
 
     if ($cfg['min_account_days'] > 0 && $joined > 0 && ($now - $joined) < $cfg['min_account_days'] * 86400) {
         $flags[] = 'New account: joined ' . max(0, floor(($now - $joined) / 86400)) . ' day(s) ago (rule: under ' . $cfg['min_account_days'] . ' days)';
@@ -298,7 +301,10 @@ function Bc_SweepBalanceToWallet($limit = 500) {
     global $sqlConnect;
     $limit = max(1, intval($limit));
     $moved = 0;
-    $q = mysqli_query($sqlConnect, "SELECT user_id FROM " . T_USERS . " WHERE CAST(balance AS DECIMAL(30,8)) > 0 LIMIT {$limit}");
+    // Ghost (system) accounts are left out: their BIT came from automatic reactions
+    $ghosts = function_exists('Wo_GetGhostAccounts') ? Wo_GetGhostAccounts() : array();
+    $skip   = empty($ghosts) ? '' : ' AND user_id NOT IN (' . implode(',', array_map('intval', $ghosts)) . ')';
+    $q = mysqli_query($sqlConnect, "SELECT user_id FROM " . T_USERS . " WHERE CAST(balance AS DECIMAL(30,8)) > 0{$skip} LIMIT {$limit}");
     if (!$q) {
         return 0;
     }

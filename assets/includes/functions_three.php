@@ -28,6 +28,10 @@ function Wo_RegisterPoint($post_id, $type, $action = '+', $user_id = 0) {
             return false;
         }
     }
+    // BC 2026-12-18: Bitchat's own ghost (auto-engagement) accounts never earn BIT/TRDC
+    if (function_exists('Wo_GetGhostAccounts') && in_array(intval($user_id), Wo_GetGhostAccounts(), true)) {
+        return false;
+    }
     if (empty($wo["user"]["point_day_expire"])) {
         $today_end = strtotime(date('M') . " " . date('d') . ", " . date('Y') . " 11:59pm");
         $db->where('user_id', $user_id)->update(T_USERS, array(
