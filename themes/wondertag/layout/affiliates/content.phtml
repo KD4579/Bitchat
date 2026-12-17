@@ -2,6 +2,7 @@
 // Sign-up reward comes from the Reward Engine (Admin > TRDC Rewards > Referral Signup)
 $_ref_cfg        = function_exists('Wo_GetRewardConfig') ? Wo_GetRewardConfig('referral_signup') : false;
 $_ref_signup     = ($_ref_cfg && !empty($_ref_cfg['enabled'])) ? floatval($_ref_cfg['reward_amount']) : 0;
+if (function_exists('Bc_ScaleReward')) { $_ref_signup = Bc_ScaleReward($_ref_signup); } // follows the auto BIT rate
 $_ref_signup_txt = rtrim(rtrim(number_format($_ref_signup, 2), '0'), '.');
 $_ref_max_day    = $_ref_cfg ? intval($_ref_cfg['max_per_day']) : 0;
 ?>

@@ -136,7 +136,17 @@ function Wo_AwardTRDC($userId, $amount, $reason, $milestoneType, $postId = 0) {
     $rewardsTable  = T_TRDC_REWARDS;
     $now           = time();
 
+    // BC 2026-12-18: reward amounts are set at the reference BIT rate; with the automatic rate on
+    // they follow the TRDC price so each reward keeps the same dollar value.
+    if (function_exists('Bc_ScaleReward')) {
+        $amount = Bc_ScaleReward($amount);
+    }
     if ($userId <= 0 || $amount <= 0) return false;
+
+    // Ghost (auto-engagement) accounts never earn
+    if (function_exists('Wo_GetGhostAccounts') && in_array($userId, Wo_GetGhostAccounts(), true)) {
+        return false;
+    }
 
     // Skip fake/generated users
     $srcCheck = mysqli_query($sqlConnect, "SELECT src FROM " . T_USERS . " WHERE user_id = {$userId} LIMIT 1");
@@ -158,7 +168,7 @@ function Wo_AwardTRDC($userId, $amount, $reason, $milestoneType, $postId = 0) {
     }
 
     // Update wallet balance
-    mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET wallet = wallet + {$amount} WHERE user_id = {$userId}");
+    mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET wallet = ROUND(CAST(wallet AS DECIMAL(30,8)) + " . sprintf('%.8F', $amount) . ", 8) WHERE user_id = {$userId}");
 
     // Clear user cache
     cache($userId, 'users', 'delete');

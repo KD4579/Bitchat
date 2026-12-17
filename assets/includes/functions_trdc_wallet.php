@@ -329,3 +329,115 @@ function Bc_SweepBalanceToWallet($limit = 500) {
     }
     return $moved;
 }
+
+// +------------------------------------------------------------------------+
+// | Automatic BIT rate (2026-12-18)
+// | Keeps 1 BIT worth a fixed USD amount: BIT per TRDC = avg TRDC price / BIT USD target.
+// | Hourly price samples; the rate is reset once a day from the 24h average, moving at most
+// | bit_rate_max_change_pct per day, inside [bit_rate_min, bit_rate_max]. Only future earnings
+// | change. Fixed TRDC rewards scale by bit_rate_reference / current rate while auto is on.
+// +------------------------------------------------------------------------+
+
+function Bc_BitRateConfig() {
+    global $wo;
+    return array(
+        'auto'       => (($wo['config']['bit_auto_rate'] ?? '0') == '1'),
+        'usd_target' => max(0, floatval($wo['config']['bit_usd_target'] ?? 0.000001)),
+        'min'        => max(1, floatval($wo['config']['bit_rate_min'] ?? 10)),
+        'max'        => max(1, floatval($wo['config']['bit_rate_max'] ?? 100000)),
+        'max_change' => max(1, min(100, floatval($wo['config']['bit_rate_max_change_pct'] ?? 25))),
+        'reference'  => max(0, floatval($wo['config']['bit_rate_reference'] ?? 100)),
+        'current'    => max(0, floatval($wo['config']['dollar_to_point_cost'] ?? 100)),
+    );
+}
+
+/** Factor applied to fixed TRDC rewards: 1 when auto rate is off. */
+function Bc_RewardScale() {
+    $c = Bc_BitRateConfig();
+    if (!$c['auto'] || $c['reference'] <= 0 || $c['current'] <= 0) {
+        return 1.0;
+    }
+    return $c['reference'] / $c['current'];
+}
+
+/** A fixed reward (set at the reference rate) in TRDC at today's rate. */
+function Bc_ScaleReward($amount) {
+    return round(floatval($amount) * Bc_RewardScale(), 4);
+}
+
+/** Round to 2 significant figures: 103 -> 100, 127 -> 130, 1540 -> 1500. */
+function Bc_RoundNice($x) {
+    if ($x <= 0) {
+        return 0;
+    }
+    $p = pow(10, floor(log10($x)) - 1);
+    return round($x / $p) * $p;
+}
+
+function Bc_BitRateAverage($hours = 24) {
+    global $sqlConnect;
+    $q = mysqli_query($sqlConnect, "SELECT AVG(price) AS avg_price, COUNT(*) AS n FROM Wo_TRDC_Price_Samples WHERE created_at >= " . (time() - intval($hours) * 3600));
+    $r = $q ? mysqli_fetch_assoc($q) : null;
+    return array('avg' => floatval($r['avg_price'] ?? 0), 'samples' => intval($r['n'] ?? 0));
+}
+
+/**
+ * Work out tomorrow's rate from an average price. Pure: no database writes.
+ * Returns array('rate' => new rate, 'target' => unclamped target, 'note' => why it differs).
+ */
+function Bc_BitRateNext($current, $avgPrice, array $c) {
+    $target = $avgPrice / $c['usd_target'];
+    $lo = $current * (1 - $c['max_change'] / 100);
+    $hi = $current * (1 + $c['max_change'] / 100);
+    $note = '';
+    $rate = Bc_RoundNice($target);
+    if ($rate < $lo || $rate > $hi) {
+        $rate = max($lo, min($hi, $rate));
+        $note = 'limited to ' . $c['max_change'] . '% a day';
+    }
+    if ($rate < $c['min'] || $rate > $c['max']) {
+        $rate = max($c['min'], min($c['max'], $rate));
+        $note = 'held inside the floor/ceiling';
+    }
+    return array('rate' => round($rate, 2), 'target' => $target, 'note' => $note);
+}
+
+/** Cron: record an hourly price; once a day set the new rate. Returns a short status line. */
+function Bc_BitRateCron() {
+    global $sqlConnect;
+    $now = time();
+    $last = mysqli_query($sqlConnect, "SELECT MAX(created_at) AS t FROM Wo_TRDC_Price_Samples");
+    $lastT = $last ? intval(mysqli_fetch_assoc($last)['t']) : 0;
+    if ($now - $lastT >= 3300) {
+        $info = Bc_GetTrdcPriceInfo();
+        $p = floatval($info['price'] ?? 0);
+        if ($p > 0 && empty($info['stale'])) {
+            mysqli_query($sqlConnect, "INSERT INTO Wo_TRDC_Price_Samples (price, source, created_at) VALUES (" . sprintf('%.12F', $p) . ", '" . mysqli_real_escape_string($sqlConnect, (string) ($info['source'] ?? '')) . "', {$now})");
+        }
+        mysqli_query($sqlConnect, "DELETE FROM Wo_TRDC_Price_Samples WHERE created_at < " . ($now - 90 * 86400));
+    }
+    $c = Bc_BitRateConfig();
+    if (!$c['auto'] || $c['usd_target'] <= 0) {
+        return 'auto rate off';
+    }
+    $lu = mysqli_query($sqlConnect, "SELECT value FROM " . T_CONFIG . " WHERE name = 'bit_rate_last_update'");
+    $lastUpdate = $lu ? intval(mysqli_fetch_assoc($lu)['value'] ?? 0) : 0;
+    if ($now - $lastUpdate < 86100) {
+        return 'not due';
+    }
+    $avg = Bc_BitRateAverage(24);
+    if ($avg['samples'] < 12 || $avg['avg'] <= 0) {
+        return 'waiting for price samples (' . $avg['samples'] . '/12)';
+    }
+    $cur = $c['current'] > 0 ? $c['current'] : 100;
+    $next = Bc_BitRateNext($cur, $avg['avg'], $c);
+    mysqli_query($sqlConnect, "UPDATE " . T_CONFIG . " SET value = '{$now}' WHERE name = 'bit_rate_last_update'");
+    if (abs($next['rate'] - $cur) > 1e-9) {
+        mysqli_query($sqlConnect, "UPDATE " . T_CONFIG . " SET value = '" . $next['rate'] . "' WHERE name = 'dollar_to_point_cost'");
+    }
+    mysqli_query($sqlConnect, "INSERT INTO Wo_BIT_Rate_Log (old_rate, new_rate, avg_price, samples, note, created_at) VALUES ({$cur}, {$next['rate']}, " . sprintf('%.12F', $avg['avg']) . ", {$avg['samples']}, '" . mysqli_real_escape_string($sqlConnect, $next['note']) . "', {$now})");
+    if (class_exists('BitchatCache') && BitchatCache::isEnabled()) {
+        BitchatCache::delete('site_config');
+    }
+    return 'rate ' . $cur . ' -> ' . $next['rate'];
+}

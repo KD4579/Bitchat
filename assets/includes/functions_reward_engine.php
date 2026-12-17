@@ -197,6 +197,9 @@ function Wo_AwardAffiliateStaking($userId, $amount, $rewardKey) {
     global $sqlConnect, $wo;
 
     $userId = intval($userId);
+    if (function_exists('Bc_ScaleReward')) {
+        $amount = Bc_ScaleReward($amount); // same dollar value as the reward it comes from
+    }
     if ($userId <= 0 || $amount <= 0) return;
 
     // Get affiliate commission percentage from admin config (default 10%)
@@ -225,7 +228,7 @@ function Wo_AwardAffiliateStaking($userId, $amount, $rewardKey) {
 
     if ($result && mysqli_affected_rows($sqlConnect) > 0) {
         // Update referrer's wallet
-        mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET wallet = wallet + {$commission} WHERE user_id = {$referrerId}");
+        mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET wallet = ROUND(CAST(wallet AS DECIMAL(30,8)) + " . sprintf('%.8F', $commission) . ", 8) WHERE user_id = {$referrerId}");
         cache($referrerId, 'users', 'delete');
     }
 }
@@ -248,7 +251,7 @@ function Wo_QueueRewardToast($userId, $amount, $rewardKey, $config) {
     }
 
     $toast = array(
-        'amount'    => floatval($amount),
+        'amount'    => function_exists('Bc_ScaleReward') ? Bc_ScaleReward($amount) : floatval($amount),
         'type'      => $rewardKey,
         'title'     => $config['title'] ?? '',
         'punchline' => $config['punchline'] ?? '',

@@ -822,11 +822,73 @@
                         <div class="form-group form-float">
                             <div class="form-line">
                                 <label class="form-label">1 TRDC = ? BIT</label>
-                                <input type="text" name="dollar_to_point_cost" class="form-control" value="<?php echo $wo['config']['dollar_to_point_cost']?>">
-                                <small class="admin-info">How many BIT make 1 TRDC? Earned BIT is added to the user's TRDC wallet at this rate.</small>
+<?php $bcRate = function_exists('Bc_BitRateConfig') ? Bc_BitRateConfig() : array('auto' => false); ?>
+                                <input type="text" name="dollar_to_point_cost" class="form-control" value="<?php echo $wo['config']['dollar_to_point_cost']?>" <?php echo !empty($bcRate['auto']) ? 'readonly title="Set automatically while Auto BIT rate is on"' : ''; ?>>
+                                <small class="admin-info">How many BIT make 1 TRDC? Earned BIT is added to the user's TRDC wallet at this rate.<?php echo !empty($bcRate['auto']) ? ' <b>Auto BIT rate is on: this is set automatically.</b>' : ''; ?></small>
                             </div>
                         </div>
                         <hr>
+                        <?php if (function_exists('Bc_BitRateConfig')) {
+                            $bcAvg  = Bc_BitRateAverage(24);
+                            $bcNow  = Bc_GetTrdcPriceInfo();
+                            $bcLog  = array();
+                            $bcLq   = mysqli_query($sqlConnect, "SELECT * FROM Wo_BIT_Rate_Log ORDER BY id DESC LIMIT 10");
+                            while ($bcLq && ($bcRow = mysqli_fetch_assoc($bcLq))) { $bcLog[] = $bcRow; }
+                            $bcLast = intval($wo['config']['bit_rate_last_update'] ?? 0);
+                        ?>
+                        <div class="form-group">
+                            <label class="main-label">Auto BIT rate</label>
+                            <select name="bit_auto_rate" class="form-control">
+                                <option value="1" <?php echo $bcRate['auto'] ? 'selected' : ''; ?>>On: follow the TRDC price</option>
+                                <option value="0" <?php echo !$bcRate['auto'] ? 'selected' : ''; ?>>Off: use the rate above as typed</option>
+                            </select>
+                            <small class="admin-info">Keeps each BIT worth the same in dollars. Once a day the rate is set from the 24-hour average TRDC price. Only future earnings change; TRDC already in wallets is never touched. While it is on, fixed TRDC rewards (milestones, referral, welcome back, first actions) also follow the price.</small>
+                        </div>
+                        <div class="row">
+                            <div class="col-md-4"><div class="form-group form-float"><div class="form-line">
+                                <label class="form-label">Value of 1 BIT (USD)</label>
+                                <input type="text" name="bit_usd_target" class="form-control" value="<?php echo htmlspecialchars($wo['config']['bit_usd_target'] ?? '0.000001'); ?>">
+                                <small class="admin-info">0.000001 = 100 BIT per TRDC at $0.0001</small>
+                            </div></div></div>
+                            <div class="col-md-4"><div class="form-group form-float"><div class="form-line">
+                                <label class="form-label">Largest change per day (%)</label>
+                                <input type="text" name="bit_rate_max_change_pct" class="form-control" value="<?php echo htmlspecialchars($wo['config']['bit_rate_max_change_pct'] ?? '25'); ?>">
+                            </div></div></div>
+                            <div class="col-md-4"><div class="form-group form-float"><div class="form-line">
+                                <label class="form-label">Reward amounts are set at (BIT per TRDC)</label>
+                                <input type="text" name="bit_rate_reference" class="form-control" value="<?php echo htmlspecialchars($wo['config']['bit_rate_reference'] ?? '100'); ?>">
+                                <small class="admin-info">Rewards pay their amount &times; this &divide; current rate</small>
+                            </div></div></div>
+                        </div>
+                        <div class="row">
+                            <div class="col-md-4"><div class="form-group form-float"><div class="form-line">
+                                <label class="form-label">Floor (lowest BIT per TRDC)</label>
+                                <input type="text" name="bit_rate_min" class="form-control" value="<?php echo htmlspecialchars($wo['config']['bit_rate_min'] ?? '10'); ?>">
+                            </div></div></div>
+                            <div class="col-md-4"><div class="form-group form-float"><div class="form-line">
+                                <label class="form-label">Ceiling (highest BIT per TRDC)</label>
+                                <input type="text" name="bit_rate_max" class="form-control" value="<?php echo htmlspecialchars($wo['config']['bit_rate_max'] ?? '100000'); ?>">
+                            </div></div></div>
+                        </div>
+                        <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px 16px;font-size:13px;">
+                            <b>Now:</b> <?php echo htmlspecialchars($wo['config']['dollar_to_point_cost']); ?> BIT = 1 TRDC
+                            &middot; live TRDC $<?php echo rtrim(rtrim(number_format(floatval($bcNow['price'] ?? 0), 10, '.', ''), '0'), '.'); ?>
+                            &middot; 24h average $<?php echo $bcAvg['avg'] > 0 ? rtrim(rtrim(number_format($bcAvg['avg'], 10, '.', ''), '0'), '.') : '&ndash;'; ?> (<?php echo $bcAvg['samples']; ?> hourly samples)
+                            <?php if ($bcAvg['avg'] > 0 && $bcRate['usd_target'] > 0) { $bcN = Bc_BitRateNext(max(1, $bcRate['current']), $bcAvg['avg'], $bcRate); ?>
+                                &middot; next rate would be <b><?php echo $bcN['rate']; ?></b><?php echo $bcN['note'] ? ' (' . $bcN['note'] . ')' : ''; ?>
+                            <?php } ?>
+                            <br>Last update: <?php echo $bcLast ? date('M j, Y H:i', $bcLast) . ' UTC' : 'not yet (needs 12 hourly price samples)'; ?>. Reward scale now: &times;<?php echo round(Bc_RewardScale(), 4); ?>
+                            <?php if (!empty($bcLog)) { ?>
+                            <table class="table table-sm" style="margin:10px 0 0;font-size:12px;">
+                                <tr><th>Date</th><th>Old</th><th>New</th><th>24h avg price</th><th>Note</th></tr>
+                                <?php foreach ($bcLog as $l) { ?>
+                                <tr><td><?php echo date('M j H:i', intval($l['created_at'])); ?></td><td><?php echo floatval($l['old_rate']); ?></td><td><?php echo floatval($l['new_rate']); ?></td><td>$<?php echo rtrim(rtrim(number_format(floatval($l['avg_price']), 10, '.', ''), '0'), '.'); ?></td><td><?php echo htmlspecialchars($l['note']); ?></td></tr>
+                                <?php } ?>
+                            </table>
+                            <?php } ?>
+                        </div>
+                        <hr>
+                        <?php } ?>
                          <div class="form-group form-float">
                             <div class="form-line">
                                 <label class="form-label">Free User Daily Limit</label>

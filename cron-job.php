@@ -335,6 +335,14 @@ if (!empty($wo['config']['trdc_creator_rewards_enabled']) && $wo['config']['trdc
 } catch (Exception $e) { $_cron_errors[] = 'trdc_rewards: ' . $e->getMessage(); }
 // ********** TRDC Creator Rewards **********
 
+// ********** Automatic BIT rate (hourly TRDC price sample, daily rate reset) **********
+_cron_log_section('bit_auto_rate');
+try {
+    if (function_exists('Bc_BitRateCron')) {
+        Bc_BitRateCron();
+    }
+} catch (Exception $e) { $_cron_errors[] = 'bit_auto_rate: ' . $e->getMessage(); }
+
 // ********** Earned balance -> TRDC wallet **********
 // Anything credited to the old hidden `balance` column (legacy sales/gateways) moves into the
 // TRDC wallet, where users see, spend and withdraw it.
