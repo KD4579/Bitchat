@@ -335,6 +335,16 @@ if (!empty($wo['config']['trdc_creator_rewards_enabled']) && $wo['config']['trdc
 } catch (Exception $e) { $_cron_errors[] = 'trdc_rewards: ' . $e->getMessage(); }
 // ********** TRDC Creator Rewards **********
 
+// ********** Earned balance -> TRDC wallet **********
+// Anything credited to the old hidden `balance` column (legacy sales/gateways) moves into the
+// TRDC wallet, where users see, spend and withdraw it.
+_cron_log_section('balance_to_wallet');
+try {
+    if (function_exists('Bc_SweepBalanceToWallet')) {
+        Bc_SweepBalanceToWallet(500);
+    }
+} catch (Exception $e) { $_cron_errors[] = 'balance_to_wallet: ' . $e->getMessage(); }
+
 // ********** Automated Backup **********
 _cron_log_section('auto_backup');
 try {

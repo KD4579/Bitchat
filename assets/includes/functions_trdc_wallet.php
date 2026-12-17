@@ -1,0 +1,325 @@
+<?php
+// +------------------------------------------------------------------------+
+// | Bitchat TRDC wallet helpers (2026-12-18)
+// | - Live USD prices for BNB and USDT (TRDC comes from Bc_GetTrdcPriceInfo)
+// | - USDT / BNB -> TRDC conversion at the live rate (withdrawals are TRDC only)
+// | - Withdrawal risk check: flags suspicious claims for admin review
+// | - Sweep of the old hidden `balance` column into the TRDC wallet
+// +------------------------------------------------------------------------+
+
+/** Tokens that can be converted to TRDC, and the Wo_Users column holding each. */
+function Bc_ConvertTokens() {
+    return array(
+        'USDT' => array('column' => 'balance_usdt', 'decimals' => 4),
+        'BNB'  => array('column' => 'balance_bnb',  'decimals' => 8),
+    );
+}
+
+/**
+ * Live USD prices of BNB and USDT. GeckoTerminal first, then Binance / CoinGecko.
+ * Cached 60s (Redis, else cache/ file). Returns price 0 for a token with no price
+ * younger than 5 minutes: callers must then refuse to convert.
+ */
+function Bc_GetTokenUsdPrices() {
+    $key  = 'bc_token_usd_prices';
+    $file = __DIR__ . '/../../cache/bc_token_usd_prices.json';
+    $now  = time();
+    $saved = null;
+    if (class_exists('BitchatCache') && BitchatCache::isEnabled()) {
+        $saved = BitchatCache::get($key);
+        if (is_string($saved)) {
+            $saved = json_decode($saved, true);
+        }
+    }
+    if (empty($saved) && is_file($file)) {
+        $saved = json_decode((string) @file_get_contents($file), true);
+    }
+    if (!empty($saved['BNB']) && !empty($saved['USDT']) && ($now - intval($saved['time'])) < 60) {
+        return $saved;
+    }
+    $bnb = 0;
+    $usdt = 0;
+    $source = '';
+    $gt = Bc_TrdcFetchJson('https://api.geckoterminal.com/api/v2/simple/networks/bsc/token_price/0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c,0x55d398326f99059ff775485246999027b3197955');
+    if (!empty($gt['data']['attributes']['token_prices'])) {
+        $tp   = array_change_key_case($gt['data']['attributes']['token_prices'], CASE_LOWER);
+        $bnb  = floatval($tp['0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c'] ?? 0);
+        $usdt = floatval($tp['0x55d398326f99059ff775485246999027b3197955'] ?? 0);
+        $source = 'geckoterminal';
+    }
+    if ($bnb <= 0) {
+        $bn = Bc_TrdcFetchJson('https://api.binance.com/api/v3/ticker/price?symbol=BNBUSDT');
+        if (!empty($bn['price'])) {
+            $bnb = floatval($bn['price']);
+            $source = 'binance';
+        }
+    }
+    if ($bnb <= 0 || $usdt <= 0) {
+        $cg = Bc_TrdcFetchJson('https://api.coingecko.com/api/v3/simple/price?ids=binancecoin,tether&vs_currencies=usd');
+        if ($bnb <= 0 && !empty($cg['binancecoin']['usd'])) {
+            $bnb = floatval($cg['binancecoin']['usd']);
+            $source = 'coingecko';
+        }
+        if ($usdt <= 0 && !empty($cg['tether']['usd'])) {
+            $usdt = floatval($cg['tether']['usd']);
+        }
+    }
+    // USDT is a dollar stablecoin: a reading far from $1 is a bad feed, not a real price
+    if ($usdt < 0.9 || $usdt > 1.1) {
+        $usdt = 0;
+    }
+    if ($bnb > 0 && $usdt > 0) {
+        $fresh = array('BNB' => $bnb, 'USDT' => $usdt, 'source' => $source, 'time' => $now);
+        if (class_exists('BitchatCache') && BitchatCache::isEnabled()) {
+            BitchatCache::set($key, json_encode($fresh), 600);
+        }
+        @file_put_contents($file, json_encode($fresh), LOCK_EX);
+        return $fresh;
+    }
+    if (!empty($saved['BNB']) && !empty($saved['USDT']) && ($now - intval($saved['time'])) < 300) {
+        $saved['stale'] = true;
+        return $saved;
+    }
+    return array('BNB' => 0, 'USDT' => 0, 'source' => 'none', 'time' => $now);
+}
+
+function Bc_ConvertConfig() {
+    global $wo;
+    return array(
+        'enabled'     => (($wo['config']['trdc_convert_enabled'] ?? '1') == '1'),
+        'fee_percent' => max(0, min(20, floatval($wo['config']['trdc_convert_fee_percent'] ?? 1))),
+        'min_usd'     => max(0, floatval($wo['config']['trdc_convert_min_usd'] ?? 1)),
+        'max_usd_day' => max(0, floatval($wo['config']['trdc_convert_max_usd_day'] ?? 1000)),
+    );
+}
+
+/** USD the user has converted since UTC midnight. */
+function Bc_ConvertUsedTodayUsd($userId) {
+    global $sqlConnect;
+    $todayStart = (int) (time() / 86400) * 86400;
+    $q = mysqli_query($sqlConnect, "SELECT COALESCE(SUM(usd_value), 0) AS total FROM Wo_TRDC_Conversions WHERE user_id = " . intval($userId) . " AND created_at >= {$todayStart}");
+    return $q ? floatval(mysqli_fetch_assoc($q)['total']) : 0;
+}
+
+/**
+ * Price a conversion. Returns array('ok'=>true, ...) or array('ok'=>false, 'message'=>...).
+ * Nothing is changed.
+ */
+function Bc_ConvertQuote($userId, $token, $amount) {
+    global $sqlConnect;
+    $tokens = Bc_ConvertTokens();
+    $token  = strtoupper((string) $token);
+    if (!isset($tokens[$token])) {
+        return array('ok' => false, 'message' => 'Only USDT and BNB can be converted to TRDC.');
+    }
+    $cfg = Bc_ConvertConfig();
+    if (!$cfg['enabled']) {
+        return array('ok' => false, 'message' => 'Conversion is switched off for now.');
+    }
+    $dec    = $tokens[$token]['decimals'];
+    $factor = pow(10, $dec);
+    $amount = floor(floatval($amount) * $factor) / $factor;
+    if ($amount <= 0) {
+        return array('ok' => false, 'message' => 'Enter an amount to convert.');
+    }
+    $col = $tokens[$token]['column'];
+    $q   = mysqli_query($sqlConnect, "SELECT `{$col}` AS bal FROM " . T_USERS . " WHERE user_id = " . intval($userId) . " LIMIT 1");
+    $bal = ($q && ($r = mysqli_fetch_assoc($q))) ? floatval($r['bal']) : 0;
+    if ($amount > $bal + 1e-9) {
+        return array('ok' => false, 'message' => 'You have only ' . rtrim(rtrim(number_format($bal, $dec, '.', ''), '0'), '.') . ' ' . $token . '.');
+    }
+    $prices = Bc_GetTokenUsdPrices();
+    $tokenUsd = floatval($prices[$token] ?? 0);
+    $trdcInfo = Bc_GetTrdcPriceInfo();
+    $trdcUsd  = floatval($trdcInfo['price'] ?? 0);
+    if ($tokenUsd <= 0 || $trdcUsd <= 0 || !empty($trdcInfo['stale'])) {
+        return array('ok' => false, 'message' => 'Live prices are unavailable right now. Please try again in a minute.');
+    }
+    $usd = $amount * $tokenUsd;
+    if ($usd < $cfg['min_usd']) {
+        return array('ok' => false, 'message' => 'The smallest conversion is $' . number_format($cfg['min_usd'], 2) . ' worth.');
+    }
+    $used = Bc_ConvertUsedTodayUsd($userId);
+    if ($cfg['max_usd_day'] > 0 && $used + $usd > $cfg['max_usd_day']) {
+        $left = max(0, $cfg['max_usd_day'] - $used);
+        return array('ok' => false, 'message' => 'Daily conversion limit is $' . number_format($cfg['max_usd_day'], 2) . '. You can convert $' . number_format($left, 2) . ' more today.');
+    }
+    $feeUsd = $usd * $cfg['fee_percent'] / 100;
+    $trdc   = floor((($usd - $feeUsd) / $trdcUsd) * 10000) / 10000;
+    if ($trdc <= 0) {
+        return array('ok' => false, 'message' => 'Amount too small.');
+    }
+    return array(
+        'ok'          => true,
+        'token'       => $token,
+        'amount'      => $amount,
+        'token_usd'   => $tokenUsd,
+        'trdc_usd'    => $trdcUsd,
+        'usd_value'   => round($usd, 6),
+        'fee_percent' => $cfg['fee_percent'],
+        'fee_usd'     => round($feeUsd, 6),
+        'trdc'        => $trdc,
+        'rate'        => $tokenUsd / $trdcUsd, // TRDC per 1 token, before fee
+    );
+}
+
+/**
+ * Carry out a quote. Balances change in one DB transaction; the token balance must still cover it.
+ * Returns array('ok'=>bool, 'message'=>..., 'trdc'=>..., 'id'=>...).
+ */
+function Bc_ConvertExecute($userId, array $quote) {
+    global $sqlConnect;
+    $tokens = Bc_ConvertTokens();
+    if (empty($quote['ok']) || !isset($tokens[$quote['token']])) {
+        return array('ok' => false, 'message' => 'Invalid quote.');
+    }
+    $userId = intval($userId);
+    $col    = $tokens[$quote['token']]['column'];
+    $dec    = $tokens[$quote['token']]['decimals'];
+    $amount = sprintf('%.' . $dec . 'F', $quote['amount']);
+    $trdc   = sprintf('%.8F', $quote['trdc']);
+    $now    = time();
+    mysqli_begin_transaction($sqlConnect);
+    try {
+        $lock = mysqli_query($sqlConnect, "SELECT user_id FROM " . T_USERS . " WHERE user_id = {$userId} FOR UPDATE");
+        if (!$lock || mysqli_num_rows($lock) === 0) {
+            throw new Exception('Account not found.');
+        }
+        $q1 = mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET `{$col}` = `{$col}` - {$amount}, `wallet` = ROUND(CAST(`wallet` AS DECIMAL(30,8)) + {$trdc}, 8) WHERE user_id = {$userId} AND `{$col}` >= {$amount}");
+        if (!$q1 || mysqli_affected_rows($sqlConnect) !== 1) {
+            throw new Exception('Your ' . $quote['token'] . ' balance is too low.');
+        }
+        $tok = $quote['token'];
+        $q2 = mysqli_query($sqlConnect, "INSERT INTO Wo_TRDC_Conversions (user_id, from_token, from_amount, token_usd, trdc_usd, usd_value, fee_percent, trdc_amount, created_at) VALUES ({$userId}, '{$tok}', {$amount}, " . sprintf('%.10F', $quote['token_usd']) . ", " . sprintf('%.12F', $quote['trdc_usd']) . ", " . sprintf('%.6F', $quote['usd_value']) . ", " . sprintf('%.2F', $quote['fee_percent']) . ", {$trdc}, {$now})");
+        if (!$q2) {
+            throw new Exception('Could not record the conversion.');
+        }
+        $id   = mysqli_insert_id($sqlConnect);
+        $note = mysqli_real_escape_string($sqlConnect, "Converted {$amount} {$tok} to {$trdc} TRDC (#{$id})");
+        mysqli_query($sqlConnect, "INSERT INTO " . T_PAYMENT_TRANSACTIONS . " (userid, kind, amount, notes) VALUES ({$userId}, 'CONVERT_{$tok}_TRDC', {$trdc}, '{$note}')");
+        mysqli_commit($sqlConnect);
+    } catch (Exception $e) {
+        mysqli_rollback($sqlConnect);
+        return array('ok' => false, 'message' => $e->getMessage());
+    }
+    cache($userId, 'users', 'delete');
+    return array('ok' => true, 'id' => $id, 'trdc' => floatval($trdc), 'message' => 'Converted ' . rtrim(rtrim($amount, '0'), '.') . ' ' . $quote['token'] . ' to ' . number_format($quote['trdc'], 4) . ' TRDC.');
+}
+
+/** Risk settings, with defaults. */
+function Bc_WithdrawalRiskConfig() {
+    global $wo;
+    return array(
+        'min_account_days' => max(0, intval($wo['config']['trdc_risk_min_account_days'] ?? 7)),
+        'cluster_seconds'  => max(0, intval($wo['config']['trdc_risk_cluster_seconds'] ?? 120)),
+        'cluster_min'      => max(1, intval($wo['config']['trdc_risk_cluster_min'] ?? 3)),
+        'shared_ip_min'    => max(1, intval($wo['config']['trdc_risk_shared_ip_min'] ?? 2)),
+        'large_amount'     => max(0, floatval($wo['config']['trdc_risk_large_amount'] ?? 10000)),
+        'referrals_week'   => max(1, intval($wo['config']['trdc_risk_referrals_week'] ?? 5)),
+    );
+}
+
+/**
+ * Checks a withdrawal claim for signs of farming or multi-accounting.
+ * Returns array('score' => number of flags, 'flags' => array of plain-English reasons).
+ * A claim with any flag always waits for an admin; clean claims may be auto-approved.
+ */
+function Bc_WithdrawalRiskCheck($userId, $amount, $address) {
+    global $sqlConnect, $wo;
+    $userId = intval($userId);
+    $cfg    = Bc_WithdrawalRiskConfig();
+    $flags  = array();
+    $now    = time();
+    $q = mysqli_query($sqlConnect, "SELECT joined, ip_address, daily_points, point_day_expire, is_pro, active, banned FROM " . T_USERS . " WHERE user_id = {$userId} LIMIT 1");
+    $u = $q ? mysqli_fetch_assoc($q) : null;
+    if (empty($u)) {
+        return array('score' => 1, 'flags' => array('Account not found'));
+    }
+    $joined = intval($u['joined']);
+
+    if ($cfg['min_account_days'] > 0 && $joined > 0 && ($now - $joined) < $cfg['min_account_days'] * 86400) {
+        $flags[] = 'New account: joined ' . max(0, floor(($now - $joined) / 86400)) . ' day(s) ago (rule: under ' . $cfg['min_account_days'] . ' days)';
+    }
+    if (!empty($u['banned']) || $u['active'] != '1') {
+        $flags[] = 'Account is banned or not activated';
+    }
+    if ($cfg['cluster_seconds'] > 0 && $joined > 0) {
+        $w = $cfg['cluster_seconds'];
+        $c = mysqli_query($sqlConnect, "SELECT COUNT(*) AS n FROM " . T_USERS . " WHERE user_id <> {$userId} AND joined BETWEEN " . ($joined - $w) . " AND " . ($joined + $w));
+        $n = $c ? intval(mysqli_fetch_assoc($c)['n']) : 0;
+        if ($n >= $cfg['cluster_min']) {
+            $flags[] = $n . ' other accounts were created within ' . $w . ' seconds of this one (bulk sign-up)';
+        }
+    }
+    $ip = trim((string) $u['ip_address']);
+    if ($ip !== '' && $ip !== '127.0.0.1' && $ip !== '::1') {
+        $safeIp = mysqli_real_escape_string($sqlConnect, $ip);
+        $c = mysqli_query($sqlConnect, "SELECT COUNT(*) AS n FROM " . T_USERS . " WHERE user_id <> {$userId} AND ip_address = '{$safeIp}'");
+        $n = $c ? intval(mysqli_fetch_assoc($c)['n']) : 0;
+        if ($n >= $cfg['shared_ip_min']) {
+            $flags[] = $n . ' other accounts use the same IP address (' . $ip . ')';
+        }
+    }
+    $addr = strtolower(trim((string) $address));
+    if ($addr !== '') {
+        $safeAddr = mysqli_real_escape_string($sqlConnect, $addr);
+        $c = mysqli_query($sqlConnect, "SELECT COUNT(DISTINCT user_id) AS n FROM (SELECT user_id FROM " . T_TRDC_WITHDRAWALS . " WHERE LOWER(wallet_address) = '{$safeAddr}' AND user_id <> {$userId} UNION SELECT user_id FROM " . T_USERS . " WHERE LOWER(wallet_address) = '{$safeAddr}' AND user_id <> {$userId}) t");
+        $n = $c ? intval(mysqli_fetch_assoc($c)['n']) : 0;
+        if ($n > 0) {
+            $flags[] = 'Withdrawal address is also used by ' . $n . ' other account(s)';
+        }
+    }
+    $limit = !empty($u['is_pro']) ? floatval($wo['config']['pro_day_limit'] ?? 0) : floatval($wo['config']['free_day_limit'] ?? 0);
+    if ($limit > 0 && intval($u['point_day_expire']) > $now && floatval($u['daily_points']) >= 0.9 * $limit) {
+        $flags[] = 'Earned ' . number_format(floatval($u['daily_points'])) . ' BIT today, at the daily cap of ' . number_format($limit) . ' (farming pattern)';
+    }
+    $c = mysqli_query($sqlConnect, "SELECT COUNT(*) AS n, SUM(ip_address = '" . mysqli_real_escape_string($sqlConnect, $ip) . "' AND ip_address <> '') AS same_ip FROM " . T_USERS . " WHERE referrer = {$userId} AND joined >= " . ($now - 7 * 86400));
+    if ($c && ($r = mysqli_fetch_assoc($c))) {
+        if (intval($r['n']) >= $cfg['referrals_week']) {
+            $flags[] = 'Referred ' . intval($r['n']) . ' new accounts in the last 7 days';
+        }
+        if (intval($r['same_ip']) > 0) {
+            $flags[] = intval($r['same_ip']) . ' referred account(s) share this user\'s IP address';
+        }
+    }
+    if ($cfg['large_amount'] > 0 && floatval($amount) >= $cfg['large_amount']) {
+        $flags[] = 'Large amount: ' . number_format(floatval($amount), 2) . ' TRDC (rule: ' . number_format($cfg['large_amount']) . ' or more)';
+    }
+    return array('score' => count($flags), 'flags' => $flags);
+}
+
+/**
+ * Move anything left in the old hidden `balance` column into the TRDC wallet.
+ * Old code paths (store sales, legacy gateways) can still credit `balance`; cron runs this
+ * every few minutes so it always ends up where users can see and use it.
+ * Returns the number of users moved.
+ */
+function Bc_SweepBalanceToWallet($limit = 500) {
+    global $sqlConnect;
+    $limit = max(1, intval($limit));
+    $moved = 0;
+    $q = mysqli_query($sqlConnect, "SELECT user_id FROM " . T_USERS . " WHERE CAST(balance AS DECIMAL(30,8)) > 0 LIMIT {$limit}");
+    if (!$q) {
+        return 0;
+    }
+    while ($row = mysqli_fetch_assoc($q)) {
+        $uid = intval($row['user_id']);
+        mysqli_begin_transaction($sqlConnect);
+        $l = mysqli_query($sqlConnect, "SELECT CAST(balance AS DECIMAL(30,8)) AS b FROM " . T_USERS . " WHERE user_id = {$uid} FOR UPDATE");
+        $b = ($l && ($r = mysqli_fetch_assoc($l))) ? $r['b'] : '0';
+        if (floatval($b) <= 0) {
+            mysqli_rollback($sqlConnect);
+            continue;
+        }
+        $ok = mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET wallet = ROUND(CAST(wallet AS DECIMAL(30,8)) + {$b}, 8), balance = '0' WHERE user_id = {$uid}");
+        $ok = $ok && mysqli_query($sqlConnect, "INSERT INTO " . T_PAYMENT_TRANSACTIONS . " (userid, kind, amount, notes) VALUES ({$uid}, 'EARNED_TO_WALLET', {$b}, 'Earned TRDC (BIT) moved into the TRDC wallet')");
+        if ($ok) {
+            mysqli_commit($sqlConnect);
+            cache($uid, 'users', 'delete');
+            $moved++;
+        } else {
+            mysqli_rollback($sqlConnect);
+        }
+    }
+    return $moved;
+}

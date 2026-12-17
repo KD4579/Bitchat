@@ -114,12 +114,11 @@ function Wo_RegisterPoint($post_id, $type, $action = '+', $user_id = 0) {
         $wallet_amount  = max(($user_data['wallet'] - $wallet), 0);
         $balance_amount = max(($user_data['balance'] - $wallet), 0);
     }
-    $query_one = "";
-    if ($wo['config']['point_allow_withdrawal'] == 1) {
-        $query_one = "UPDATE " . T_USERS . " SET `points` = '{$points_amount}',`daily_points` = '{$daily_points}', `balance` = '{$balance_amount}', `converted_points` = '{$converted_points}' WHERE `user_id` = {$user_id} ";
-    } else {
-        $query_one = "UPDATE " . T_USERS . " SET `points` = '{$points_amount}',`daily_points` = '{$daily_points}', `wallet` = '{$wallet_amount}', `converted_points` = '{$converted_points}' WHERE `user_id` = {$user_id} ";
-    }
+    // BC 2026-12-18: earned BIT always lands in the TRDC wallet (`wallet`), the balance users
+    // see, spend and withdraw. It used to go to the hidden `balance` column when
+    // point_allow_withdrawal was on. Added in SQL so a concurrent tip or boost is not overwritten.
+    $wallet_delta = sprintf('%.8F', ($action == '-') ? -$wallet : $wallet);
+    $query_one = "UPDATE " . T_USERS . " SET `points` = '{$points_amount}',`daily_points` = '{$daily_points}', `wallet` = GREATEST(ROUND(CAST(`wallet` AS DECIMAL(30,8)) + {$wallet_delta}, 8), 0), `converted_points` = '{$converted_points}' WHERE `user_id` = {$user_id} ";
     $query = mysqli_query($sqlConnect, $query_one);
     if ($query) {
         cache($user_id, 'users', 'delete');
@@ -936,6 +935,13 @@ function Wo_UpdateBalance($user_id = 0, $balance = 0, $type = '+',$withdrawal = 
     $user_id   = Wo_Secure($user_id);
     $balance   = Wo_Secure($balance);
     $c_balance   = Wo_Secure($balance);
+    if ($type == '+') {
+        // BC 2026-12-18: credits (referral rewards, sales) go to the TRDC wallet, like earned BIT.
+        $amt = sprintf('%.8F', floatval($c_balance));
+        $ok  = mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET `wallet` = ROUND(CAST(`wallet` AS DECIMAL(30,8)) + {$amt}, 8) WHERE `user_id` = " . intval($user_id));
+        cache($user_id, 'users', 'delete');
+        return (bool) $ok;
+    }
     $user_data = Wo_UserData($user_id);
     $converted_points = $user_data['converted_points'];
     $points = $user_data['points'];

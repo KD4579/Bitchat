@@ -1,6 +1,9 @@
 <?php
 $page_id = (!empty($_GET['page-id']) && is_numeric($_GET['page-id'])) ? intval($_GET['page-id']) : 1;
 $filter_status = (!empty($_GET['filter'])) ? Wo_Secure($_GET['filter']) : 'pending';
+if (!in_array($filter_status, array('all', 'suspicious', 'pending', 'approved', 'processing', 'completed', 'failed', 'cancelled'))) {
+    $filter_status = 'pending';
+}
 $per_page = 20;
 $offset = ($page_id - 1) * $per_page;
 
@@ -13,10 +16,14 @@ if ($countQ) {
     }
 }
 $totalAll = array_sum($counts);
+$suspQ = mysqli_query($sqlConnect, "SELECT COUNT(*) AS cnt FROM " . T_TRDC_WITHDRAWALS . " WHERE status = 'pending' AND risk_score > 0");
+$counts_suspicious = $suspQ ? intval(mysqli_fetch_assoc($suspQ)['cnt']) : 0;
 
 // Fetch withdrawals
 $statusFilter = '';
-if ($filter_status !== 'all') {
+if ($filter_status === 'suspicious') {
+    $statusFilter = " WHERE w.status = 'pending' AND w.risk_score > 0";
+} elseif ($filter_status !== 'all') {
     $safeStatus = Wo_Secure($filter_status);
     $statusFilter = " WHERE w.status = '{$safeStatus}'";
 }
@@ -41,6 +48,24 @@ $cfg_fee = $wo['config']['trdc_withdrawal_fee_percent'] ?? '2';
 $cfg_daily = $wo['config']['trdc_withdrawal_daily_limit'] ?? '100000';
 $cfg_cooldown = $wo['config']['trdc_withdrawal_cooldown_hours'] ?? '24';
 $cfg_max_pending = $wo['config']['trdc_withdrawal_max_pending'] ?? '1';
+$riskCfg = Bc_WithdrawalRiskConfig();
+$convCfg = Bc_ConvertConfig();
+$cfg_auto = $wo['config']['trdc_withdrawal_auto_approve'] ?? '0';
+$cfg_auto_max = $wo['config']['trdc_withdrawal_auto_max'] ?? '1000';
+$conversions = array();
+$convQ = mysqli_query($sqlConnect, "SELECT c.*, u.username FROM Wo_TRDC_Conversions c LEFT JOIN " . T_USERS . " u ON c.user_id = u.user_id ORDER BY c.id DESC LIMIT 20");
+if ($convQ) {
+    while ($row = mysqli_fetch_assoc($convQ)) {
+        $conversions[] = $row;
+    }
+}
+$convTotQ = mysqli_query($sqlConnect, "SELECT from_token, COUNT(*) AS n, SUM(from_amount) AS amt, SUM(trdc_amount) AS trdc FROM Wo_TRDC_Conversions GROUP BY from_token");
+$convTotals = array();
+if ($convTotQ) {
+    while ($row = mysqli_fetch_assoc($convTotQ)) {
+        $convTotals[$row['from_token']] = $row;
+    }
+}
 ?>
 <div class="container-fluid">
     <div>
@@ -54,6 +79,19 @@ $cfg_max_pending = $wo['config']['trdc_withdrawal_max_pending'] ?? '1';
     </div>
 
     <!-- Stats Cards -->
+    <div class="row clearfix">
+        <div class="col-md-12">
+            <div class="card" style="cursor:pointer;border-left:4px solid #dc2626;" onclick="location.href='<?php echo Wo_LoadAdminLinkSettings('trdc-withdrawals'); ?>?filter=suspicious'">
+                <div class="card-body" style="display:flex;align-items:center;gap:16px;">
+                    <h2 class="mt-0 mb-0" style="color:#dc2626;"><?php echo $counts_suspicious; ?></h2>
+                    <div>
+                        <h6 class="mb-0">Suspicious claims waiting for review</h6>
+                        <small style="color:#6b7280;">Pending claims that failed one or more risk checks (new account, bulk sign-up, shared IP or address, BIT farming, large amount). They are never auto-approved and "Approve All" skips them.</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
     <div class="row clearfix">
         <div class="col-md-2">
             <div class="card" style="cursor:pointer;" onclick="location.href='<?php echo Wo_LoadAdminLinkSettings('trdc-withdrawals'); ?>?filter=pending'">
@@ -161,6 +199,98 @@ $cfg_max_pending = $wo['config']['trdc_withdrawal_max_pending'] ?? '1';
                                 </div>
                             </div>
                         </div>
+                        <hr>
+                        <h6 class="card-title">Suspicious-claim filter</h6>
+                        <p style="font-size:12px;color:#6b7280;margin-top:-6px;">Every claim is checked when it is made. A claim that breaks any rule below is marked suspicious and waits for you, with the reasons shown in the table.</p>
+                        <div class="row">
+                            <div class="col-md-4">
+                                <div class="form-group">
+                                    <label>Flag accounts younger than (days)</label>
+                                    <input type="number" name="trdc_risk_min_account_days" class="form-control" value="<?php echo intval($riskCfg['min_account_days']); ?>" step="1" min="0">
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="form-group">
+                                    <label>Bulk sign-up: other accounts within (seconds)</label>
+                                    <input type="number" name="trdc_risk_cluster_seconds" class="form-control" value="<?php echo intval($riskCfg['cluster_seconds']); ?>" step="1" min="0">
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="form-group">
+                                    <label>Bulk sign-up: flag at this many accounts</label>
+                                    <input type="number" name="trdc_risk_cluster_min" class="form-control" value="<?php echo intval($riskCfg['cluster_min']); ?>" step="1" min="1">
+                                </div>
+                            </div>
+                        </div>
+                        <div class="row">
+                            <div class="col-md-4">
+                                <div class="form-group">
+                                    <label>Shared IP: flag at this many other accounts</label>
+                                    <input type="number" name="trdc_risk_shared_ip_min" class="form-control" value="<?php echo intval($riskCfg['shared_ip_min']); ?>" step="1" min="1">
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="form-group">
+                                    <label>Large claim: flag at (TRDC)</label>
+                                    <input type="number" name="trdc_risk_large_amount" class="form-control" value="<?php echo htmlspecialchars($riskCfg['large_amount']); ?>" step="1" min="0">
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="form-group">
+                                    <label>Referrals: flag at this many new sign-ups in 7 days</label>
+                                    <input type="number" name="trdc_risk_referrals_week" class="form-control" value="<?php echo intval($riskCfg['referrals_week']); ?>" step="1" min="1">
+                                </div>
+                            </div>
+                        </div>
+                        <div class="row">
+                            <div class="col-md-4">
+                                <div class="form-group">
+                                    <label>Auto-approve clean claims</label>
+                                    <select name="trdc_withdrawal_auto_approve" class="form-control">
+                                        <option value="0" <?php echo ($cfg_auto != '1') ? 'selected' : ''; ?>>Off: I approve every claim</option>
+                                        <option value="1" <?php echo ($cfg_auto == '1') ? 'selected' : ''; ?>>On: send clean claims at once</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="form-group">
+                                    <label>Auto-approve only up to (TRDC)</label>
+                                    <input type="number" name="trdc_withdrawal_auto_max" class="form-control" value="<?php echo htmlspecialchars($cfg_auto_max); ?>" step="1" min="0">
+                                </div>
+                            </div>
+                        </div>
+                        <hr>
+                        <h6 class="card-title">USDT / BNB &rarr; TRDC conversion</h6>
+                        <p style="font-size:12px;color:#6b7280;margin-top:-6px;">Users convert deposited USDT or BNB into TRDC at the live market rate. Withdrawals are in TRDC only.</p>
+                        <div class="row">
+                            <div class="col-md-3">
+                                <div class="form-group">
+                                    <label>Conversion</label>
+                                    <select name="trdc_convert_enabled" class="form-control">
+                                        <option value="1" <?php echo $convCfg['enabled'] ? 'selected' : ''; ?>>On</option>
+                                        <option value="0" <?php echo !$convCfg['enabled'] ? 'selected' : ''; ?>>Off</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="col-md-3">
+                                <div class="form-group">
+                                    <label>Fee (%)</label>
+                                    <input type="number" name="trdc_convert_fee_percent" class="form-control" value="<?php echo htmlspecialchars($convCfg['fee_percent']); ?>" step="0.1" min="0" max="20">
+                                </div>
+                            </div>
+                            <div class="col-md-3">
+                                <div class="form-group">
+                                    <label>Smallest conversion (USD)</label>
+                                    <input type="number" name="trdc_convert_min_usd" class="form-control" value="<?php echo htmlspecialchars($convCfg['min_usd']); ?>" step="0.01" min="0">
+                                </div>
+                            </div>
+                            <div class="col-md-3">
+                                <div class="form-group">
+                                    <label>Daily limit per user (USD, 0 = none)</label>
+                                    <input type="number" name="trdc_convert_max_usd_day" class="form-control" value="<?php echo htmlspecialchars($convCfg['max_usd_day']); ?>" step="1" min="0">
+                                </div>
+                            </div>
+                        </div>
                         <button type="button" class="btn btn-primary" onclick="saveWithdrawalSettings()">Save Settings</button>
                         <span id="settings-save-status" style="margin-left:10px;"></span>
                     </form>
@@ -176,8 +306,8 @@ $cfg_max_pending = $wo['config']['trdc_withdrawal_max_pending'] ?? '1';
                 <div class="card-body">
                     <h6 class="card-title">
                         <?php echo ucfirst($filter_status); ?> Withdrawals
-                        <?php if ($filter_status === 'pending' && $counts['pending'] > 0) { ?>
-                            <button class="btn btn-sm btn-success ml-3" onclick="approveAll()">Approve All Pending</button>
+                        <?php if ($filter_status === 'pending' && $counts['pending'] > $counts_suspicious) { ?>
+                            <button class="btn btn-sm btn-success ml-3" onclick="approveAll()">Approve All Clean (<?php echo $counts['pending'] - $counts_suspicious; ?>)</button>
                         <?php } ?>
                     </h6>
                     <div class="table-responsive">
@@ -191,6 +321,7 @@ $cfg_max_pending = $wo['config']['trdc_withdrawal_max_pending'] ?? '1';
                                     <th>Net</th>
                                     <th>Wallet Address</th>
                                     <th>Status</th>
+                                    <th>Risk</th>
                                     <th>TX Hash</th>
                                     <th>Date</th>
                                     <th>Actions</th>
@@ -198,7 +329,7 @@ $cfg_max_pending = $wo['config']['trdc_withdrawal_max_pending'] ?? '1';
                             </thead>
                             <tbody>
                                 <?php if (empty($withdrawals)) { ?>
-                                    <tr><td colspan="10" style="text-align:center;padding:40px;color:#999;">No <?php echo $filter_status; ?> withdrawals</td></tr>
+                                    <tr><td colspan="11" style="text-align:center;padding:40px;color:#999;">No <?php echo $filter_status; ?> withdrawals</td></tr>
                                 <?php } else { ?>
                                     <?php foreach ($withdrawals as $w) {
                                         $statusColors = array('pending' => '#f59e0b', 'approved' => '#8b5cf6', 'processing' => '#3b82f6', 'completed' => '#10b981', 'failed' => '#ef4444', 'cancelled' => '#6b7280');
@@ -231,6 +362,22 @@ $cfg_max_pending = $wo['config']['trdc_withdrawal_max_pending'] ?? '1';
                                                 <br><small style="color:#6b7280;"><em><?php echo htmlspecialchars($w['admin_note']); ?></em></small>
                                             <?php } ?>
                                         </td>
+                                        <td style="font-size:12px;max-width:280px;">
+                                            <?php $wFlags = json_decode((string) ($w['risk_flags'] ?? ''), true); ?>
+                                            <?php if (intval($w['risk_score'] ?? 0) > 0 && is_array($wFlags)) { ?>
+                                                <span style="color:#dc2626;font-weight:600;">Suspicious (<?php echo intval($w['risk_score']); ?>)</span>
+                                                <ul style="margin:4px 0 0 16px;padding:0;color:#7f1d1d;">
+                                                    <?php foreach ($wFlags as $fl) { ?><li><?php echo htmlspecialchars($fl); ?></li><?php } ?>
+                                                </ul>
+                                            <?php } elseif ($w['risk_flags'] === null) { ?>
+                                                <span style="color:#9ca3af;">Not checked</span>
+                                            <?php } else { ?>
+                                                <span style="color:#10b981;font-weight:600;">Clean</span>
+                                            <?php } ?>
+                                            <?php if ($w['status'] === 'pending') { ?>
+                                                <br><a href="javascript:void(0)" onclick="recheckRisk(<?php echo $w['id']; ?>)" style="font-size:11px;">Re-check</a>
+                                            <?php } ?>
+                                        </td>
                                         <td>
                                             <?php if (!empty($w['tx_hash'])) { ?>
                                                 <a href="https://bscscan.com/tx/<?php echo htmlspecialchars($w['tx_hash']); ?>" target="_blank" style="font-family:monospace;font-size:11px;">
@@ -249,7 +396,7 @@ $cfg_max_pending = $wo['config']['trdc_withdrawal_max_pending'] ?? '1';
                                         </td>
                                         <td>
                                             <?php if ($w['status'] === 'pending') { ?>
-                                                <button class="btn btn-sm btn-success" onclick="approveWithdrawal(<?php echo $w['id']; ?>)" title="Approve">
+                                                <button class="btn btn-sm btn-success" onclick="approveWithdrawal(<?php echo $w['id']; ?>, <?php echo intval($w['risk_score'] ?? 0); ?>)" title="Approve">
                                                     <i class="material-icons" style="font-size:16px;">check</i>
                                                 </button>
                                                 <button class="btn btn-sm btn-danger" onclick="rejectWithdrawal(<?php echo $w['id']; ?>)" title="Reject & Refund">
@@ -300,8 +447,57 @@ $cfg_max_pending = $wo['config']['trdc_withdrawal_max_pending'] ?? '1';
     </div>
 </div>
 
+<div class="container-fluid">
+    <div class="row">
+        <div class="col-lg-12">
+            <div class="card">
+                <div class="card-body">
+                    <h6 class="card-title">USDT / BNB &rarr; TRDC conversions</h6>
+                    <p style="font-size:13px;">
+                        <?php foreach (array('USDT', 'BNB') as $tk) { $t = $convTotals[$tk] ?? null; ?>
+                            <strong><?php echo $tk; ?>:</strong> <?php echo $t ? intval($t['n']) . ' conversions, ' . rtrim(rtrim(number_format(floatval($t['amt']), 8, '.', ','), '0'), '.') . ' ' . $tk . ' &rarr; ' . number_format(floatval($t['trdc']), 2) . ' TRDC' : 'none yet'; ?>&nbsp;&nbsp;
+                        <?php } ?>
+                    </p>
+                    <div class="table-responsive">
+                        <table class="table table-bordered table-striped">
+                            <thead><tr><th>#</th><th>User</th><th>From</th><th>Token price</th><th>TRDC price</th><th>Fee</th><th>TRDC credited</th><th>Date</th></tr></thead>
+                            <tbody>
+                                <?php if (empty($conversions)) { ?>
+                                    <tr><td colspan="8" style="text-align:center;color:#999;padding:20px;">No conversions yet</td></tr>
+                                <?php } foreach ($conversions as $c) { ?>
+                                    <tr>
+                                        <td><?php echo intval($c['id']); ?></td>
+                                        <td><?php echo htmlspecialchars($c['username'] ?? ('#' . $c['user_id'])); ?></td>
+                                        <td><?php echo rtrim(rtrim(number_format(floatval($c['from_amount']), 8, '.', ''), '0'), '.') . ' ' . htmlspecialchars($c['from_token']); ?></td>
+                                        <td>$<?php echo number_format(floatval($c['token_usd']), 4); ?></td>
+                                        <td>$<?php echo rtrim(rtrim(number_format(floatval($c['trdc_usd']), 10, '.', ''), '0'), '.'); ?></td>
+                                        <td><?php echo floatval($c['fee_percent']); ?>%</td>
+                                        <td><strong><?php echo number_format(floatval($c['trdc_amount']), 4); ?></strong></td>
+                                        <td style="font-size:12px;"><?php echo date('M j, Y g:i A', intval($c['created_at'])); ?></td>
+                                    </tr>
+                                <?php } ?>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
 <script>
 var hash_id = '<?php echo Wo_CreateSession(); ?>';
+
+function recheckRisk(id) {
+    $.get(Wo_Ajax_Requests_File(), {f: 'admin_setting', s: 'recheck_withdrawal_risk', withdrawal_id: id, hash_id: hash_id}, function(data) {
+        if (data.status == 200) {
+            alert(data.score > 0 ? 'Suspicious:\n- ' + data.flags.join('\n- ') : 'Clean: no risk flags.');
+            location.reload();
+        } else {
+            alert(data.message || 'Error');
+        }
+    }, 'json');
+}
 
 function saveWithdrawalSettings() {
     var formData = $('#withdrawal-settings-form').serializeArray();
@@ -316,8 +512,10 @@ function saveWithdrawalSettings() {
     }, 'json');
 }
 
-function approveWithdrawal(id) {
-    if (!confirm('Approve withdrawal #' + id + '? The processor will send tokens to the user\'s wallet.')) return;
+function approveWithdrawal(id, risk) {
+    var msg = 'Approve withdrawal #' + id + '? The processor will send tokens to the user\'s wallet.';
+    if (risk > 0) msg = 'WARNING: claim #' + id + ' is marked SUSPICIOUS (' + risk + ' flag' + (risk > 1 ? 's' : '') + '). Read the reasons in the Risk column first.\n\nApprove and send anyway?';
+    if (!confirm(msg)) return;
     $.get(Wo_Ajax_Requests_File(), {f: 'admin_setting', s: 'approve_withdrawal', withdrawal_id: id, hash_id: hash_id}, function(data) {
         if (data.status == 200) {
             $('#withdrawal-row-' + id).fadeOut(300, function() { $(this).remove(); });
@@ -351,7 +549,7 @@ function retryWithdrawal(id) {
 }
 
 function approveAll() {
-    if (!confirm('Approve ALL pending withdrawals? This will queue them all for processing.')) return;
+    if (!confirm('Approve all CLEAN pending withdrawals? Suspicious claims are skipped and stay pending.')) return;
     $.get(Wo_Ajax_Requests_File(), {f: 'admin_setting', s: 'approve_all_withdrawals', hash_id: hash_id}, function(data) {
         if (data.status == 200) {
             location.reload();

@@ -6106,7 +6106,9 @@ if ($f == 'admin_setting' AND (Wo_IsAdmin() || Wo_IsModerator())) {
 
     // ---- TRDC Withdrawal: Save Settings ----
     if ($s == 'save_withdrawal_settings' && Wo_CheckSession($hash_id) === true) {
-        $configKeys = array('trdc_withdrawal_enabled', 'trdc_withdrawal_min', 'trdc_withdrawal_max', 'trdc_withdrawal_fee_percent', 'trdc_withdrawal_daily_limit', 'trdc_withdrawal_cooldown_hours', 'trdc_withdrawal_max_pending');
+        $configKeys = array('trdc_withdrawal_enabled', 'trdc_withdrawal_min', 'trdc_withdrawal_max', 'trdc_withdrawal_fee_percent', 'trdc_withdrawal_daily_limit', 'trdc_withdrawal_cooldown_hours', 'trdc_withdrawal_max_pending',
+            'trdc_withdrawal_auto_approve', 'trdc_withdrawal_auto_max', 'trdc_risk_min_account_days', 'trdc_risk_cluster_seconds', 'trdc_risk_cluster_min', 'trdc_risk_shared_ip_min', 'trdc_risk_large_amount', 'trdc_risk_referrals_week',
+            'trdc_convert_enabled', 'trdc_convert_fee_percent', 'trdc_convert_min_usd', 'trdc_convert_max_usd_day');
         foreach ($configKeys as $key) {
             if (isset($_POST[$key])) {
                 $val = Wo_Secure($_POST[$key]);
@@ -6163,7 +6165,7 @@ if ($f == 'admin_setting' AND (Wo_IsAdmin() || Wo_IsModerator())) {
                 $userId = intval($w->user_id);
 
                 // Refund full amount to user
-                mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET wallet = wallet + {$refundAmount} WHERE user_id = {$userId}");
+                mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET wallet = ROUND(CAST(wallet AS DECIMAL(30,8)) + {$refundAmount}, 8) WHERE user_id = {$userId}");
                 cache($userId, 'users', 'delete');
 
                 // Update withdrawal status
@@ -6203,10 +6205,26 @@ if ($f == 'admin_setting' AND (Wo_IsAdmin() || Wo_IsModerator())) {
     if ($s == 'approve_all_withdrawals' && Wo_CheckSession($hash_id) === true) {
         $now = time();
         $adminId = intval($wo['user']['user_id']);
-        $updated = mysqli_query($sqlConnect, "UPDATE " . T_TRDC_WITHDRAWALS . " SET status = 'approved', approved_by = {$adminId}, approved_at = {$now} WHERE status = 'pending'");
+        // Only clean claims: flagged (suspicious) ones must be approved one by one
+        $updated = mysqli_query($sqlConnect, "UPDATE " . T_TRDC_WITHDRAWALS . " SET status = 'approved', approved_by = {$adminId}, approved_at = {$now} WHERE status = 'pending' AND risk_score = 0");
         $count = mysqli_affected_rows($sqlConnect);
         header("Content-type: application/json");
         echo json_encode(array('status' => 200, 'approved_count' => $count));
+        exit();
+    }
+
+    // ---- TRDC Withdrawal: Re-run the risk check on a pending claim ----
+    if ($s == 'recheck_withdrawal_risk' && Wo_CheckSession($hash_id) === true) {
+        $wId = intval($_GET['withdrawal_id'] ?? 0);
+        $w = $wId > 0 ? $db->where('id', $wId)->getOne(T_TRDC_WITHDRAWALS) : null;
+        header("Content-type: application/json");
+        if (!$w || $w->status !== 'pending') {
+            echo json_encode(array('status' => 400, 'message' => 'Only pending claims can be re-checked'));
+            exit();
+        }
+        $risk = Bc_WithdrawalRiskCheck($w->user_id, $w->amount, $w->wallet_address);
+        $db->where('id', $wId)->update(T_TRDC_WITHDRAWALS, array('risk_score' => intval($risk['score']), 'risk_flags' => json_encode($risk['flags'])));
+        echo json_encode(array('status' => 200, 'score' => $risk['score'], 'flags' => $risk['flags']));
         exit();
     }
 

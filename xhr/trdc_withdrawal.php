@@ -138,6 +138,17 @@ if ($f == 'trdc_withdrawal') {
         $safeWalletAddress = Wo_Secure($walletAddress);
         $now = time();
 
+        // Risk check: any flag keeps the claim waiting for an admin, with the reasons saved.
+        // A clean claim is approved at once only when the admin switched auto-approve on.
+        $risk = Bc_WithdrawalRiskCheck($userId, $safeAmount, $walletAddress);
+        $riskScore = intval($risk['score']);
+        $riskFlags = mysqli_real_escape_string($sqlConnect, json_encode($risk['flags']));
+        $autoApprove = ($riskScore === 0
+            && ($wo['config']['trdc_withdrawal_auto_approve'] ?? '0') == '1'
+            && $safeAmount <= floatval($wo['config']['trdc_withdrawal_auto_max'] ?? 1000));
+        $newStatus = $autoApprove ? 'approved' : 'pending';
+        $approvedAt = $autoApprove ? $now : 'NULL';
+
         mysqli_begin_transaction($sqlConnect);
         try {
             // Lock the user row to prevent race condition on concurrent requests
@@ -156,13 +167,13 @@ if ($f == 'trdc_withdrawal') {
             }
 
             // Atomic deduct
-            $q1 = mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET wallet = wallet - {$safeAmount} WHERE user_id = {$userId} AND wallet >= {$safeAmount}");
+            $q1 = mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET wallet = ROUND(CAST(wallet AS DECIMAL(30,8)) - {$safeAmount}, 8) WHERE user_id = {$userId} AND CAST(wallet AS DECIMAL(30,8)) >= {$safeAmount}");
             if (!$q1 || mysqli_affected_rows($sqlConnect) == 0) {
                 throw new Exception('Insufficient balance');
             }
 
             // Insert withdrawal record as 'pending' (awaiting admin approval)
-            $q2 = mysqli_query($sqlConnect, "INSERT INTO " . T_TRDC_WITHDRAWALS . " (user_id, amount, fee, net_amount, wallet_address, status, created_at) VALUES ({$userId}, {$safeAmount}, {$safeFee}, {$safeNet}, '{$safeWalletAddress}', 'pending', {$now})");
+            $q2 = mysqli_query($sqlConnect, "INSERT INTO " . T_TRDC_WITHDRAWALS . " (user_id, amount, fee, net_amount, wallet_address, status, risk_score, risk_flags, approved_by, approved_at, created_at) VALUES ({$userId}, {$safeAmount}, {$safeFee}, {$safeNet}, '{$safeWalletAddress}', '{$newStatus}', {$riskScore}, '{$riskFlags}', " . ($autoApprove ? '0' : 'NULL') . ", {$approvedAt}, {$now})");
             if (!$q2) {
                 throw new Exception('Could not create claim request');
             }
@@ -188,8 +199,9 @@ if ($f == 'trdc_withdrawal') {
         $notification_data_array = array(
             'recipient_id' => 1,
             'type' => 'admin_notification',
-            'url' => 'index.php?link1=admincp&page=trdc-withdrawals',
-            'text' => 'New TRDC withdrawal claim needs approval',
+            'url' => 'index.php?link1=admincp&page=trdc-withdrawals' . ($riskScore > 0 ? '&filter=suspicious' : ''),
+            'text' => $autoApprove ? 'TRDC withdrawal claim #' . $withdrawalId . ' was auto-approved (no risk flags)'
+                : ($riskScore > 0 ? 'Suspicious TRDC withdrawal claim #' . $withdrawalId . ' needs review (' . $riskScore . ' flag' . ($riskScore > 1 ? 's' : '') . ')' : 'New TRDC withdrawal claim needs approval'),
             'type2' => 'no_name'
         );
         Wo_RegisterNotification($notification_data_array);
@@ -197,7 +209,7 @@ if ($f == 'trdc_withdrawal') {
         $newBalance = $currentBalance - $safeAmount;
         $data = array(
             'status' => 200,
-            'message' => 'Claim submitted! Your request is pending admin approval. You will be notified once approved.',
+            'message' => $autoApprove ? 'Claim approved! Your TRDC is on its way to your wallet.' : 'Claim submitted! Your request is pending admin approval. You will be notified once approved.',
             'withdrawal_id' => $withdrawalId,
             'new_balance' => $newBalance,
             'fee' => $safeFee,
@@ -263,7 +275,7 @@ if ($f == 'trdc_withdrawal') {
         mysqli_begin_transaction($sqlConnect);
         try {
             // Refund full amount (including fee)
-            $q1 = mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET wallet = wallet + {$refundAmount} WHERE user_id = {$userId}");
+            $q1 = mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET wallet = ROUND(CAST(wallet AS DECIMAL(30,8)) + {$refundAmount}, 8) WHERE user_id = {$userId}");
             if (!$q1) {
                 throw new Exception('Refund failed');
             }
