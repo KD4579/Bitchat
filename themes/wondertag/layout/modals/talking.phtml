@@ -19,7 +19,7 @@
 
 <?php if ($wo['config']['agora_chat_video'] == 1) { ?>
 <script src="<?php echo $wo['config']['theme_url'];?>/javascript/agora.js?v=4.22.0"></script>
-<script src="<?php echo $wo['config']['theme_url'];?>/custom/js/bc-call-audio.js?v=3"></script>
+<script src="<?php echo $wo['config']['theme_url'];?>/custom/js/bc-call-audio.js?v=4"></script>
   <script type="text/javascript">
     (function() {
     var agoraAppId = "<?php echo $wo['config']['agora_chat_app_id'];?>";
@@ -115,24 +115,39 @@
         showStatus('Connected. Waiting for other user...');
 
         if (ended) { return; }
-        try {
-          localAudioTrack = await AgoraRTC.createMicrophoneAudioTrack();
-        } catch (micError) {
-          // Stay in the call: the other person can still be heard
-          clearTimeout(connectionTimeout);
-          $('#remote-media').after($('<div class="alert alert-danger"></div>').text(BcCall.mediaMessage(micError, 'microphone')));
-          return;
-        }
-        if (ended) { localAudioTrack.close(); localAudioTrack = null; return; }
-        await agoraClient.publish([localAudioTrack]);
-        // A voice call starts on the ear speaker, like a phone call
-        BcCallAudio.start({track: localAudioTrack, button: document.getElementById('bc-call-speaker'), mode: 'ear'});
-        console.log("Local audio track published");
+        await startMic();
       } catch (err) {
         console.log("[ERROR] Agora audio call failed:", err);
         clearTimeout(connectionTimeout);
         if (!ended) { showStatus('Could not connect. Check your internet, hang up and call again.', 'danger'); }
       }
+    }
+
+    // Microphone on and sent. On failure the call stays open (the other person can still be heard)
+    // with Try again / How to fix, so nobody has to hang up and call back.
+    async function startMic() {
+      if (ended || localAudioTrack) { return; }
+      try {
+        localAudioTrack = await AgoraRTC.createMicrophoneAudioTrack();
+      } catch (micError) {
+        console.log('[ERROR] microphone', micError);
+        clearTimeout(connectionTimeout);   // the reason is shown below; no "timed out" on top of it
+        $('#re-talking-modal .bc-media-problem').remove();
+        $('#remote-media').after(BcCall.mediaProblem(micError, 'microphone', startMic));
+        return;
+      }
+      if (ended) { localAudioTrack.close(); localAudioTrack = null; return; }
+      try {
+        await agoraClient.publish([localAudioTrack]);
+      } catch (err) {
+        console.log('[ERROR] publish microphone', err);
+        localAudioTrack.close(); localAudioTrack = null;
+        $('#remote-media').after(BcCall.mediaProblem(err, 'microphone', startMic));
+        return;
+      }
+      // A voice call starts on the ear speaker, like a phone call
+      BcCallAudio.start({track: localAudioTrack, button: document.getElementById('bc-call-speaker'), mode: 'ear'});
+      console.log("Local audio track published");
     }
 
     function leaveChannel() {

@@ -10,6 +10,11 @@
     var inApp = navigator.userAgent.indexOf('BitchatApp') !== -1;
     var bridge = window.BitchatPerm || null;   // Android app 1.0.7 and newer
     function styled() { return document.documentElement.classList.contains('bcx'); }   // old design: plain system boxes
+    var ua = navigator.userAgent;
+    var isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    var isAndroid = /Android/i.test(ua);
+    // Installed from the browser to the home screen: there is no address bar to tap
+    var homeApp = !inApp && ((window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true);
 
     function read(key) { try { return localStorage.getItem(key); } catch (e) { return null; } }
     function write(key, value) { try { value === null ? localStorage.removeItem(key) : localStorage.setItem(key, value); } catch (e) {} }
@@ -50,6 +55,28 @@
     var line = Promise.resolve();   // one sheet at a time
 
     // answer: true (yes) or false (not now). The sheet stays up after "yes" until close() is called.
+    // How to switch it back on, for the device in hand. thing: 'microphone', 'camera and microphone', ...
+    function blockedSteps(kind, thing) {
+        var back = /^(call|voice|live|camera|mic)$/.test(kind) ? 'Come back and tap Try again.' : 'Reload this page.';
+        if (kind === 'notify') {
+            return bridge ? ['Tap the button below.', 'Switch notifications on.', 'Come back to Bitchat.']
+                : ['Tap the icon to the left of the web address.', 'Set Notifications to Allow.', 'Reload this page.'];
+        }
+        if (bridge) { return ['Tap the button below.', 'Tap Permissions and allow ' + thing + '.', 'Come back to Bitchat.']; }
+        if (inApp) { return ['Open your phone settings, then Apps, then Bitchat.', 'Tap Permissions and allow ' + thing + '.', 'Come back to Bitchat.']; }
+        if (isIOS) {
+            return homeApp
+                ? ['Open the Settings app, then Safari.', 'Under Settings for Websites, set Camera and Microphone to Ask or Allow.', 'Open Bitchat again from your home screen and tap Try again.']
+                : ['Tap the aA button (or the page icon) in the address bar.', 'Tap Website Settings and set ' + thing + ' to Allow.', back];
+        }
+        if (isAndroid) {
+            return homeApp
+                ? ['Open Chrome and go to bitchat.social.', 'Tap the icon to the left of the web address, then Permissions.', 'Turn on ' + thing + ', then come back here and tap Try again.']
+                : ['Tap the icon to the left of the web address.', 'Tap Permissions and turn on ' + thing + '.', back];
+        }
+        return ['Click the icon to the left of the web address (a lock or sliders).', 'Set ' + thing + ' to Allow.',
+            'On Windows, also check Settings, Privacy & security, ' + (/camera/.test(thing) ? 'Camera and Microphone' : 'Microphone') + ': access must be on.', back];
+    }
     function sheet(kind, blocked) {
         var t = TEXT[kind], thing = t.thing.toLowerCase();
         var box = document.createElement('div');
@@ -64,15 +91,13 @@
         q('h3').textContent = blocked ? t.thing + (t.many ? ' are' : ' is') + ' switched off' : t.title;
         q('.bc-ask-text').textContent = blocked ? 'Bitchat cannot ask again by itself. To switch ' + (t.many ? 'them' : 'it') + ' on:' : t.text;
         q('.bc-ask-small').textContent = blocked ? '' : t.small;
-        q('.bc-ask-yes').textContent = blocked ? (bridge ? 'Open phone settings' : 'OK') : t.yes;
+        var media = /^(call|voice|live|camera|mic)$/.test(kind);
+        q('.bc-ask-yes').textContent = blocked ? (bridge ? 'Open phone settings' : media ? 'Try again' : 'OK') : t.yes;
         if (blocked) {
-            var allow = kind === 'notify' ? 'Switch notifications on.' : 'Tap Permissions and allow ' + thing + '.';
-            (bridge ? ['Tap the button below.', allow, 'Come back to Bitchat.']
-                : inApp ? ['Open your phone settings, then Apps, then Bitchat.', allow, 'Come back to Bitchat.']
-                : ['Tap the icon to the left of the web address.', 'Set ' + thing + ' to Allow.', 'Reload this page.']
-            ).forEach(function(s) { var li = document.createElement('li'); li.textContent = s; q('ol').appendChild(li); });
+            blockedSteps(kind, thing).forEach(function(s) { var li = document.createElement('li'); li.textContent = s; q('ol').appendChild(li); });
             q('ol').hidden = false;
-            if (!bridge) { q('.bc-ask-no').hidden = true; }
+            if (!bridge && !media) { q('.bc-ask-no').hidden = true; }
+            if (media) { q('.bc-ask-no').textContent = 'Close'; }
         }
         var before = document.activeElement, answered;
         var answer = new Promise(function(done) { answered = done; });
@@ -94,6 +119,7 @@
         q('.bc-ask-card').focus({ preventScroll: true });
         return {
             answer: answer,
+            cancel: function() { answered(null); },
             waiting: function() {
                 q('.bc-ask-text').textContent = 'One more tap: choose Allow in the box from your ' + (inApp ? 'phone.' : 'browser.');
                 q('.bc-ask-small').textContent = '';
@@ -120,12 +146,14 @@
         line = mine.catch(function() {});
         return mine;
     }
+    // Resolves true when the person pressed "Try again" (browsers) or opened the phone settings (app)
     function showBlocked(kind) {
         return inLine(function() {
             var s = sheet(kind, true);
             return s.answer.then(function(yes) {
                 s.close();
                 if (yes && bridge) { bridge.openSettings(kind === 'notify' ? 'notify' : 'app'); }
+                return !!yes;
             });
         });
     }
@@ -213,7 +241,17 @@
             if (c && c.video) { names.push('camera'); }
             if (c && c.audio) { names.push('mic'); }
             if (!names.length) { return realMedia(c); }
-            return guard(mediaKind(c), names, function() { return realMedia(c); },
+            var kind = mediaKind(c);
+            if (kind === 'call' || kind === 'voice' || document.querySelector('#re-talking-modal, #calling-modal, #re-calling-modal')) {
+                // A call: the person just pressed Call or Answer. Ask the browser or phone at once, with no sheet of
+                // our own in front and no queue behind other sheets, so nothing can hide or delay the real question.
+                closeNotifyOffer();
+                return realMedia(c).then(function(r) { remember(names, true); return r; }, function(err) {
+                    if (err && err.name === 'NotAllowedError') { remember(names, false); }
+                    throw err;
+                });
+            }
+            return guard(kind, names, function() { return realMedia(c); },
                 function() { return new DOMException('Not now', 'NotAllowedError'); },
                 function(e) { return !!e && e.name === 'NotAllowedError'; });
         };
@@ -262,7 +300,10 @@
             }
             return inLine(function() {
                 var box = sheet('notify');
+                notifyBox = box;
                 return box.answer.then(function(yes) {
+                    notifyBox = null;
+                    if (yes === null) { box.close(); return false; }   // a call came in: ask another time
                     if (!yes) { box.close(); return notNow(); }
                     box.waiting();
                     return (bridge ? askPhone() : turnOn()).then(function(on) {
@@ -272,6 +313,14 @@
                 });
             });
         });
+    }
+    var notifyBox = null;
+    function closeNotifyOffer() { if (notifyBox) { notifyBox.cancel(); } }
+    // A call screen must never be covered by the notifications offer
+    if (window.MutationObserver) {
+        new MutationObserver(function() {
+            if (notifyBox && document.querySelector('#re-calling-modal, #calling-modal, #re-talking-modal')) { closeNotifyOffer(); }
+        }).observe(document.documentElement, { childList: true, subtree: true });
     }
     function busy() {
         var el = document.activeElement;
@@ -290,6 +339,10 @@
         notify: notify,
         canNotify: canNotify,
         setTurnOn: function(how) { turnOn = how; $(document).trigger('bc:can-notify'); },
-        offerNotify: function(delay) { setTimeout(offer, delay); }
+        offerNotify: function(delay) { setTimeout(offer, delay); },
+        // Call screens: explain how to switch the microphone/camera back on. Resolves true for "Try again".
+        // kind: 'voice' (microphone) or 'call' (camera and microphone)
+        mediaHelp: function(kind) { return showBlocked(kind === 'voice' ? 'voice' : 'call'); },
+        where: function() { return bridge ? 'app' : inApp ? 'oldapp' : homeApp ? 'homeapp' : 'browser'; }
     };
 })();

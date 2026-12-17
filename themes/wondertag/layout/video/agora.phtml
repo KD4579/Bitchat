@@ -1,5 +1,5 @@
 <script src="<?php echo $wo['config']['theme_url'];?>/javascript/agora.js?v=4.22.0"></script>
-<script src="<?php echo $wo['config']['theme_url'];?>/custom/js/bc-call-audio.js?v=3"></script>
+<script src="<?php echo $wo['config']['theme_url'];?>/custom/js/bc-call-audio.js?v=4"></script>
 <script type="text/javascript">
 (async function() {
 var agoraAppId = "<?php echo $wo['config']['agora_chat_app_id'];?>";
@@ -139,13 +139,36 @@ async function openDevices() {
     var micError = null, camError = null;
     try { localAudioTrack = await AgoraRTC.createMicrophoneAudioTrack(); } catch (e) { micError = e; }
     try { localVideoTrack = await AgoraRTC.createCameraVideoTrack(camera); } catch (e) { camError = e; }
-    if (micError || camError) {
-      showNote(BcCall.mediaMessage(micError || camError, micError && camError ? 'camera and microphone' : (micError ? 'microphone' : 'camera')));
-    }
+    if (micError || camError) { mediaFailed(micError, camError); }
   }
   if (ended) { closeDevices(); return; }
   // Not mirrored: you see yourself the same way the other person sees you
   if (localVideoTrack) { localVideoTrack.play('local-video', {mirror: false, fit: 'cover'}); }
+}
+
+// Camera or microphone failed: say why, with Try again / How to fix. The call stays open.
+function mediaFailed(micError, camError) {
+  var what = micError && camError ? 'camera and microphone' : (micError ? 'microphone' : 'camera');
+  $('#bc-call-note').empty().append(BcCall.mediaProblem(micError || camError, what, retryDevices)).show();
+}
+var deviceRetry = false;
+async function retryDevices() {
+  if (ended || deviceRetry) { return; }
+  deviceRetry = true;
+  $('#bc-call-note').hide().empty();
+  var micError = null, camError = null, fresh = [];
+  if (!localAudioTrack) { try { localAudioTrack = await AgoraRTC.createMicrophoneAudioTrack(); fresh.push(localAudioTrack); } catch (e) { micError = e; } }
+  if (!localVideoTrack) { try { localVideoTrack = await AgoraRTC.createCameraVideoTrack({encoderConfig: '480p_2'}); fresh.push(localVideoTrack); } catch (e) { camError = e; } }
+  deviceRetry = false;
+  if (ended) { closeDevices(); return; }
+  if (localVideoTrack && fresh.indexOf(localVideoTrack) !== -1) { localVideoTrack.play('local-video', {mirror: false, fit: 'cover'}); }
+  if (fresh.length && joined) {
+    try {
+      await client.publish(fresh);
+      if (fresh.indexOf(localAudioTrack) !== -1) { BcCallAudio.start({track: localAudioTrack, button: document.getElementById('bc-call-speaker'), mode: 'speaker'}); }
+    } catch (err) { console.log('[ERROR] : could not send camera or microphone', err); }
+  }
+  if (micError || camError) { mediaFailed(micError, camError); }
 }
 
 function closeDevices() {

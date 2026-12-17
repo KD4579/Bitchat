@@ -93,9 +93,35 @@ window.BcCall = (function () {
         mediaMessage: function (err, what) {
             var code = String((err && (err.code || err.name)) || ''), are = what.indexOf(' and ') > 0 ? ' are' : ' is', text = code + ' ' + String((err && err.message) || '');
             if (/NOT_FOUND|NotFound/i.test(text)) { return 'No ' + what + ' was found on this device.'; }
-            if (inApp) { return 'Your ' + what + are + ' off. Open phone Settings \u2192 Apps \u2192 Bitchat \u2192 Permissions, allow Camera and Microphone, then call again.'; }
-            if (/PERMISSION|NotAllowed|denied/i.test(text)) { return 'Your ' + what + are + ' blocked. Allow access for this site in your browser settings, then call again.'; }
-            return 'Your ' + what + ' could not start. Close other apps that use it, then call again.';
+            if (/PERMISSION|NotAllowed|denied|SecurityError/i.test(text)) {
+                if (inApp) { return 'Your ' + what + are + ' off for Bitchat. Tap How to fix, allow Camera and Microphone, then tap Try again.'; }
+                return 'Your ' + what + are + ' blocked for Bitchat. Tap How to fix, then Try again.';
+            }
+            return 'Your ' + what + ' could not start. Close other apps that use it, then tap Try again.';
+        },
+        /* A box with the reason and two buttons: "Try again" runs retry(), "How to fix" shows the steps for this device. */
+        mediaProblem: function (err, what, retry) {
+            var self = this, kind = /camera/.test(what) ? 'call' : 'voice';
+            var box = $('<div class="alert alert-danger bc-media-problem" role="alert"></div>');
+            box.append($('<div></div>').text(self.mediaMessage(err, what)));
+            var row = $('<div style="margin-top:10px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap;"></div>');
+            var again = $('<button type="button" class="btn btn-sm btn-light">Try again</button>');
+            var how = $('<button type="button" class="btn btn-sm btn-outline-light">How to fix</button>');
+            again.on('click', function () { box.remove(); retry(); });
+            how.on('click', function () {
+                if (window.BcAsk && BcAsk.mediaHelp && document.documentElement.classList.contains('bcx')) {
+                    BcAsk.mediaHelp(kind).then(function (tryNow) {
+                        // In the app the button opened phone settings: they come back and press Try again themselves
+                        if (tryNow && !window.BitchatPerm) { box.remove(); retry(); }
+                    });
+                } else {
+                    alert(inApp ? 'Open phone Settings, then Apps, Bitchat, Permissions, and allow Camera and Microphone.'
+                        : 'Click the icon to the left of the web address and set Camera and Microphone to Allow. On Windows also check Settings, Privacy & security, Camera and Microphone.');
+                }
+            });
+            if (!/NOT_FOUND|NotFound/i.test(String((err && (err.code || err.name)) || ''))) { row.append(how); }
+            row.append(again);
+            return box.append(row);
         },
         /* Tell the server the call is over, then go. Never waits long: the person pressed hang up. */
         finish: function (leaving, go) {
