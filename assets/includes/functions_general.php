@@ -2763,11 +2763,15 @@ function Bc_GrantPro($user_id, $pro_type) {
     if ($user_id < 1 || !isset($wo['pro_packages'][$pro_type])) {
         return false;
     }
-    $update = array('is_pro' => '1', 'pro_time' => time(), 'pro_' => '1', 'pro_type' => $pro_type);
+    $update = array('is_pro' => '1', 'pro_time' => time(), 'pro_type' => $pro_type); // (there is no pro_ column)
     if (!empty($wo['pro_packages'][$pro_type]['verified_badge']) && $wo['pro_packages'][$pro_type]['verified_badge'] == 1) {
         $update['verified'] = '1';
     }
-    $ok = $db->where('user_id', $user_id)->update(T_USERS, $update);
+    try {
+        $ok = $db->where('user_id', $user_id)->update(T_USERS, $update);
+    } catch (Exception $e) {
+        $ok = false;
+    }
     cache($user_id, 'users', 'delete');
     return (bool) $ok;
 }
