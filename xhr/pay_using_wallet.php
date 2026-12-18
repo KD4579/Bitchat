@@ -48,7 +48,7 @@ if ($f == 'pay_using_wallet') {
             if (!empty($wo['pro_packages'][$type]['verified_badge']) && $wo['pro_packages'][$type]['verified_badge'] == 1) {
                 $update_array['verified'] = 1;
             }
-            Wo_UpdateUserData($wo['user']['user_id'], $update_array);
+            Bc_GrantPro($wo['user']['user_id'], $update_array['pro_type']);
             $notes = mysqli_real_escape_string($sqlConnect, json_encode(array('pro_type' => $type, 'method_type' => 'wallet')));
             mysqli_query($sqlConnect, "INSERT INTO " . T_PAYMENT_TRANSACTIONS . " (`userid`, `kind`, `amount`, `notes`) VALUES ({$safe_uid}, 'PRO', {$safe_price}, '{$notes}')");
             affiliateRef($price); // referral commission, only after a successful charge

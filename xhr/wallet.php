@@ -287,7 +287,7 @@ if ($f == 'wallet') {
                                 echo json_encode(array('status' => 400, 'message' => "<a href='" . $wo['config']['site_url'] . "/wallet'>" . $wo["lang"]["please_top_up_wallet"] . "</a>"));
                                 exit();
                             }
-                            $mysqli             = Wo_UpdateUserData($wo['user']['user_id'], $update_array);
+                            $mysqli             = Bc_GrantPro($wo['user']['user_id'], $update_array['pro_type']);
                             //$notes              = $wo['lang']['upgrade_to_pro'] . " " . $img . " : Wallet";
                             //$notes              = $img . " : Wallet";
                             //$notes              = str_replace('{text}', $img . " : Wallet", $wo['lang']['trans_upgrade_to_pro']);

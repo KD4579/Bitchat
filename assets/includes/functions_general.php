@@ -2753,6 +2753,24 @@ function Wo_PaymentGatewayReady($gateway) {
  * SECURITY: replay protection for payment callbacks. Atomically records the
  * gateway's transaction id; returns true only the first time an id is seen.
  */
+// Switch Pro on for a user AFTER their payment has been taken or verified. Wo_UpdateUserData refuses
+// Pro fields for non-admins (since the March 2026 audit) and does nothing when nobody is logged in (cron),
+// so purchases took money without upgrading. Only the Pro columns can be set here.
+function Bc_GrantPro($user_id, $pro_type) {
+    global $wo, $db;
+    $user_id  = intval($user_id);
+    $pro_type = intval($pro_type);
+    if ($user_id < 1 || !isset($wo['pro_packages'][$pro_type])) {
+        return false;
+    }
+    $update = array('is_pro' => '1', 'pro_time' => time(), 'pro_' => '1', 'pro_type' => $pro_type);
+    if (!empty($wo['pro_packages'][$pro_type]['verified_badge']) && $wo['pro_packages'][$pro_type]['verified_badge'] == 1) {
+        $update['verified'] = '1';
+    }
+    $ok = $db->where('user_id', $user_id)->update(T_USERS, $update);
+    cache($user_id, 'users', 'delete');
+    return (bool) $ok;
+}
 function Wo_ClaimPaymentTxn($gateway, $txn_id, $user_id = 0) {
     global $sqlConnect;
     $txn_id = trim((string) $txn_id);

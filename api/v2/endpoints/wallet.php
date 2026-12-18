@@ -130,7 +130,7 @@ if (!empty($_POST['type']) && in_array($_POST['type'], $required_fields)) {
                 if (!$bc_debit || mysqli_affected_rows($sqlConnect) !== 1) {
                     throw new Exception("please top up your wallet");
                 }
-                $mysqli             = Wo_UpdateUserData($wo['user']['user_id'], $update_array);
+                $mysqli             = Bc_GrantPro($wo['user']['user_id'], $update_array['pro_type']);
 
                 $notes = json_encode([
                     'pro_type' => $pro_type,
