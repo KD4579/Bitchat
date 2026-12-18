@@ -1442,6 +1442,7 @@ html.bcx:not(#_bcx1):not(#_bcx2) .bc-ask-switch::after { content: ""; position: 
 html.bcx:not(#_bcx1):not(#_bcx2) .bc-ask-fix-big { position: relative; display: flex; align-items: center; justify-content: center; width: 92px; height: 92px; border-radius: 50%; background: #fff; color: #d81b60; box-shadow: 0 8px 22px rgba(70,10,60,.3); }
 html.bcx:not(#_bcx1):not(#_bcx2) .bc-ask-art .bc-ask-fix-big > svg { width: 42px; height: 42px; }
 html.bcx:not(#_bcx1):not(#_bcx2) .bc-ask-fix-big em { position: absolute; right: -4px; bottom: -4px; display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 50%; background: #f59e0b; color: #fff; border: 3px solid #fff; animation: bc-ask-pulse-badge 1.6s ease-in-out infinite; }
+html.bcx:not(#_bcx1):not(#_bcx2) .bc-ask-fix.is-nodevice, html.bcx:not(#_bcx1):not(#_bcx2) .bc-ask-fix.is-busy { justify-items: center; }
 html.bcx:not(#_bcx1):not(#_bcx2) .bc-ask-fix.is-nodevice .bc-ask-fix-big em { background: #64748b; }
 html.bcx:not(#_bcx1):not(#_bcx2) .bc-ask-art .bc-ask-fix-big em svg { width: 18px; height: 18px; }
 html.bcx:not(#_bcx1):not(#_bcx2) .bc-ask-card.is-fix .bc-ask-steps { list-style: none; padding-inline-start: 0; counter-reset: bcfix; line-height: 1.45; }
