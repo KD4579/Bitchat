@@ -166,6 +166,22 @@ if ($f != 'admin_setting' && $f != 'admincp') {
         $wo['config']['maxUpload'] = $wo["pro_packages"][$wo['user']['pro_type']]['max_upload'];
     }
 }
+// SECURITY: a payment gateway switched off in Admin > Payment must not run at all. Several
+// verify callbacks with a signature built from their secret, and an empty secret makes the
+// signature forgeable (Fortumo even credited wallets from the URL alone). Stripe, 2Checkout,
+// PayPal and CoinPayments are left out: they refuse empty keys and confirm with the provider.
+$bc_gateway_flags = array(
+    'paysera' => 'paysera_payment', 'razorpay' => 'razorpay_payment', 'paystack' => 'paystack_payment',
+    'cashfree' => 'cashfree_payment', 'iyzipay' => 'iyzipay_payment', 'aamarpay' => 'aamarpay_payment',
+    'fluttewave' => 'fluttewave_payment', 'ngenius' => 'ngenius_payment', 'yoomoney' => 'yoomoney_payment',
+    'securionpay' => 'securionpay_payment', 'authorize' => 'authorize_payment', 'fortumo' => 'fortumo_payment',
+    'braintree' => 'braintree_payment', 'coinbase' => 'coinbase_payment'
+);
+if (isset($bc_gateway_flags[$f]) && !in_array(strtolower(trim((string) ($wo['config'][$bc_gateway_flags[$f]] ?? ''))), array('1', 'yes', 'on'), true)) {
+    header("Content-type: application/json");
+    echo json_encode(array('status' => 400, 'message' => 'This payment method is not available.'));
+    exit();
+}
 if (file_exists('xhr/' . $f . '.php') && in_array($f . '.php', $files)) {
     include 'xhr/' . $f . '.php';
 }

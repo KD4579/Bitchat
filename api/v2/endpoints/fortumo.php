@@ -9,6 +9,9 @@ if ($_POST['type'] == 'pay') {
 elseif ($_POST['type'] == 'success_fortumo') {
 
 	try {
+		// SECURITY: this credited any user's wallet from POST fields (cuid, price) with no proof of payment.
+		// Fortumo is confirmed only by the signed website callback now.
+		throw new Exception("Fortumo payments are confirmed by the website, not the app.");
 		fortumoSuccessValidation();
 
 	    $amount = (int) Wo_Secure($_POST['price']);

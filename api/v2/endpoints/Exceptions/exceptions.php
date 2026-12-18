@@ -226,6 +226,10 @@ function marketChangeQtyValidation()
     if (empty($_POST['product_id']) || !is_numeric($_POST['product_id']) || empty($_POST['qty']) || !is_numeric($_POST['qty'])) {
         throw new Exception("product_id , qty can not be empty");
     }
+    // SECURITY: a negative or fractional quantity made the cart total negative, so buying added money
+    if ((string) intval($_POST['qty']) !== trim((string) $_POST['qty']) || intval($_POST['qty']) < 1) {
+        throw new Exception("qty must be a whole number of 1 or more");
+    }
 
     $wo['product'] = Wo_GetProduct(Wo_Secure($_POST['product_id']));
 
@@ -277,6 +281,9 @@ function marketBuyValidation()
         $product = $wo['main_product'] = Wo_GetProduct($item->product_id);
         if (empty($product)) {
             throw new Exception("product not found");
+        }
+        if (intval($item->units) < 1 || floatval($item->units) != intval($item->units)) { // SECURITY: no negative/fractional units
+            throw new Exception("invalid quantity in cart");
         }
         if ($item->units <= $product['units']) {
             if (!empty($wo['currencies']) && !empty($wo['currencies'][$product['currency']]) && $wo['currencies'][$product['currency']]['text'] != $wo['config']['currency'] && !empty($wo['config']['exchange']) && !empty($wo['config']['exchange'][$wo['currencies'][$product['currency']]['text']])) {

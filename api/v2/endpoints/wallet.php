@@ -73,7 +73,7 @@ if (!empty($_POST['type']) && in_array($_POST['type'], $required_fields)) {
     if ($_POST['type'] == 'top_up') {
         if (!empty($_POST['user_id']) && is_numeric($_POST['user_id']) && $_POST['user_id'] > 0 && !empty($_POST['amount']) && is_numeric($_POST['amount']) && $_POST['amount'] > 0) {
             // SECURITY: only allow topping up own wallet via API; admin top_up is handled via admin panel
-            if (intval($_POST['user_id']) != intval($wo['user']['user_id']) && !Wo_IsAdmin()) {
+            if (!Wo_IsAdmin()) { // SECURITY: was 'own wallet or admin', which let any user add any amount to their own wallet for free
                 $error_code    = 7;
                 $error_message = 'Permission denied';
             } else {
@@ -122,6 +122,14 @@ if (!empty($_POST['type']) && in_array($_POST['type'], $required_fields)) {
                 if (in_array($pro_type, array_keys($wo['pro_packages'])) && $wo["pro_packages"][$pro_type]['verified_badge'] == 1) {
                     $update_array['verified'] = 1;
                 }
+                // SECURITY: take the price first, atomically (this used to grant Pro without charging,
+                // and paid the referrer each time). No money taken = no upgrade.
+                $bc_uid   = intval($wo['user']['user_id']);
+                $bc_price = sprintf('%.8F', floatval($price));
+                $bc_debit = mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET wallet = ROUND(CAST(wallet AS DECIMAL(30,8)) - {$bc_price}, 8) WHERE user_id = {$bc_uid} AND CAST(wallet AS DECIMAL(30,8)) >= {$bc_price}");
+                if (!$bc_debit || mysqli_affected_rows($sqlConnect) !== 1) {
+                    throw new Exception("please top up your wallet");
+                }
                 $mysqli             = Wo_UpdateUserData($wo['user']['user_id'], $update_array);
 
                 $notes = json_encode([
@@ -146,12 +154,18 @@ if (!empty($_POST['type']) && in_array($_POST['type'], $required_fields)) {
             }
             elseif ($_POST['pay_type'] == 'fund') {
                 $fund_id = Wo_Secure($_POST['fund_id']);
-                $price   = Wo_Secure($_POST['price']);
+                $price   = floatval($_POST['price']);
                 $amount             = $price;
+                // SECURITY: take the donation from the wallet first, atomically, only if it is covered
+                // (this used to allow any amount, leaving the donor negative and crediting the owner)
+                $bc_uid  = intval($wo['user']['user_id']);
+                $bc_amt  = sprintf('%.8F', $price);
+                $bc_debit = ($price > 0) ? mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET wallet = ROUND(CAST(wallet AS DECIMAL(30,8)) - {$bc_amt}, 8) WHERE user_id = {$bc_uid} AND CAST(wallet AS DECIMAL(30,8)) >= {$bc_amt}") : false;
+                if (!$bc_debit || mysqli_affected_rows($sqlConnect) !== 1) {
+                    throw new Exception("please top up your wallet");
+                }
                 $notes              = mb_substr($wo['fund']->title, 0, 100, "UTF-8");
                 $create_payment_log = mysqli_query($sqlConnect, "INSERT INTO " . T_PAYMENT_TRANSACTIONS . " (`userid`, `kind`, `amount`, `notes`) VALUES ({$wo['user']['user_id']}, 'DONATE', {$amount}, '{$notes}')");
-                $wallet_amount      = ($wo["user"]['wallet'] - $price);
-                $query_one          = mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET `wallet` = '{$wallet_amount}' WHERE `user_id` = {$wo['user']['user_id']} ");
                 cache($wo['user']['user_id'], 'users', 'delete');
                 $admin_com          = 0;
                 if (!empty($wo['config']['donate_percentage']) && is_numeric($wo['config']['donate_percentage']) && $wo['config']['donate_percentage'] > 0) {

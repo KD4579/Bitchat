@@ -45,6 +45,20 @@ if (!hash_equals($wo['config']['widnows_app_api_key'], $server_key)) {
     exit();
 }
 $api                        = "api/v2/endpoints/$type.php";
+// SECURITY: same rule as requests.php: a payment gateway switched off in Admin > Payment
+// does not run at all (several app endpoints trusted the request, e.g. fortumo credited any
+// user's wallet from POST fields alone)
+$bc_gateway_flags = array(
+    'paysera' => 'paysera_payment', 'razorpay' => 'razorpay_payment', 'paystack' => 'paystack_payment',
+    'cashfree' => 'cashfree_payment', 'iyzipay' => 'iyzipay_payment', 'aamarpay' => 'aamarpay_payment',
+    'fluttewave' => 'fluttewave_payment', 'ngenius' => 'ngenius_payment', 'yoomoney' => 'yoomoney_payment',
+    'securionpay' => 'securionpay_payment', 'authorize' => 'authorize_payment', 'fortumo' => 'fortumo_payment',
+    'braintree' => 'braintree_payment', 'coinbase' => 'coinbase_payment'
+);
+if (isset($bc_gateway_flags[$type]) && !in_array(strtolower(trim((string) ($wo['config'][$bc_gateway_flags[$type]] ?? ''))), array('1', 'yes', 'on'), true)) {
+    echo json_encode(array('api_status' => '400', 'errors' => array('error_id' => '1', 'error_text' => 'This payment method is not available.')), JSON_PRETTY_PRINT);
+    exit();
+}
 $pages_without_access_token = array(
     'get-site-settings',
     'active_account_sms',

@@ -318,7 +318,7 @@ if ($f == 'products') {
             else{
                 $qty = 1;
                 if (!empty($_POST['qty']) && is_numeric($_POST['qty']) && $_POST['qty'] > 0) {
-                    $qty = Wo_Secure($_POST['qty']);
+                    $qty = max(1, intval($_POST['qty'])); // whole units only (0.4 could round to a free item)
                 }
                 $db->insert(T_USERCARD,array('user_id' => $wo['user']['user_id'],
                                          'units' => $qty,
@@ -341,7 +341,7 @@ if ($f == 'products') {
     if ($s == 'change_qty') {
         if (!empty($_POST['product_id']) && is_numeric($_POST['product_id']) && $_POST['product_id'] > 0 && !empty($_POST['qty']) && is_numeric($_POST['qty']) && $_POST['qty'] > 0) {
             $product = Wo_GetProduct(Wo_Secure($_POST['product_id']));
-            $qty = Wo_Secure($_POST['qty']);
+            $qty = max(1, intval($_POST['qty'])); // whole units only (0.4 could round to a free item)
             if ($product['units'] >= $qty) {
                 $db->where('product_id',$product['id'])->where('user_id',$wo['user']['user_id'])->update(T_USERCARD,array('units' => $qty));
                 $data['status'] = 200;

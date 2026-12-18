@@ -220,7 +220,20 @@ if (!empty($_POST['type']) && in_array($_POST['type'], $required_fields)) {
             $amount = Wo_Secure($_POST['amount']);
             $fund_id = Wo_Secure($_POST['id']);
             $fund = $db->where('id',$fund_id)->getOne(T_FUNDING);
-            if (!empty($fund)) {
+            // SECURITY: this credited the fund owner with any amount and charged nobody.
+            // The donation now comes out of the donor's wallet first (atomic, must be covered).
+            $bc_donate_ok = false;
+            if (!empty($fund) && intval($fund->user_id) !== intval($wo['user']['user_id'])) {
+                $bc_amt = sprintf('%.8F', floatval($_POST['amount']));
+                $bc_q = mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET wallet = ROUND(CAST(wallet AS DECIMAL(30,8)) - {$bc_amt}, 8) WHERE user_id = " . intval($wo['user']['user_id']) . " AND CAST(wallet AS DECIMAL(30,8)) >= {$bc_amt}");
+                $bc_donate_ok = ($bc_q && mysqli_affected_rows($sqlConnect) === 1);
+                cache($wo['user']['user_id'], 'users', 'delete');
+            }
+            if (!empty($fund) && !$bc_donate_ok) {
+                $error_code    = 6;
+                $error_message = 'Not enough balance in your wallet';
+            }
+            if (!empty($fund) && $bc_donate_ok) {
 
 
                 $notes = "Doanted to ".mb_substr($fund->title, 0, 100, "UTF-8");
