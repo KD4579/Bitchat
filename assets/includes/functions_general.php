@@ -2731,6 +2731,8 @@ function Wo_PaymentGatewayReady($gateway) {
     $map = array(
         'cashfree' => array('enabled' => 'cashfree_payment', 'secrets' => array('cashfree_client_key', 'cashfree_secret_key')),
         'yoomoney' => array('enabled' => 'yoomoney_payment', 'secrets' => array('yoomoney_wallet_id', 'yoomoney_notifications_secret')),
+        // fortumo_secret has no admin field yet, so Fortumo stays off until one is added on purpose
+        'fortumo'  => array('enabled' => 'fortumo_payment', 'secrets' => array('fortumo_service_id', 'fortumo_secret')),
     );
     if (!isset($map[$gateway])) {
         return false;

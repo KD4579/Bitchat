@@ -8,7 +8,22 @@ if ($f == 'fortumo') {
         exit();
 	}
 	if ($s == 'success_fortumo') {
-		if (!empty($_GET) && !empty($_GET['amount']) && !empty($_GET['status']) && $_GET['status'] == 'completed' && !empty($_GET['cuid']) && !empty($_GET['price'])) {
+		// SECURITY: this used to add money from the URL alone (anyone could credit any wallet).
+		// Now: gateway must be on with a secret, Fortumo's signature must match, and each
+		// payment_id is credited once.
+		$fortumoOk = false;
+		if (Wo_PaymentGatewayReady('fortumo') && !empty($_GET['sig']) && is_string($_GET['sig']) && !empty($_GET['payment_id'])) {
+			$fortumoParams = $_GET;
+			unset($fortumoParams['sig'], $fortumoParams['f'], $fortumoParams['s'], $fortumoParams['hash'], $fortumoParams['hash_id']);
+			ksort($fortumoParams);
+			$fortumoStr = '';
+			foreach ($fortumoParams as $fk => $fv) {
+				$fortumoStr .= $fk . '=' . (is_string($fv) ? $fv : '');
+			}
+			$fortumoOk = hash_equals(md5($fortumoStr . $wo['config']['fortumo_secret']), strtolower($_GET['sig']))
+				&& Wo_ClaimPaymentTxn('fortumo', (string) $_GET['payment_id'], intval($_GET['cuid'] ?? 0));
+		}
+		if ($fortumoOk && !empty($_GET['amount']) && !empty($_GET['status']) && $_GET['status'] == 'completed' && !empty($_GET['cuid']) && !empty($_GET['price'])) {
 	        $user_id = Wo_Secure($_GET['cuid']);
 	        $amount = (int) Wo_Secure($_GET['price']);
 	        $user = $db->objectBuilder()->where('user_id',$user_id)->getOne(T_USERS);

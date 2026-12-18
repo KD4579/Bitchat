@@ -499,11 +499,16 @@ if ($f == 'admin_setting' AND (Wo_IsAdmin() || Wo_IsModerator())) {
                 '*'
             ));
             if ($receipt) {
-                $updated = $db->where('id', $id)->update('trdc_payments', array(
-                    'approved' => 1,
-                    'approved_at' => time()
-                ));
-                $updated = true;
+                // One atomic change: a receipt can be approved (and paid out) only once,
+                // even if the button is clicked twice or the link is opened again
+                $approvedNow = time();
+                $approveQ = mysqli_query($sqlConnect, "UPDATE trdc_payments SET approved = 1, approved_at = {$approvedNow} WHERE id = " . intval($receipt->id) . " AND approved = 0");
+                $updated = ($approveQ && mysqli_affected_rows($sqlConnect) === 1);
+                if ($updated !== true) {
+                    header("Content-type: application/json");
+                    echo json_encode(array('status' => 400, 'message' => 'This receipt was already approved.'));
+                    exit();
+                }
                 if ($updated === true) {
                     if ($receipt->mode == 'wallet') {
                         $amount = floatval($receipt->price);
