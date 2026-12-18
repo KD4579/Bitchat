@@ -19,7 +19,7 @@
 
 <?php if ($wo['config']['agora_chat_video'] == 1) { ?>
 <script src="<?php echo $wo['config']['theme_url'];?>/javascript/agora.js?v=4.22.0"></script>
-<script src="<?php echo $wo['config']['theme_url'];?>/custom/js/bc-call-audio.js?v=4"></script>
+<script src="<?php echo $wo['config']['theme_url'];?>/custom/js/bc-call-audio.js?v=5"></script>
   <script type="text/javascript">
     (function() {
     var agoraAppId = "<?php echo $wo['config']['agora_chat_app_id'];?>";
@@ -72,6 +72,7 @@
     var connectionTimeout = setTimeout(function() {
       if (!callConnected) {
         showStatus('Connection timed out. Please try again.', 'warning');
+        if (window.BcAsk && BcAsk.log) { BcAsk.log('call-error', 'voice', 'timeout', 'no sound from the other side after 20s'); }
       }
     }, 20000);
 
@@ -79,6 +80,7 @@
       try {
         // The browser blocked the sound until the screen is touched
         AgoraRTC.onAutoplayFailed = function() {
+          if (window.BcAsk && BcAsk.log) { BcAsk.log('call-error', 'voice', 'autoplay-blocked', 'showed Tap to hear'); }
           $('#remote-media').html('<button type="button" class="btn btn-main btn-mat" id="bc-talk-hear" style="width:auto;border-radius:25px;padding:0 20px">Tap to hear the call</button>');
         };
         $(document).off('click.bcHear').on('click.bcHear', '#bc-talk-hear', function() {
@@ -128,6 +130,7 @@
         await startMic();
       } catch (err) {
         console.log("[ERROR] Agora audio call failed:", err);
+        if (window.BcAsk && BcAsk.log) { BcAsk.log('call-error', 'voice', String((err && (err.code || err.name)) || 'Error'), 'join: ' + String((err && err.message) || '').slice(0, 200)); }
         clearTimeout(connectionTimeout);
         if (!ended) { showStatus('Could not connect. Check your internet, hang up and call again.', 'danger'); }
       }

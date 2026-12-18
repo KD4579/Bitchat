@@ -2471,7 +2471,24 @@ function Wo_CheckForAudioCallAnswer(id) {
   });
 }
 
+// Ask for the microphone (and camera) on the tap that starts or answers a call, so the question shows up at once
+// and a "no" is sorted out before anybody waits (custom/js/bc-ask.js, BcAsk.prepare).
+function bcBeforeCall(kind, side, go) {
+  if (window.BcAsk && BcAsk.prepare) {
+    BcAsk.prepare(kind, side).then(go);
+  } else {
+    go(true);
+  }
+}
 function Wo_AnswerCall(id, url, type) {
+  $('#re-calling-modal').find('.btn').attr('disabled','disabled');
+  bcBeforeCall(type == 'audio' ? 'voice' : 'call', 'receiver', function () {
+    // Answered even without a microphone: they can still hear, and the call screen offers Try again
+    if (!$('#re-calling-modal').length) { return; }   // the caller hung up meanwhile
+    bcAnswerCallNow(id, url, type);
+  });
+}
+function bcAnswerCallNow(id, url, type) {
   type1 = 'video';
   if (type == 'video') {
      type1 = 'video';
@@ -2546,6 +2563,9 @@ function Wo_CancelCall() {
   });
 }
 function Wo_GenerateVideoCall(user_id1, user_id2) {
+  bcBeforeCall('call', 'caller', function (ok) { if (ok) { bcStartVideoCall(user_id1, user_id2); } });
+}
+function bcStartVideoCall(user_id1, user_id2) {
   $.get(Wo_Ajax_Requests_File(), {f:'create_new_video_call', 'new': 'true', user_id1: user_id1, user_id2:user_id2}, function(data) {
       if (data.status == 200) {
 		  if (node_socket_flow == "1") { 
@@ -2571,6 +2591,9 @@ function Wo_GenerateVideoCall(user_id1, user_id2) {
 }
 
 function Wo_GenerateVoiceCall(user_id1, user_id2) {
+  bcBeforeCall('voice', 'caller', function (ok) { if (ok) { bcStartVoiceCall(user_id1, user_id2); } });
+}
+function bcStartVoiceCall(user_id1, user_id2) {
   $.get(Wo_Ajax_Requests_File(), {f:'create_new_audio_call', 'new': 'true', user_id1: user_id1, user_id2:user_id2}, function(data) {
       if (data.status == 200) {
 		  if (node_socket_flow == "1") { 

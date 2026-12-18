@@ -107,10 +107,15 @@ window.BcCall = (function () {
             var row = $('<div style="margin-top:10px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap;"></div>');
             var again = $('<button type="button" class="btn btn-sm btn-light">Try again</button>');
             var how = $('<button type="button" class="btn btn-sm btn-outline-light">How to fix</button>');
+            var code = String((err && (err.code || err.name)) || 'Error');
+            if (window.BcAsk && BcAsk.log) { BcAsk.log('call-media', /camera/.test(what) ? 'camera' : 'mic', code, String((err && err.message) || '').slice(0, 200)); }
             again.on('click', function () { box.remove(); retry(); });
             how.on('click', function () {
                 if (window.BcAsk && BcAsk.mediaHelp && document.documentElement.classList.contains('bcx')) {
-                    BcAsk.mediaHelp(kind).then(function (tryNow) {
+                    // Agora wraps the browser error: hand over the browser's own name when there is one
+                    var inner = err && err.originError ? err.originError : err;
+                    if (inner && !inner.name && /PERMISSION_DENIED/.test(code)) { inner = { name: 'NotAllowedError' }; }
+                    BcAsk.mediaHelp(kind, inner).then(function (tryNow) {
                         // In the app the button opened phone settings: they come back and press Try again themselves
                         if (tryNow && !window.BitchatPerm) { box.remove(); retry(); }
                     });
@@ -119,7 +124,11 @@ window.BcCall = (function () {
                         : 'Click the icon to the left of the web address and set Camera and Microphone to Allow. On Windows also check Settings, Privacy & security, Camera and Microphone.');
                 }
             });
-            if (!/NOT_FOUND|NotFound/i.test(String((err && (err.code || err.name)) || ''))) { row.append(how); }
+            if (!/NOT_FOUND|NotFound/i.test(code)) {
+                row.append(how);
+                // Show the "switch it back on" sheet straight away; the box stays for later
+                setTimeout(function () { if (document.contains(box[0])) { how.trigger('click'); } }, 400);
+            }
             row.append(again);
             return box.append(row);
         },

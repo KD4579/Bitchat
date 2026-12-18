@@ -2,6 +2,9 @@
    One friendly sheet before every "Allow?" box of the browser or phone: notifications, location, camera, microphone.
    It stands in front of getUserMedia and getCurrentPosition, so pages keep calling those as usual.
    "Not now" is remembered: location 3 days, notifications 3, then 7, then 30 days.
+   Camera and microphone are asked for every time a feature needs them (calls, voice notes, live). When the answer was
+   no, a "switch it back on" sheet shows the steps for the device in hand, and "Try again" carries on with the feature.
+   Every answer and error is logged for admins (xhr/bc_media_log.php, Admin > Call Problems).
    Styles: section "Permission dialog" in custom/css/bc-ui.css. */
 (function() {
     if (window.BcAsk) { return; }
@@ -26,7 +29,11 @@
         pin: '<path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/>',
         user: '<path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/>',
         cam: '<path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="3"/>',
-        mic: '<rect x="9" y="1" width="6" height="13" rx="3"/><path d="M19 10v2a7 7 0 01-14 0v-2M12 19v4"/>'
+        mic: '<rect x="9" y="1" width="6" height="13" rx="3"/><path d="M19 10v2a7 7 0 01-14 0v-2M12 19v4"/>',
+        lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/>',
+        gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 01-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 010-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 014 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 010 4h-.1a1.7 1.7 0 00-1.5 1z"/>',
+        plug: '<path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 01-12 0V8zM12 18v4"/>',
+        busy: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>'
     };
     function icon(name) {
         return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICON[name] + '</svg>';
@@ -39,6 +46,20 @@
         camera: '<div class="bc-ask-call"><span class="bc-ask-face">' + icon('user') + '</span><span class="bc-ask-self">' + icon('cam') + '</span></div>',
         mic: '<div class="bc-ask-voice">' + icon('mic') + '<span><b></b><b></b><b></b><b></b><b></b><b></b><b></b></span></div>'
     };
+
+    // "Switch it back on" picture: the place to tap, then the switch turning on
+    function fixArt(kind, mode) {
+        var cam = /^(call|live|camera)$/.test(kind);
+        if (mode === 'nodevice' || mode === 'busy') {
+            return '<div class="bc-ask-fix is-' + mode + '"><span class="bc-ask-fix-big">' + icon(cam ? 'cam' : 'mic') + '<em>' + icon(mode === 'busy' ? 'busy' : 'plug') + '</em></span></div>';
+        }
+        var place = bridge || inApp ? [icon('gear'), 'Settings › Apps › Bitchat'] : (isIOS && homeApp) ? [icon('gear'), 'Settings › Safari'] : [icon('lock'), location.host];
+        function row(name, label, delay) {
+            return '<div class="bc-ask-fix-row"><i>' + icon(name) + '</i><span>' + label + '</span><b class="bc-ask-switch" style="animation-delay:' + delay + 's"></b></div>';
+        }
+        return '<div class="bc-ask-fix"><div class="bc-ask-fix-bar"><i>' + place[0] + '</i><span>' + place[1] + '</span></div>' +
+            '<div class="bc-ask-fix-panel">' + (cam ? row('cam', 'Camera', 0) : '') + row('mic', 'Microphone', cam ? 0.35 : 0) + '</div></div>';
+    }
 
     var TEXT = {
         notify: { art: 'notify', thing: 'Notifications', many: 1, title: 'Know when someone writes to you', text: 'Get an alert for new messages, followers and replies, even when Bitchat is closed.', small: 'Choose what you hear about in Settings.', yes: 'Turn on notifications' },
@@ -77,27 +98,39 @@
         return ['Click the icon to the left of the web address (a lock or sliders).', 'Set ' + thing + ' to Allow.',
             'On Windows, also check Settings, Privacy & security, ' + (/camera/.test(thing) ? 'Camera and Microphone' : 'Microphone') + ': access must be on.', back];
     }
-    function sheet(kind, blocked) {
+    // mode: undefined (first ask), 'blocked', 'again' (the question was closed), 'nodevice', 'busy'
+    function sheet(kind, mode) {
+        if (mode === true) { mode = 'blocked'; }
+        var blocked = mode === 'blocked';
         var t = TEXT[kind], thing = t.thing.toLowerCase();
         var box = document.createElement('div');
         box.className = 'bc-ask';
         box.setAttribute('role', 'dialog');
         box.setAttribute('aria-modal', 'true');
         box.setAttribute('aria-labelledby', 'bc-ask-title');
-        box.innerHTML = '<div class="bc-ask-card" tabindex="-1"><div class="bc-ask-art">' + ART[t.art] + '</div>' +
+        var media = /^(call|voice|live|camera|mic)$/.test(kind);
+        box.innerHTML = '<div class="bc-ask-card' + (mode ? ' is-fix' : '') + '" tabindex="-1"><div class="bc-ask-art">' + (mode && media ? fixArt(kind, mode) : ART[t.art]) + '</div>' +
             '<h3 id="bc-ask-title"></h3><p class="bc-ask-text" aria-live="polite"></p><ol class="bc-ask-steps" hidden></ol><p class="bc-ask-small"></p>' +
             '<button type="button" class="bc-ask-yes"></button><button type="button" class="bc-ask-no">Not now</button></div>';
         var q = function(s) { return box.querySelector(s); };
-        q('h3').textContent = blocked ? t.thing + (t.many ? ' are' : ' is') + ' switched off' : t.title;
-        q('.bc-ask-text').textContent = blocked ? 'Bitchat cannot ask again by itself. To switch ' + (t.many ? 'them' : 'it') + ' on:' : t.text;
-        q('.bc-ask-small').textContent = blocked ? '' : t.small;
-        var media = /^(call|voice|live|camera|mic)$/.test(kind);
-        q('.bc-ask-yes').textContent = blocked ? (bridge ? 'Open phone settings' : media ? 'Try again' : 'OK') : t.yes;
+        var it = t.many ? 'them' : 'it', is = t.many ? ' are' : ' is';
+        var why = { call: 'to see and hear each other', voice: 'so the other person can hear you', live: 'so people can watch you',
+            camera: 'for this', mic: 'to record your voice' }[kind] || '';
+        var words = {
+            blocked: [t.thing + is + ' off for Bitchat', (inApp ? 'Your phone' : 'Your browser') + ' said no last time, so Bitchat cannot ask again by itself. Switching ' + it + ' on takes a few seconds:', ''],
+            again: ['Bitchat needs your ' + thing, 'The question closed before you answered. We need ' + it + ' ' + why + '. Tap below and choose Allow.', 'Nothing is recorded until you start.'],
+            nodevice: ['No ' + thing + ' found', 'Plug in a headset, or check that your ' + thing + (t.many ? ' are' : ' is') + ' connected and switched on in your device settings.', ''],
+            busy: ['Your ' + thing + is + ' busy', 'Another app is using ' + it + ', like another call or a recorder. Close that app, then try again.', '']
+        }[mode] || [t.title, t.text, t.small];
+        q('h3').textContent = words[0];
+        q('.bc-ask-text').textContent = words[1];
+        q('.bc-ask-small').textContent = words[2];
+        q('.bc-ask-yes').textContent = !mode ? t.yes : mode === 'again' ? 'Ask me again' : blocked && bridge ? 'Open phone settings' : media ? 'Try again' : 'OK';
         if (blocked) {
             blockedSteps(kind, thing).forEach(function(s) { var li = document.createElement('li'); li.textContent = s; q('ol').appendChild(li); });
             q('ol').hidden = false;
             if (!bridge && !media) { q('.bc-ask-no').hidden = true; }
-            if (media) { q('.bc-ask-no').textContent = 'Close'; }
+            if (media) { q('.bc-ask-no').textContent = 'Not now'; }
         }
         var before = document.activeElement, answered;
         var answer = new Promise(function(done) { answered = done; });
@@ -146,17 +179,30 @@
         line = mine.catch(function() {});
         return mine;
     }
-    // Resolves true when the person pressed "Try again" (browsers) or opened the phone settings (app)
-    function showBlocked(kind) {
+    // Resolves true when the person pressed "Try again" / "Ask me again", or came back from the phone settings (app)
+    function showProblem(kind, mode) {
         return inLine(function() {
-            var s = sheet(kind, true);
+            var s = sheet(kind, mode || 'blocked');
             return s.answer.then(function(yes) {
                 s.close();
-                if (yes && bridge) { bridge.openSettings(kind === 'notify' ? 'notify' : 'app'); }
+                if (yes && bridge && (mode || 'blocked') === 'blocked') {
+                    bridge.openSettings(kind === 'notify' ? 'notify' : 'app');
+                    if (kind === 'notify') { return true; }
+                    return new Promise(function(done) {   // back from the settings screen: try again by itself
+                        var gone = false;
+                        function back() {
+                            if (document.hidden) { gone = true; return; }
+                            if (gone) { document.removeEventListener('visibilitychange', back); done(true); }
+                        }
+                        document.addEventListener('visibilitychange', back);
+                        setTimeout(function() { document.removeEventListener('visibilitychange', back); done(true); }, 120000);
+                    });
+                }
                 return !!yes;
             });
         });
     }
+    function showBlocked(kind) { return showProblem(kind, 'blocked'); }
 
     /* --- What is allowed already: 'granted', 'ask' or 'blocked' ----------- */
     function state(name) {   // name: notify, location, camera, mic
@@ -226,6 +272,25 @@
         });
     }
 
+    /* --- Log for admins (Admin > Call Problems) ---------------------------- */
+    function device() {
+        var os = isIOS ? 'iOS' : isAndroid ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac OS/.test(ua) ? 'Mac' : /Linux|CrOS/.test(ua) ? 'Linux' : 'Other';
+        var br = inApp ? 'app' : /EdgA?\//.test(ua) ? 'Edge' : /OPR\/|Opera/.test(ua) ? 'Opera' : /SamsungBrowser/.test(ua) ? 'Samsung' :
+            /FBAN|FBAV|Instagram|Line\//.test(ua) ? 'in-app browser' : /CriOS|Chrome\//.test(ua) ? 'Chrome' : /FxiOS|Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : 'other';
+        var v = (ua.match(/(?:Chrome|CriOS|Version|Firefox|FxiOS)\/(\d+)/) || [])[1];
+        return os + ' ' + br + (v ? ' ' + v : '');
+    }
+    function where() { return bridge ? 'app' : inApp ? 'oldapp' : homeApp ? 'homeapp' : 'browser'; }
+    var logged = 0;
+    function log(event, kind, result, detail, side) {
+        if (logged++ > 40 || typeof Wo_Ajax_Requests_File !== 'function' || !window.jQuery) { return; }
+        try {
+            jQuery.post(Wo_Ajax_Requests_File() + '?f=bc_media_log', { event: event || '', kind: kind || '', result: String(result || ''),
+                detail: String(detail || '').slice(0, 250), side: side || '', where: where(), device: device() });
+        } catch (e) {}
+    }
+    function errName(err) { return (err && (err.name || err.code)) || 'Error'; }
+
     /* --- Camera and microphone -------------------------------------------- */
     function mediaKind(c) {
         if (/video-call/.test(location.href)) { return 'call'; }
@@ -233,9 +298,65 @@
         if (c.video) { return 'camera'; }
         return document.getElementById('re-talking-modal') ? 'voice' : 'mic';
     }
-    var media = navigator.mediaDevices;
+    // Which sheet fits this refusal. tries: how many times it failed in this go.
+    function problemMode(names, err, tries) {
+        var n = String(errName(err));
+        if (/NotFound|DevicesNotFound|Overconstrained/.test(n)) { return Promise.resolve('nodevice'); }
+        if (/NotReadable|TrackStart|AbortError/.test(n)) { return Promise.resolve('busy'); }
+        if (tries > 1) { return Promise.resolve('blocked'); }
+        // "Not allowed" while the browser still says "ask": the box was closed or never shown. Ask again first.
+        return overall(names).then(function(s) { return s === 'ask' && !bridge ? 'again' : 'blocked'; }, function() { return 'blocked'; });
+    }
+    var media = navigator.mediaDevices, realMedia = null;
+    // Runs native() (the real question). On a refusal it shows the fitting sheet; "Try again" runs it again, so the
+    // feature carries on where it was. opts.explain: our friendly sheet first while nothing was decided yet.
+    function mediaAsk(kind, names, native, opts) {
+        opts = opts || {};
+        var tries = 0;
+        function notNow() { var e = new DOMException('Not now', 'NotAllowedError'); e.bcNotNow = true; return e; }
+        function first() {
+            if (!opts.explain || !styled()) { return native(); }
+            return overall(names).then(function(s) {
+                if (s !== 'ask') { return native(); }
+                return inLine(function() {
+                    return overall(names).then(function(now) {   // may have been answered while we waited in line
+                        if (now !== 'ask') { return native(); }
+                        if (Date.now() - (said[kind] || 0) < 6000) { throw notNow(); }   // the page trying again by itself
+                        var box = sheet(kind);
+                        return box.answer.then(function(yes) {
+                            if (!yes) { box.close(); said[kind] = Date.now(); log('request', kind, 'not-now', '', opts.side); throw notNow(); }
+                            box.waiting();
+                            return native().then(function(r) { box.close(); return r; }, function(err) { box.close(); throw err; });
+                        });
+                    });
+                });
+            });
+        }
+        function go(run) {
+            return run().then(function(r) {
+                remember(names, true);
+                log('request', kind, tries ? 'retry-ok' : 'granted', opts.detail, opts.side);
+                $(document).trigger('bc:allowed', [names]);
+                return r;
+            }, function(err) {
+                if (err && err.bcNotNow) { throw err; }
+                if (errName(err) === 'NotAllowedError') { remember(names, false); }
+                tries++;
+                log('request', kind, errName(err), (err && err.message || '') + (opts.detail ? ' | ' + opts.detail : ''), opts.side);
+                if (!styled() || tries > 4 || opts.noHelp) { throw err; }
+                return problemMode(names, err, tries).then(function(mode) {
+                    return showProblem(kind, mode).then(function(again) {
+                        if (again) { return go(native); }
+                        log('request', kind, 'gave-up', mode, opts.side);
+                        throw err;
+                    });
+                });
+            });
+        }
+        return go(first);
+    }
     if (media && media.getUserMedia) {
-        var realMedia = media.getUserMedia.bind(media);
+        realMedia = media.getUserMedia.bind(media);
         media.getUserMedia = function(c) {
             var names = [];
             if (c && c.video) { names.push('camera'); }
@@ -245,17 +366,40 @@
             if (kind === 'call' || kind === 'voice' || document.querySelector('#re-talking-modal, #calling-modal, #re-calling-modal')) {
                 // A call: the person just pressed Call or Answer. Ask the browser or phone at once, with no sheet of
                 // our own in front and no queue behind other sheets, so nothing can hide or delay the real question.
+                // The call screen shows its own Try again / How to fix box when this fails (BcCall.mediaProblem).
                 closeNotifyOffer();
-                return realMedia(c).then(function(r) { remember(names, true); return r; }, function(err) {
-                    if (err && err.name === 'NotAllowedError') { remember(names, false); }
-                    throw err;
-                });
+                return mediaAsk(kind, names, function() { return realMedia(c); }, { noHelp: true, detail: 'in call' });
             }
-            return guard(kind, names, function() { return realMedia(c); },
-                function() { return new DOMException('Not now', 'NotAllowedError'); },
-                function(e) { return !!e && e.name === 'NotAllowedError'; });
+            return mediaAsk(kind, names, function() { return realMedia(c); }, { explain: true });
         };
         navigator.getUserMedia = function(c, ok, fail) { media.getUserMedia(c).then(ok, fail); };
+    }
+    // Before a call rings (caller) or is answered (person called): ask for the microphone (and camera) right on the
+    // tap, so the question shows up at once, and a "no" is sorted out before anybody waits.
+    // Resolves true when the call can go ahead with a microphone, false when they gave up.
+    function prepare(kind, side) {
+        closeNotifyOffer();
+        var video = kind === 'call';
+        var names = video ? ['camera', 'mic'] : ['mic'];
+        if (!realMedia || !styled()) { return Promise.resolve(true); }
+        function stop(st) { if (st && st.getTracks) { st.getTracks().forEach(function(t) { t.stop(); }); } return true; }
+        function native() {
+            return realMedia(video ? { audio: true, video: true } : { audio: true }).then(stop, function(err) {
+                // No camera (or it is busy): a video call still works with sound only
+                if (video && /NotFound|NotReadable|Overconstrained|TrackStart/.test(String(errName(err)))) {
+                    log('request', 'camera', errName(err), 'video call goes on with sound only', side);
+                    return realMedia({ audio: true }).then(stop);
+                }
+                throw err;
+            });
+        }
+        return overall(names).then(function(s) {
+            if (s === 'granted') { return true; }
+            // iPhone forgets a yes when the page changes: a video call asks on its own page, so do not ask twice
+            if (s === 'ask' && isIOS && video) { return true; }
+            return mediaAsk(video ? 'call' : 'voice', names, native, { side: side, detail: 'before ' + (side === 'caller' ? 'calling' : 'answering') })
+                .then(function() { return true; }, function() { return false; });
+        });
     }
 
     /* --- Location --------------------------------------------------------- */
@@ -342,7 +486,12 @@
         offerNotify: function(delay) { setTimeout(offer, delay); },
         // Call screens: explain how to switch the microphone/camera back on. Resolves true for "Try again".
         // kind: 'voice' (microphone) or 'call' (camera and microphone)
-        mediaHelp: function(kind) { return showBlocked(kind === 'voice' ? 'voice' : 'call'); },
-        where: function() { return bridge ? 'app' : inApp ? 'oldapp' : homeApp ? 'homeapp' : 'browser'; }
+        mediaHelp: function(kind, err) {
+            var k = kind === 'voice' ? 'voice' : 'call';
+            return problemMode(k === 'call' ? ['camera', 'mic'] : ['mic'], err, err ? 1 : 2).then(function(mode) { return showProblem(k, mode); });
+        },
+        prepare: prepare,
+        log: log,
+        where: where
     };
 })();

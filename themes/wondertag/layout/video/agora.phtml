@@ -1,5 +1,5 @@
 <script src="<?php echo $wo['config']['theme_url'];?>/javascript/agora.js?v=4.22.0"></script>
-<script src="<?php echo $wo['config']['theme_url'];?>/custom/js/bc-call-audio.js?v=4"></script>
+<script src="<?php echo $wo['config']['theme_url'];?>/custom/js/bc-call-audio.js?v=5"></script>
 <script type="text/javascript">
 (async function() {
 var agoraAppId = "<?php echo $wo['config']['agora_chat_app_id'];?>";
@@ -32,7 +32,8 @@ if (typeof AgoraRTC === 'undefined') {
 }
 
 // The browser blocked the sound until the screen is touched
-AgoraRTC.onAutoplayFailed = function() { $('#bc-call-hear').show(); };
+function bcLog(result, detail) { if (window.BcAsk && BcAsk.log) { BcAsk.log('call-error', 'call', result, detail); } }
+AgoraRTC.onAutoplayFailed = function() { $('#bc-call-hear').show(); bcLog('autoplay-blocked', 'showed Tap to hear'); };
 $('#bc-call-hear').on('click', function() {
   $(this).hide();
   Object.keys(remoteUsers).forEach(function(id) {
@@ -184,6 +185,7 @@ for (var tries = 0; tries < 3 && !joined && !ended; tries++) {
     joined = true;
   } catch (err) {
     console.log('[ERROR] : Agora video call failed', err);
+    bcLog(String((err && (err.code || err.name)) || 'Error'), 'join try ' + (tries + 1) + ': ' + String((err && err.message) || '').slice(0, 180));
     await new Promise(function(next) { setTimeout(next, 1500); });
   }
 }
@@ -207,6 +209,7 @@ if (tracks.length) {
     if (localAudioTrack) { BcCallAudio.start({track: localAudioTrack, button: document.getElementById('bc-call-speaker'), mode: 'speaker'}); }
   } catch (err) {
     console.log('[ERROR] : could not send camera or microphone', err);
+    bcLog(String((err && (err.code || err.name)) || 'Error'), 'publish: ' + String((err && err.message) || '').slice(0, 180));
     if (!ended) { showNote('The other person may not see or hear you. Hang up and call again.'); }
   }
 }

@@ -1,0 +1,72 @@
+<?php
+// Microphone/camera questions and call errors from real people, both sides of a call (xhr/bc_media_log.php).
+$days = isset($_GET['days']) ? max(1, min(30, intval($_GET['days']))) : 7;
+$since = time() - $days * 86400;
+$q = function ($sql) { global $sqlConnect; $r = mysqli_query($sqlConnect, $sql); $out = array(); if ($r) { while ($row = mysqli_fetch_assoc($r)) { $out[] = $row; } } return $out; };
+$have = $q("SHOW TABLES LIKE 'Wo_Bc_Media_Log'");
+$h = function ($s) { return htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8'); };
+?>
+<div class="col-md-12">
+  <div class="panel panel-default">
+    <div class="panel-heading">
+      <h3 class="panel-title">Call Problems</h3>
+      <p class="text-muted">What happened when people were asked for the microphone or camera, and errors during calls, from both the caller and the person called. Kept 30 days.</p>
+      <p>
+        <?php foreach (array(1, 7, 30) as $d) { ?>
+          <a class="btn btn-sm <?php echo $d == $days ? 'btn-primary' : 'btn-default'; ?>" href="<?php echo Wo_LoadAdminLinkSettings('call-problems'); ?>?days=<?php echo $d; ?>">Last <?php echo $d == 1 ? '24 hours' : $d . ' days'; ?></a>
+        <?php } ?>
+      </p>
+    </div>
+    <div class="panel-body">
+<?php if (!$have) { ?>
+      <div class="alert alert-warning">The log table does not exist yet. Run sql/017_media_log.sql.</div>
+<?php } else {
+  $total = $q("SELECT COUNT(*) n, COUNT(DISTINCT user_id) u FROM Wo_Bc_Media_Log WHERE time >= $since");
+  $bad = $q("SELECT COUNT(*) n, COUNT(DISTINCT user_id) u FROM Wo_Bc_Media_Log WHERE time >= $since AND result NOT IN ('granted','ok','allowed','retry-ok')");
+  $byResult = $q("SELECT event, kind, result, COUNT(*) n, COUNT(DISTINCT user_id) u FROM Wo_Bc_Media_Log WHERE time >= $since GROUP BY event, kind, result ORDER BY n DESC LIMIT 60");
+  $byDevice = $q("SELECT device, wherein, SUM(result NOT IN ('granted','ok','allowed','retry-ok')) bad, COUNT(*) n, COUNT(DISTINCT user_id) u FROM Wo_Bc_Media_Log WHERE time >= $since GROUP BY device, wherein ORDER BY bad DESC, n DESC LIMIT 30");
+  $recent = $q("SELECT l.*, u.username FROM Wo_Bc_Media_Log l LEFT JOIN " . T_USERS . " u ON u.user_id = l.user_id WHERE l.time >= $since ORDER BY l.id DESC LIMIT 300");
+?>
+      <div class="row">
+        <div class="col-md-3"><div class="well"><h4><?php echo intval($total[0]['n']); ?></h4>events from <?php echo intval($total[0]['u']); ?> people</div></div>
+        <div class="col-md-3"><div class="well"><h4 style="color:#c62828"><?php echo intval($bad[0]['n']); ?></h4>problems for <?php echo intval($bad[0]['u']); ?> people</div></div>
+      </div>
+      <div class="row">
+        <div class="col-md-6">
+          <h4>By result</h4>
+          <table class="table table-condensed table-striped">
+            <tr><th>What</th><th>Feature</th><th>Result</th><th>Times</th><th>People</th></tr>
+            <?php foreach ($byResult as $r) { ?>
+            <tr><td><?php echo $h($r['event']); ?></td><td><?php echo $h($r['kind']); ?></td><td><?php echo $h($r['result']); ?></td><td><?php echo intval($r['n']); ?></td><td><?php echo intval($r['u']); ?></td></tr>
+            <?php } ?>
+          </table>
+        </div>
+        <div class="col-md-6">
+          <h4>By device</h4>
+          <table class="table table-condensed table-striped">
+            <tr><th>Device</th><th>Opened in</th><th>Problems</th><th>All</th><th>People</th></tr>
+            <?php foreach ($byDevice as $r) { ?>
+            <tr><td><?php echo $h($r['device']); ?></td><td><?php echo $h($r['wherein']); ?></td><td><?php echo intval($r['bad']); ?></td><td><?php echo intval($r['n']); ?></td><td><?php echo intval($r['u']); ?></td></tr>
+            <?php } ?>
+          </table>
+          <p class="text-muted small">Opened in: app = Android app 1.0.7+, oldapp = older Android app, homeapp = added to the home screen from the browser, browser = normal browser tab.</p>
+        </div>
+      </div>
+      <h4>Latest (300)</h4>
+      <div class="table-responsive">
+      <table class="table table-condensed table-striped" style="font-size:12px">
+        <tr><th>When</th><th>User</th><th>Side</th><th>What</th><th>Feature</th><th>Result</th><th>Device</th><th>In</th><th>Detail</th></tr>
+        <?php foreach ($recent as $r) { $okRow = in_array($r['result'], array('granted', 'ok', 'allowed', 'retry-ok')); ?>
+        <tr<?php echo $okRow ? '' : ' style="color:#b71c1c"'; ?>>
+          <td style="white-space:nowrap"><?php echo date('M j H:i:s', $r['time']); ?></td>
+          <td><?php echo $r['username'] ? '<a href="' . $h(Wo_SeoLink('index.php?link1=timeline&u=' . $r['username'])) . '" target="_blank">' . $h($r['username']) . '</a>' : intval($r['user_id']); ?></td>
+          <td><?php echo $h($r['side']); ?></td><td><?php echo $h($r['event']); ?></td><td><?php echo $h($r['kind']); ?></td>
+          <td><?php echo $h($r['result']); ?></td><td><?php echo $h($r['device']); ?></td><td><?php echo $h($r['wherein']); ?></td><td><?php echo $h($r['detail']); ?></td>
+        </tr>
+        <?php } ?>
+      </table>
+      </div>
+<?php } ?>
+    </div>
+  </div>
+</div>
