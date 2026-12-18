@@ -2361,6 +2361,11 @@ function Wo_ThreadUpdate($id = 0, $update_data = array()) {
     if (empty($id)) {
         return false;
     }
+    // SECURITY: only the author, a site admin or a moderator may edit (this used to let anyone edit any forum post)
+    $id = intval($id);
+    if ($id < 1 || (!Wo_IsReplyOwner($id) && Wo_IsModerator() == false)) {
+        return false;
+    }
     foreach ($update_data as $field => $data) {
         $update[] = '`' . $field . '` = \'' . $data . '\'';
     }
@@ -2379,6 +2384,11 @@ function Wo_UpdateTopic($id = 0, $update_data = array()) {
         return false;
     }
     if (empty($id)) {
+        return false;
+    }
+    // SECURITY: only the author, a site admin or a moderator may edit (this used to let anyone edit any forum post)
+    $id = intval($id);
+    if ($id < 1 || (!Wo_IsThreadOwner($id) && Wo_IsModerator() == false)) {
         return false;
     }
     foreach ($update_data as $field => $data) {

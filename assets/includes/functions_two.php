@@ -5099,6 +5099,19 @@ function Wo_RegsiterGroupAdd($user_id, $group_id) {
     if (Wo_IsGroupOnwer($group_id, $user_id)) {
         return false;
     }
+    // SECURITY: only people already in the group (member, owner, group admin) or a site admin may add
+    // others, never themselves (joining goes through join_group, which respects private groups), and
+    // not across a block.
+    $bc_actor = intval($wo["user"]["user_id"]);
+    if (intval($user_id) === $bc_actor) {
+        return false;
+    }
+    if (!Wo_IsAdmin() && Wo_IsGroupJoined($group_id, $bc_actor) !== true && !Wo_IsGroupOnwer($group_id, $bc_actor)) {
+        return false;
+    }
+    if (Wo_IsBlocked($user_id)) {
+        return false;
+    }
     $logged_user_id = Wo_Secure($wo["user"]["user_id"]);
     $group_data     = Wo_GroupData($group_id);
     $user_id        = Wo_Secure($user_id);
