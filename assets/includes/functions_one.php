@@ -3190,7 +3190,13 @@ function Wo_RegisterNotification($data = array()) {
                     $post_data_id      = $post_data;
                     $post_data['text'] = '';
                     if (!empty($post_data_id['postText'])) {
-                        $post_data['text'] = substr($post_data_id['postText'], 0, 20);
+                        // Cut by characters, not bytes (keeps emoji whole), and drop **bold** / __ markup
+                        $bc_t = html_entity_decode(strip_tags($post_data_id['postText']), ENT_QUOTES, 'UTF-8');
+                        $bc_t = trim(preg_replace('/\s+/u', ' ', str_replace(array('**', '__'), '', $bc_t)));
+                        if (mb_strlen($bc_t, 'UTF-8') > 80) {
+                            $bc_t = rtrim(mb_substr($bc_t, 0, 80, 'UTF-8')) . '…';
+                        }
+                        $post_data['text'] = htmlspecialchars($bc_t, ENT_QUOTES, 'UTF-8');
                     }
                     $data['notifier']        = $notifier;
                     $data['url']             = Wo_SeoLink($url);
