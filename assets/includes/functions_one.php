@@ -3918,7 +3918,14 @@ function Wo_GetGroupMessages($args = array()) {
     }
     // SECURITY: only the group chat's owner or its active members may read it (anyone could read any
     // group chat by passing its id to get_new_group_messages)
-    if (!Wo_IsGChatOwner($group_id) && !Wo_IsGChatMemebers($group_id)) {
+    // (plain queries: Wo_IsGChatOwner -> Wo_GroupTabData calls this function again = infinite recursion)
+    $bc_gid = intval($group_id);
+    $bc_ok  = Wo_IsAdmin();
+    if (!$bc_ok) {
+        $bc_r  = mysqli_query($sqlConnect, "SELECT (SELECT COUNT(*) FROM " . T_GROUP_CHAT . " WHERE `group_id` = {$bc_gid} AND `user_id` = '{$logged_user_id}') + (SELECT COUNT(*) FROM " . T_GROUP_CHAT_USERS . " WHERE `group_id` = {$bc_gid} AND `user_id` = '{$logged_user_id}' AND `active` = '1')");
+        $bc_ok = ($bc_r && intval(mysqli_fetch_row($bc_r)[0]) > 0);
+    }
+    if (!$bc_ok) {
         return array();
     }
     if ($id && is_numeric($id) && $id > 0) {
