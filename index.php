@@ -9,6 +9,7 @@
 // | Copyright (c) 2017 WoWonder. All rights reserved.
 // +------------------------------------------------------------------------+
 require_once('assets/init.php');
+if (function_exists('Bc_TrackAppUser')) { Bc_TrackAppUser(); } // BC: who uses the Android app
 if (file_exists(__DIR__ . '/assets/includes/redis-cache.php')) {
     require_once __DIR__ . '/assets/includes/redis-cache.php';
 }

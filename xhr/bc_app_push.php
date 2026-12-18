@@ -3,6 +3,7 @@
 if ($f == 'bc_app_push') {
     $data = array('status' => 400);
     if ($wo['loggedin'] == true) {
+        if (function_exists('Bc_TrackAppUser')) { Bc_TrackAppUser(); }
         $last_n = isset($_GET['n']) ? intval($_GET['n']) : -1;
         $last_m = isset($_GET['m']) ? intval($_GET['m']) : -1;
         // A phone asks every 15 minutes

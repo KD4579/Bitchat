@@ -54,5 +54,13 @@
   "description": "Announces the Android app and home-screen install for iPhone, iPad, Windows and Mac. Links to /get-app.html.",
   "subject": "{{FIRST_NAME}}, the new Bitchat app is here",
   "preheader": "Get it on Android, iPhone, iPad, Windows and Mac."
+ },
+ {
+  "key": "app_update",
+  "name": "App update",
+  "icon": "📱",
+  "description": "Android app 1.0.8: update in one tap from inside the app; same app, one icon.",
+  "subject": "{{FIRST_NAME}}, Bitchat 1.0.8 is here: update in one tap",
+  "preheader": "Open the app and tap Update now. You keep one Bitchat icon, and your account stays the same."
  }
 ]

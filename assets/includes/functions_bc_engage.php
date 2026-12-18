@@ -207,3 +207,32 @@ function Bc_WebReminderTick() {
     }
     return $sent;
 }
+
+/**
+ * Notes that this member uses the Android app and which version (user agent "BitchatApp/1.0.8").
+ * At most once an hour per session, or when the version changes. Used to email people with an older app.
+ */
+function Bc_TrackAppUser() {
+    global $wo, $sqlConnect;
+    if (empty($wo['loggedin']) || empty($wo['user']['user_id'])) {
+        return;
+    }
+    $ua = isset($_SERVER['HTTP_USER_AGENT']) ? $_SERVER['HTTP_USER_AGENT'] : '';
+    if (!preg_match('/BitchatApp\/(\d{1,3}\.\d{1,3}\.\d{1,3})/', $ua, $m)) {
+        return;
+    }
+    $version = $m[1];
+    $key     = 'bc_app_seen';
+    if (isset($_SESSION[$key]) && $_SESSION[$key]['v'] === $version && $_SESSION[$key]['t'] > time() - 3600) {
+        return;
+    }
+    $_SESSION[$key] = array('v' => $version, 't' => time());
+    $uid = intval($wo['user']['user_id']);
+    $now = time();
+    try {
+        @mysqli_query($sqlConnect, "INSERT INTO Wo_Bc_App_Users (user_id, version, first_seen, last_seen) VALUES ({$uid}, '{$version}', {$now}, {$now})
+            ON DUPLICATE KEY UPDATE version = VALUES(version), last_seen = VALUES(last_seen)");
+    } catch (Throwable $e) {
+        // tracking must never break a page
+    }
+}

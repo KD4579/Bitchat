@@ -434,6 +434,11 @@ window.BC_APK = {
 };
 window.BC_APK.url = '/download-app.php?v=' + window.BC_APK.version;
 
+/* On Android the real app is the only install: a home-screen web app would be a second Bitchat icon. */
+if (/Android/i.test(navigator.userAgent) && navigator.userAgent.indexOf('BitchatApp') === -1) {
+    window.addEventListener('beforeinstallprompt', function(e) { e.preventDefault(); });
+}
+
 document.addEventListener('DOMContentLoaded', function() {
     var popup = document.getElementById('bc-install-popup');
     if (!popup) return;
@@ -572,17 +577,13 @@ document.addEventListener('DOMContentLoaded', function() {
                 '<button class="bc-ig-close" aria-label="Close">&times;</button>' +
                 '<div class="bc-ig-icon"><svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></div>' +
                 '<h3 class="bc-ig-title">Install Bitchat</h3>' +
-                '<p class="bc-ig-subtitle">Choose your preferred install method:</p>' +
+                '<p class="bc-ig-subtitle">Get the Bitchat app for Android (' + window.BC_APK.size + ').</p>' +
                 '<div style="display:flex;flex-direction:column;gap:10px;margin-top:16px;">' +
-                    '<button class="bc-ig-done" id="bc-android-pwa-btn" style="background:#10b981;border:none;color:#fff;padding:14px;border-radius:10px;font-size:15px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;">' +
-                        '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>' +
-                        'Add to Home Screen (Recommended)' +
-                    '</button>' +
-                    '<button class="bc-ig-done" id="bc-android-apk-btn" style="background:transparent;border:2px solid #ddd;color:#333;padding:14px;border-radius:10px;font-size:14px;font-weight:500;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;">' +
+                    '<button class="bc-ig-done" id="bc-android-apk-btn" style="background:#6C5CFF;border:none;color:#fff;padding:14px;border-radius:10px;font-size:15px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;">' +
                         '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>' +
-                        'Download Android App (APK)' +
+                        'Download the Bitchat app' +
                     '</button>' +
-                    '<p style="font-size:11px;color:#888;text-align:center;margin:4px 0 0;">Home Screen install is instant, no downloads needed, and no security warnings.</p>' +
+                    '<p style="font-size:11px;color:#888;text-align:center;margin:4px 0 0;">Already have Bitchat? This updates it. You keep one Bitchat icon.</p>' +
                 '</div>' +
             '</div>';
 
@@ -596,11 +597,6 @@ document.addEventListener('DOMContentLoaded', function() {
         overlay.querySelector('.bc-ig-close').addEventListener('click', closeModal);
         overlay.addEventListener('click', function(e) { if (e.target === overlay) closeModal(); });
 
-        /* PWA button — show browser's Add to Home Screen guide */
-        overlay.querySelector('#bc-android-pwa-btn').addEventListener('click', function() {
-            closeModal();
-            showInstallGuide();
-        });
 
         /* APK button — download with warning */
         overlay.querySelector('#bc-android-apk-btn').addEventListener('click', function() {
@@ -614,7 +610,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     '<div class="bc-ig-steps">' +
                         '<div class="bc-ig-step"><span class="bc-ig-num">1</span><span>Tap <b>Download</b> below</span></div>' +
                         '<div class="bc-ig-step"><span class="bc-ig-num">2</span><span>If Chrome warns, tap <b>"Download anyway"</b></span></div>' +
-                        '<div class="bc-ig-step"><span class="bc-ig-num">3</span><span>Open the downloaded file and tap <b>Install</b></span></div>' +
+                        '<div class="bc-ig-step"><span class="bc-ig-num">3</span><span>Open the downloaded file and tap <b>Install</b> (or <b>Update</b> if you already have Bitchat)</span></div>' +
                         '<div class="bc-ig-step"><span class="bc-ig-num">4</span><span>If asked, enable <b>"Install unknown apps"</b> for Chrome</span></div>' +
                     '</div>' +
                     '<button class="bc-ig-done" id="bc-apk-download-go" style="background:#6C5CFF;color:#fff;width:100%;margin-top:12px;">Download Bitchat App (' + window.BC_APK.size + ')</button>' +
@@ -725,14 +721,37 @@ document.addEventListener('DOMContentLoaded', function() {
                 '<h3 id="bc-update-title">Update Bitchat</h3>' +
                 '<p class="bc-upd-lead">Version ' + apk.version + ' is ready. You have ' + match[1] + '.</p>' +
                 (apk.news ? '<p class="bc-upd-news"><strong>New:</strong> ' + apk.news + '</p>' : '') +
-                '<ol class="bc-upd-steps" hidden><li>Wait for the download to finish.</li><li>Pull down from the top of your screen and tap the Bitchat file.</li><li>Tap Install. If your phone asks, allow installing from this app.</li></ol>' +
-                '<p class="bc-upd-keep">Your account and messages stay the same.</p>' +
+                '<ol class="bc-upd-steps" hidden><li>Wait for the download to finish.</li><li>Pull down from the top of your screen and tap the Bitchat file.</li><li>Tap <b>Update</b>. If your phone asks, allow installing from this app.</li></ol>' +
+                '<p class="bc-upd-keep">Your account and messages stay the same. The update replaces this app, so you keep one Bitchat icon.</p>' +
                 '<button type="button" class="bc-upd-btn">Update now</button>' +
                 '<button type="button" class="bc-upd-later">Later</button>' +
             '</div>';
         document.body.appendChild(box);
         var update = box.querySelector('.bc-upd-btn'), later = box.querySelector('.bc-upd-later');
+        var lead = box.querySelector('.bc-upd-lead');
+        /* App 1.0.8 and later download and install the update themselves (bridge BitchatUpdate) */
+        window.bcUpdateStatus = function(state) {
+            var text = {
+                downloading: 'Downloading version ' + apk.version + '... Android will then ask you to tap Update.',
+                permission: 'Allow Bitchat to install updates (one time), then come back here.',
+                installing: 'Tap Update on the next screen. Bitchat restarts on the new version.',
+                current: 'You already have the latest version.',
+                failed: 'The update did not finish. Check your connection and tap Try again.'
+            }[state];
+            if (text) { lead.textContent = text; }
+            if (state === 'failed') { update.disabled = false; update.textContent = 'Try again'; }
+            if (state === 'current') { box.remove(); }
+        };
         update.addEventListener('click', function() {
+            if (window.BitchatUpdate && typeof window.BitchatUpdate.install === 'function') {
+                if (box.querySelector('.bc-upd-news')) { box.querySelector('.bc-upd-news').remove(); }
+                update.disabled = true;
+                update.textContent = 'Updating...';
+                later.textContent = 'Close';
+                window.bcUpdateStatus('downloading');
+                window.BitchatUpdate.install(location.origin + apk.url);
+                return;
+            }
             box.querySelector('.bc-upd-steps').hidden = false;
             box.querySelector('.bc-upd-lead').textContent = 'Downloading version ' + apk.version + '...';
             update.textContent = 'Download again';
@@ -746,11 +765,62 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 
-    (function wait() {
+    function wait() {
         if (saidLater() || document.getElementById('bc-update-popup')) return;
         if (!document.body || busy()) { setTimeout(wait, 3000); return; }
         open();
-    })();
+    }
+    wait();
+    /* "Later" lasts until the next time they open Bitchat: a fresh start, or coming back after 30+ minutes away */
+    var hiddenAt = 0;
+    document.addEventListener('visibilitychange', function() {
+        if (document.hidden) { hiddenAt = Date.now(); return; }
+        if (hiddenAt && Date.now() - hiddenAt >= 30 * 60 * 1000) {
+            try { sessionStorage.removeItem(KEY); } catch (e) {}
+            wait();
+        }
+        hiddenAt = 0;
+    });
+})();
+
+/* ---- Part 4b: Android home-screen web app -> the real app ---- */
+/* Someone who added Bitchat to the home screen from Chrome has a web-app icon. The real app does more
+   (alerts when closed, calls), and two Bitchat icons confuse people: suggest the app, then removing this icon.
+   Shown each time the web app opens until they tap "Don't show again". */
+(function() {
+    var ua = navigator.userAgent;
+    var standalone = window.matchMedia && window.matchMedia('(display-mode: standalone)').matches;
+    if (!/Android/i.test(ua) || ua.indexOf('BitchatApp') !== -1 || !standalone) return;
+    if (!window.BC_APK || !window.BC_APK.published) return;
+    try { if (localStorage.getItem('bc_webapp_note_off') || sessionStorage.getItem('bc_webapp_note_seen')) return; } catch (e) {}
+    function show() {
+        if (!document.body || document.getElementById('bc-webapp-note')) return;
+        try { sessionStorage.setItem('bc_webapp_note_seen', '1'); } catch (e) {}
+        var box = document.createElement('div');
+        box.id = 'bc-update-popup';
+        box.setAttribute('role', 'dialog');
+        box.setAttribute('aria-modal', 'true');
+        box.innerHTML =
+            '<div class="bc-upd-card" id="bc-webapp-note">' +
+                '<h3>Use the Bitchat app</h3>' +
+                '<p class="bc-upd-lead">You opened Bitchat from a home-screen shortcut. The Bitchat app gives you alerts even when it is closed, and better calls.</p>' +
+                '<ol class="bc-upd-steps"><li>Tap <b>Get the app</b> and install it (if you already have it, it is simply updated).</li><li>Then remove this shortcut: press and hold its icon, then tap <b>Remove</b> or <b>Uninstall</b>.</li></ol>' +
+                '<p class="bc-upd-keep">Your account and messages stay the same.</p>' +
+                '<button type="button" class="bc-upd-btn">Get the app</button>' +
+                '<button type="button" class="bc-upd-later">Not now</button>' +
+                '<button type="button" class="bc-upd-later" data-off="1" style="font-size:12px;">Don\'t show again</button>' +
+            '</div>';
+        document.body.appendChild(box);
+        box.querySelector('.bc-upd-btn').addEventListener('click', function() { window.location.href = window.BC_APK.url; });
+        box.querySelectorAll('.bc-upd-later').forEach(function(b) {
+            b.addEventListener('click', function() {
+                if (b.getAttribute('data-off')) { try { localStorage.setItem('bc_webapp_note_off', '1'); } catch (e) {} }
+                box.remove();
+            });
+        });
+    }
+    if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', function() { setTimeout(show, 4000); }); }
+    else { setTimeout(show, 4000); }
 })();
 
 /* ---- Part 5: Composer "More Options" Button ---- */
