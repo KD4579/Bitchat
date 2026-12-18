@@ -273,6 +273,20 @@ if ($f == 'wallet') {
                             if (in_array($pro_type, array_keys($wo['pro_packages'])) && $wo["pro_packages"][$pro_type]['verified_badge'] == 1) {
                                 $update_array['verified'] = 1;
                             }
+                            // SECURITY: charge first, atomically; no money taken = no upgrade and no referral bonus
+                            $bc_price  = sprintf('%.8F', floatval($price));
+                            $bc_uid    = intval($wo['user']['user_id']);
+                            $bc_ptsdec = '';
+                            if ($wo['config']['point_level_system'] == 1 && $wo['config']['point_allow_withdrawal'] == 0) {
+                                $bc_ptsdec = ', `points` = `points` - ' . floatval($price * $dollar_to_point_cost);
+                            }
+                            $bc_debit  = (floatval($price) > 0) ? mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET `wallet` = ROUND(CAST(`wallet` AS DECIMAL(30,8)) - {$bc_price}, 8){$bc_ptsdec} WHERE `user_id` = {$bc_uid} AND CAST(`wallet` AS DECIMAL(30,8)) >= {$bc_price}") : false;
+                            if (!$bc_debit || mysqli_affected_rows($sqlConnect) !== 1) {
+                                cache($wo['user']['user_id'], 'users', 'delete');
+                                header("Content-type: application/json");
+                                echo json_encode(array('status' => 400, 'message' => "<a href='" . $wo['config']['site_url'] . "/wallet'>" . $wo["lang"]["please_top_up_wallet"] . "</a>"));
+                                exit();
+                            }
                             $mysqli             = Wo_UpdateUserData($wo['user']['user_id'], $update_array);
                             //$notes              = $wo['lang']['upgrade_to_pro'] . " " . $img . " : Wallet";
                             //$notes              = $img . " : Wallet";
@@ -326,12 +340,7 @@ if ($f == 'wallet') {
                                 if ($wo['config']['point_level_system'] == 1) {
                                     $points = $price * $dollar_to_point_cost;
                                 }
-                                // SECURITY: Atomic wallet deduction to prevent race condition
-                                $safe_price = floatval($price);
-                                $safe_points = floatval($points);
-                                $safe_uid = intval($wo['user']['user_id']);
-                                $points_dec = ($wo['config']['point_allow_withdrawal'] == 0) ? ", `points` = `points` - {$safe_points}" : "";
-                                $query_one = mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET `wallet` = `wallet` - {$safe_price}{$points_dec} WHERE `user_id` = {$safe_uid} AND `wallet` >= {$safe_price}");
+                                // (the wallet was already charged above, before the upgrade)
                                 cache($wo['user']['user_id'], 'users', 'delete');
                                 $data['status'] = 200;
                                 $data['url']    = Wo_SeoLink('index.php?link1=upgraded');

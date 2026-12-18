@@ -125,36 +125,31 @@ foreach ($users as $key => $value) {
 	        }
 	    }
 	    if ($remove == true) {
-	    	if ($wo["user"]['wallet'] >= $wo["pro_packages"][$wo["user"]["pro_type"]]['price']) {
-	    		$pro_type = $wo["user"]["pro_type"];
-	    		$price = $wo["pro_packages"][$wo["user"]["pro_type"]]['price'];
-	    		$update_array = array(
-	                'is_pro' => 1,
-	                'pro_time' => time(),
-	                'pro_' => 1,
-	                'pro_type' => $pro_type
-	            );
-	            if (in_array($pro_type, array_keys($wo['pro_packages'])) && $wo["pro_packages"][$pro_type]['verified_badge'] == 1) {
-	                $update_array['verified'] = 1;
-	            }
-	            $mysqli             = Wo_UpdateUserData($wo['user']['user_id'], $update_array);
-	            $notes = json_encode([
-	                'pro_type' => $pro_type,
-	                'method_type' => 'wallet'
-	            ]);
-
-	            $create_payment_log = mysqli_query($sqlConnect, "INSERT INTO " . T_PAYMENT_TRANSACTIONS . " (`userid`, `kind`, `amount`, `notes`) VALUES ({$wo['user']['user_id']}, 'PRO', {$price}, '{$notes}')");
-	            $create_payment     = Wo_CreatePayment($pro_type);
-
-	            $points = 0;
-	            if ($wo['config']['point_level_system'] == 1) {
-	                $points = $price * $wo['config']['dollar_to_point_cost'];
-	            }
-	            $wallet_amount  = ($wo["user"]['wallet'] - $price);
-	            $points_amount  = ($wo['config']['point_allow_withdrawal'] == 0) ? ($wo["user"]['points'] - $points) : $wo["user"]['points'];
-	            $query_one      = mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET `points` = '{$points_amount}', `wallet` = '{$wallet_amount}' WHERE `user_id` = {$wo['user']['user_id']} ");
-				cache($wo['user']['user_id'], 'users', 'delete');
-
+	    	// FIX: this used to call Wo_UpdateUserData, which does nothing when nobody is logged in (as in cron),
+	    	// so the wallet was charged but pro_time never moved and the next run charged again (Nov 2026:
+	    	// 9 x 500,000 in 45 minutes). Now one UPDATE charges and extends together, guarded on the old
+	    	// pro_time so it can only happen once per period.
+	    	$bc_pt    = intval($wo["user"]["pro_type"]);
+	    	$bc_price = isset($wo["pro_packages"][$bc_pt]['price']) ? floatval($wo["pro_packages"][$bc_pt]['price']) : 0;
+	    	$bc_uid   = intval($wo["user"]["user_id"]);
+	    	$bc_old   = intval($wo["user"]["pro_time"]);
+	    	$bc_renew = false;
+	    	if ($bc_price > 0) {
+	    		$bc_p   = sprintf('%.8F', $bc_price);
+	    		$bc_pts = '';
+	    		if ($wo['config']['point_level_system'] == 1 && $wo['config']['point_allow_withdrawal'] == 0) {
+	    			$bc_pts = ', `points` = `points` - ' . floatval($bc_price * $wo['config']['dollar_to_point_cost']);
+	    		}
+	    		$bc_q = mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET `wallet` = ROUND(CAST(`wallet` AS DECIMAL(30,8)) - {$bc_p}, 8), `pro_time` = " . time() . "{$bc_pts} WHERE `user_id` = {$bc_uid} AND `is_pro` = '1' AND `pro_time` = {$bc_old} AND CAST(`wallet` AS DECIMAL(30,8)) >= {$bc_p}");
+	    		if ($bc_q && mysqli_affected_rows($sqlConnect) === 1) {
+	    			$bc_renew = true;
+	    			$notes = mysqli_real_escape_string($sqlConnect, json_encode(['pro_type' => $bc_pt, 'method_type' => 'wallet', 'renewal' => 1]));
+	    			mysqli_query($sqlConnect, "INSERT INTO " . T_PAYMENT_TRANSACTIONS . " (`userid`, `kind`, `amount`, `notes`) VALUES ({$bc_uid}, 'PRO', {$bc_p}, '{$notes}')");
+	    			cache($bc_uid, 'users', 'delete');
+	    		}
+	    	}
+	    	if ($bc_renew) {
+	    		// renewed
 	    	}
 	    	else{
 	    		$update      = Wo_UpdateUserData($wo["user"]["id"], array(
