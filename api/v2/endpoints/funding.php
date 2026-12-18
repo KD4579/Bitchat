@@ -274,7 +274,7 @@ if (!empty($_POST['type']) && in_array($_POST['type'], $required_fields)) {
             }
             else{
                 $error_code    = 7;
-                $error_message = 'fund not found';
+                $error_message = empty($fund) ? 'fund not found' : 'Not enough balance in your wallet';
             }
         }
         else{
