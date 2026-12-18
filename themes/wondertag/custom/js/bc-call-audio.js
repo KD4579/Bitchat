@@ -101,7 +101,7 @@ window.BcCall = (function () {
         },
         /* A box with the reason and two buttons: "Try again" runs retry(), "How to fix" shows the steps for this device. */
         mediaProblem: function (err, what, retry) {
-            var self = this, kind = /camera/.test(what) ? 'call' : 'voice';
+            var self = this, kind = what === 'camera' ? 'camera' : /camera/.test(what) ? 'call' : 'voice';
             var box = $('<div class="alert alert-danger bc-media-problem" role="alert"></div>');
             box.append($('<div></div>').text(self.mediaMessage(err, what)));
             var row = $('<div style="margin-top:10px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap;"></div>');

@@ -58,7 +58,7 @@
             return '<div class="bc-ask-fix-row"><i>' + icon(name) + '</i><span>' + label + '</span><b class="bc-ask-switch" style="animation-delay:' + delay + 's"></b></div>';
         }
         return '<div class="bc-ask-fix"><div class="bc-ask-fix-bar"><i>' + place[0] + '</i><span>' + place[1] + '</span></div>' +
-            '<div class="bc-ask-fix-panel">' + (cam ? row('cam', 'Camera', 0) : '') + row('mic', 'Microphone', cam ? 0.35 : 0) + '</div></div>';
+            '<div class="bc-ask-fix-panel">' + (cam ? row('cam', 'Camera', 0) : '') + (kind !== 'camera' ? row('mic', 'Microphone', cam ? 0.35 : 0) : '') + '</div></div>';
     }
 
     var TEXT = {
@@ -307,6 +307,15 @@
         // "Not allowed" while the browser still says "ask": the box was closed or never shown. Ask again first.
         return overall(names).then(function(s) { return s === 'ask' && !bridge ? 'again' : 'blocked'; }, function() { return 'blocked'; });
     }
+    // Camera and microphone asked together but only one is off: name just that one
+    function narrow(kind, names) {
+        if (names.length < 2) { return Promise.resolve(kind); }
+        return Promise.all([state('camera'), state('mic')]).then(function(st) {
+            if (st[0] === 'blocked' && st[1] !== 'blocked') { return 'camera'; }
+            if (st[1] === 'blocked' && st[0] !== 'blocked') { return kind === 'live' ? kind : 'voice'; }
+            return kind;
+        }, function() { return kind; });
+    }
     var media = navigator.mediaDevices, realMedia = null;
     // Runs native() (the real question). On a refusal it shows the fitting sheet; "Try again" runs it again, so the
     // feature carries on where it was. opts.explain: our friendly sheet first while nothing was decided yet.
@@ -344,8 +353,9 @@
                 tries++;
                 log('request', kind, errName(err), (err && err.message || '') + (opts.detail ? ' | ' + opts.detail : ''), opts.side);
                 if (!styled() || tries > 4 || opts.noHelp) { throw err; }
-                return problemMode(names, err, tries).then(function(mode) {
-                    return showProblem(kind, mode).then(function(again) {
+                return Promise.all([problemMode(names, err, tries), narrow(kind, names)]).then(function(how) {
+                    var mode = how[0];
+                    return showProblem(mode === 'blocked' ? how[1] : kind, mode).then(function(again) {
                         if (again) { return go(native); }
                         log('request', kind, 'gave-up', mode, opts.side);
                         throw err;
@@ -487,8 +497,9 @@
         // Call screens: explain how to switch the microphone/camera back on. Resolves true for "Try again".
         // kind: 'voice' (microphone) or 'call' (camera and microphone)
         mediaHelp: function(kind, err) {
-            var k = kind === 'voice' ? 'voice' : 'call';
-            return problemMode(k === 'call' ? ['camera', 'mic'] : ['mic'], err, err ? 1 : 2).then(function(mode) { return showProblem(k, mode); });
+            var k = kind === 'voice' ? 'voice' : kind === 'camera' ? 'camera' : 'call';
+            var names = k === 'call' ? ['camera', 'mic'] : k === 'camera' ? ['camera'] : ['mic'];
+            return problemMode(names, err, err ? 1 : 2).then(function(mode) { return showProblem(k, mode); });
         },
         prepare: prepare,
         log: log,
