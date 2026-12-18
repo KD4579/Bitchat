@@ -274,16 +274,17 @@ if ($f == 'trdc_withdrawal') {
 
         mysqli_begin_transaction($sqlConnect);
         try {
-            // Refund full amount (including fee)
-            $q1 = mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET wallet = ROUND(CAST(wallet AS DECIMAL(30,8)) + {$refundAmount}, 8) WHERE user_id = {$userId}");
-            if (!$q1) {
-                throw new Exception('Refund failed');
+            // Claim the cancel first: only one request can move it out of 'pending'.
+            // Stops a double refund from two quick taps, and a refund racing an admin approval.
+            $q2 = mysqli_query($sqlConnect, "UPDATE " . T_TRDC_WITHDRAWALS . " SET status = 'cancelled' WHERE id = {$withdrawalId} AND user_id = {$userId} AND status = 'pending'");
+            if (!$q2 || mysqli_affected_rows($sqlConnect) !== 1) {
+                throw new Exception('This claim is no longer pending, so it cannot be cancelled.');
             }
 
-            // Update withdrawal status
-            $q2 = mysqli_query($sqlConnect, "UPDATE " . T_TRDC_WITHDRAWALS . " SET status = 'cancelled' WHERE id = {$withdrawalId}");
-            if (!$q2) {
-                throw new Exception('Could not cancel claim');
+            // Refund full amount (including fee)
+            $q1 = mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET wallet = ROUND(CAST(wallet AS DECIMAL(30,8)) + {$refundAmount}, 8) WHERE user_id = {$userId}");
+            if (!$q1 || mysqli_affected_rows($sqlConnect) !== 1) {
+                throw new Exception('Refund failed');
             }
 
             // Log refund

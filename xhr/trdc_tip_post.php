@@ -56,8 +56,28 @@ if ($f == 'trdc_tip_post') {
         exit();
     }
 
+    // Who receives the tip: the post's author, or for a Page post the Page's owner
+    $recipientId = intval($post['user_id']);
+    if ($recipientId <= 0 && !empty($post['page_id'])) {
+        $pageOwnerQ = mysqli_query($sqlConnect, "SELECT user_id FROM " . T_PAGES . " WHERE page_id = " . intval($post['page_id']) . " LIMIT 1");
+        $pageOwnerRow = $pageOwnerQ ? mysqli_fetch_assoc($pageOwnerQ) : null;
+        $recipientId = $pageOwnerRow ? intval($pageOwnerRow['user_id']) : 0;
+    }
+    $recipientOk = false;
+    if ($recipientId > 0) {
+        $recipientQ = mysqli_query($sqlConnect, "SELECT active FROM " . T_USERS . " WHERE user_id = {$recipientId} LIMIT 1");
+        $recipientRow = $recipientQ ? mysqli_fetch_assoc($recipientQ) : null;
+        $recipientOk = !empty($recipientRow) && $recipientRow['active'] == '1';
+    }
+    if (!$recipientOk) {
+        $data['message'] = 'This post cannot receive tips';
+        header("Content-type: application/json");
+        echo json_encode($data);
+        exit();
+    }
+
     // Can't tip your own post
-    if ($post['user_id'] == $wo['user']['user_id']) {
+    if ($recipientId == $wo['user']['user_id']) {
         $data['message'] = "You can't tip your own post";
         header("Content-type: application/json");
         echo json_encode($data);
@@ -87,20 +107,19 @@ if ($f == 'trdc_tip_post') {
 
     // Execute tip: deduct from sender, add to recipient
     $senderId = intval($wo['user']['user_id']);
-    $recipientId = intval($post['user_id']);
     $safeTipAmount = floatval($tipAmount);
 
     mysqli_begin_transaction($sqlConnect);
     try {
         // Deduct from sender
-        $q1 = mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET wallet = wallet - {$safeTipAmount} WHERE user_id = {$senderId} AND wallet >= {$safeTipAmount}");
+        $q1 = mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET wallet = ROUND(CAST(wallet AS DECIMAL(30,8)) - {$safeTipAmount}, 8) WHERE user_id = {$senderId} AND CAST(wallet AS DECIMAL(30,8)) >= {$safeTipAmount}");
         if (!$q1 || mysqli_affected_rows($sqlConnect) == 0) {
             throw new Exception('Insufficient balance');
         }
 
         // Add to recipient
-        $q2 = mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET wallet = wallet + {$safeTipAmount} WHERE user_id = {$recipientId}");
-        if (!$q2) {
+        $q2 = mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET wallet = ROUND(CAST(wallet AS DECIMAL(30,8)) + {$safeTipAmount}, 8) WHERE user_id = {$recipientId}");
+        if (!$q2 || mysqli_affected_rows($sqlConnect) !== 1) {
             throw new Exception('Transfer failed');
         }
 

@@ -98,6 +98,7 @@ async function processSingleWithdrawal(db, wallet, provider, trdcContract, withd
     }
 
     // Execute BEP-20 transfer
+    let sentHash = null;
     try {
         log.info(`Sending ${withdrawal.net_amount} TRDC to ${withdrawal.wallet_address}...`);
         // Estimate gas before submitting
@@ -106,7 +107,11 @@ async function processSingleWithdrawal(db, wallet, provider, trdcContract, withd
         const gasLimit = gasEstimate * 120n / 100n;
         // Submit with explicit gas limit
         const tx = await trdcContract.transfer(withdrawal.wallet_address, needed, { gasLimit });
+        sentHash = tx.hash;
         log.info(`TX submitted: ${tx.hash}`);
+        // Save the hash at once: from here on the TRDC may be on its way, so this claim
+        // must never be sent again or refunded without checking the chain first.
+        await db.execute(`UPDATE Wo_TRDC_Withdrawals SET tx_hash = ? WHERE id = ?`, [tx.hash, withdrawal.id]);
 
         const receipt = await tx.wait();
         log.info(`TX confirmed: ${tx.hash} (block ${receipt.blockNumber})`);
@@ -133,7 +138,14 @@ async function processSingleWithdrawal(db, wallet, provider, trdcContract, withd
 
     } catch (e) {
         const retryCount = withdrawal.retry_count + 1;
-        const reason = e.message.substring(0, 500);
+        const reason = String(e && e.message ? e.message : e).substring(0, 400);
+
+        if (sentHash) {
+            // Sent, but the confirmation failed (RPC timeout, dropped connection...). Retrying or
+            // refunding now could pay twice: hold it for the admin to check on BscScan.
+            await markFailed(db, withdrawal, `Sent as ${sentHash} but confirmation failed (${reason}). Check BscScan before doing anything.`);
+            return;
+        }
 
         if (retryCount >= MAX_RETRIES) {
             log.error(`Withdrawal #${withdrawal.id} failed after ${MAX_RETRIES} retries. Refunding.`);
@@ -167,14 +179,21 @@ async function markFailed(db, withdrawal, reason) {
 async function markFailedAndRefund(db, withdrawal, reason) {
     log.error(`Withdrawal #${withdrawal.id} FAILED — refunding ${withdrawal.amount} TRDC to user ${withdrawal.user_id}`);
 
-    await db.execute(
-        `UPDATE Wo_Users SET wallet = wallet + ? WHERE user_id = ?`,
-        [withdrawal.amount, withdrawal.user_id]
+    // 'refunded' (not 'failed'): the admin page must never approve or refund this claim again.
+    // Status first, guarded, so the refund can only happen once.
+    const [res] = await db.execute(
+        `UPDATE Wo_TRDC_Withdrawals SET status = 'refunded', failure_reason = ?
+         WHERE id = ? AND status = 'processing' AND tx_hash IS NULL`,
+        [reason.substring(0, 500), withdrawal.id]
     );
+    if (!res || res.affectedRows !== 1) {
+        log.error(`Withdrawal #${withdrawal.id}: not refunded (state changed or a transfer is on record)`);
+        return;
+    }
 
     await db.execute(
-        `UPDATE Wo_TRDC_Withdrawals SET status = 'failed', failure_reason = ? WHERE id = ?`,
-        [reason.substring(0, 500), withdrawal.id]
+        `UPDATE Wo_Users SET wallet = ROUND(CAST(wallet AS DECIMAL(30,8)) + ?, 8) WHERE user_id = ?`,
+        [withdrawal.amount, withdrawal.user_id]
     );
 
     const notes = JSON.stringify({ withdrawal_id: withdrawal.id, reason });

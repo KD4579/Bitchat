@@ -260,7 +260,9 @@ if ($f == 'register') {
         }
         $activate = ($wo['config']['emailValidation'] == '1') ? '0' : '1';
         // Use cryptographically secure activation code
-        $code     = bin2hex(random_bytes(32));
+        // Phone sign-ups get an 'sms-' page token: it opens the enter-the-code page, and
+        // Wo_ActivateUser refuses it, so it cannot activate the account without the SMS code
+        $code     = ($signup_method === 'phone' ? 'sms-' : '') . bin2hex(random_bytes(32));
         $re_data  = array(
             'email' => Wo_Secure($_POST['email'], 0),
             'username' => Wo_Secure($_POST['username'], 0),

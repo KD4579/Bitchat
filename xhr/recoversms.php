@@ -22,7 +22,10 @@ if ($f == 'recoversms') {
         $message           = $wo['lang']['confirmation_code_is'] . ": {$random_activation}";
         $user_id           = Wo_UserIdFromPhoneNumber($_POST['recoverphone']);
         // Use cryptographically secure reset token
-        $code              = bin2hex(random_bytes(32));
+        // 'sms-' marks this as a page token only: it opens the enter-the-code page, and
+        // Wo_isValidPasswordResetToken refuses it, so it can never reset the password by itself.
+        // A real reset token is made only after the SMS code is confirmed (confirm_sms_user).
+        $code              = 'sms-' . bin2hex(random_bytes(32));
         $time = time() + (60 * 60); // 1 hour expiry
         $query             = mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET `sms_code` = '{$sms_code}', `email_code` = '" . Wo_Secure($code) . "' , `time_code_sent` = '".$time."' WHERE `user_id` = {$user_id}");
         if ($query) {

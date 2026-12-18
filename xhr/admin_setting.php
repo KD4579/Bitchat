@@ -6125,16 +6125,16 @@ if ($f == 'admin_setting' AND (Wo_IsAdmin() || Wo_IsModerator())) {
         $wId = intval($_GET['withdrawal_id'] ?? 0);
         if ($wId > 0) {
             $w = $db->where('id', $wId)->getOne(T_TRDC_WITHDRAWALS);
-            if ($w && ($w->status === 'pending' || $w->status === 'failed')) {
-                $now = time();
-                $adminId = intval($wo['user']['user_id']);
-                $db->where('id', $wId)->update(T_TRDC_WITHDRAWALS, array(
-                    'status' => 'approved',
-                    'approved_by' => $adminId,
-                    'approved_at' => $now,
-                    'retry_count' => 0,
-                    'failure_reason' => null
-                ));
+            if ($w && !empty($w->tx_hash) && $w->status === 'failed') {
+                header("Content-type: application/json");
+                echo json_encode(array('status' => 400, 'message' => 'This claim was already sent once (transaction ' . $w->tx_hash . '). Check it on BscScan before doing anything: approving again could pay twice.'));
+                exit();
+            }
+            $now = time();
+            $adminId = intval($wo['user']['user_id']);
+            // One atomic change: only a pending (or never-sent failed) claim can become approved
+            $approveQ = $w ? mysqli_query($sqlConnect, "UPDATE " . T_TRDC_WITHDRAWALS . " SET status = 'approved', approved_by = {$adminId}, approved_at = {$now}, retry_count = 0, failure_reason = NULL WHERE id = {$wId} AND status IN ('pending','failed') AND tx_hash IS NULL") : false;
+            if ($approveQ && mysqli_affected_rows($sqlConnect) === 1) {
                 // Notify user
                 $notification_data_array = array(
                     'recipient_id' => $w->user_id,
@@ -6160,20 +6160,29 @@ if ($f == 'admin_setting' AND (Wo_IsAdmin() || Wo_IsModerator())) {
         $adminNote = Wo_Secure($_GET['admin_note'] ?? '');
         if ($wId > 0) {
             $w = $db->where('id', $wId)->getOne(T_TRDC_WITHDRAWALS);
-            if ($w && in_array($w->status, array('pending', 'failed'))) {
+            if ($w && !empty($w->tx_hash) && $w->status === 'failed') {
+                header("Content-type: application/json");
+                echo json_encode(array('status' => 400, 'message' => 'This claim was already sent once (transaction ' . $w->tx_hash . '). Check it on BscScan before refunding: the TRDC may have arrived.'));
+                exit();
+            }
+            $rejected = false;
+            if ($w) {
                 $refundAmount = floatval($w->amount);
                 $userId = intval($w->user_id);
-
-                // Refund full amount to user
-                mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET wallet = ROUND(CAST(wallet AS DECIMAL(30,8)) + {$refundAmount}, 8) WHERE user_id = {$userId}");
+                mysqli_begin_transaction($sqlConnect);
+                // Status first, in one atomic change: a claim can be refunded only once
+                $rq = mysqli_query($sqlConnect, "UPDATE " . T_TRDC_WITHDRAWALS . " SET status = 'cancelled', admin_note = '{$adminNote}', failure_reason = 'Rejected by admin' WHERE id = {$wId} AND status IN ('pending','failed') AND tx_hash IS NULL");
+                if ($rq && mysqli_affected_rows($sqlConnect) === 1
+                    && mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET wallet = ROUND(CAST(wallet AS DECIMAL(30,8)) + {$refundAmount}, 8) WHERE user_id = {$userId}")
+                    && mysqli_affected_rows($sqlConnect) === 1) {
+                    mysqli_commit($sqlConnect);
+                    $rejected = true;
+                } else {
+                    mysqli_rollback($sqlConnect);
+                }
                 cache($userId, 'users', 'delete');
-
-                // Update withdrawal status
-                $db->where('id', $wId)->update(T_TRDC_WITHDRAWALS, array(
-                    'status' => 'cancelled',
-                    'admin_note' => $adminNote,
-                    'failure_reason' => 'Rejected by admin'
-                ));
+            }
+            if ($rejected) {
 
                 // Log refund
                 $note = Wo_Secure("Claim #{$wId} rejected by admin — refunded", 0);

@@ -902,6 +902,10 @@ function Wo_ActivateUser($email, $code) {
     global $sqlConnect;
     $email  = Wo_Secure($email);
     $code   = Wo_Secure($code);
+    // A phone sign-up's page token is not an activation code: the SMS code activates those
+    if (strpos($code, 'sms-') === 0) {
+        return false;
+    }
     $query  = mysqli_query($sqlConnect, " SELECT COUNT(`user_id`)  FROM " . T_USERS . "  WHERE `email` = '{$email}' AND `email_code` = '{$code}' AND `active` = '0'");
     $result = Wo_Sql_Result($query, 0);
     if ($result == 1) {
@@ -989,6 +993,10 @@ function Wo_isValidPasswordResetToken($string) {
         return false;
     }
     if (empty($password)) {
+        return false;
+    }
+    // SMS recovery's page token (handed to whoever typed the phone number) is not a reset token
+    if (strpos($password, 'sms-') === 0) {
         return false;
     }
     $query = mysqli_query($sqlConnect, " SELECT COUNT(`user_id`) FROM " . T_USERS . " WHERE `user_id` = '{$user_id}' AND `email_code` = '{$password}' AND `active` = '1' AND `time_code_sent` > '" . time() . "'");

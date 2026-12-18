@@ -1,14 +1,14 @@
 <?php
 $page_id = (!empty($_GET['page-id']) && is_numeric($_GET['page-id'])) ? intval($_GET['page-id']) : 1;
 $filter_status = (!empty($_GET['filter'])) ? Wo_Secure($_GET['filter']) : 'pending';
-if (!in_array($filter_status, array('all', 'suspicious', 'pending', 'approved', 'processing', 'completed', 'failed', 'cancelled'))) {
+if (!in_array($filter_status, array('all', 'suspicious', 'pending', 'approved', 'processing', 'completed', 'failed', 'cancelled', 'refunded'))) {
     $filter_status = 'pending';
 }
 $per_page = 20;
 $offset = ($page_id - 1) * $per_page;
 
 // Count by status
-$counts = array('pending' => 0, 'approved' => 0, 'processing' => 0, 'completed' => 0, 'failed' => 0, 'cancelled' => 0);
+$counts = array('pending' => 0, 'approved' => 0, 'processing' => 0, 'completed' => 0, 'failed' => 0, 'cancelled' => 0, 'refunded' => 0);
 $countQ = mysqli_query($sqlConnect, "SELECT status, COUNT(*) as cnt FROM " . T_TRDC_WITHDRAWALS . " GROUP BY status");
 if ($countQ) {
     while ($row = mysqli_fetch_assoc($countQ)) {
@@ -332,7 +332,7 @@ if ($convTotQ) {
                                     <tr><td colspan="11" style="text-align:center;padding:40px;color:#999;">No <?php echo $filter_status; ?> withdrawals</td></tr>
                                 <?php } else { ?>
                                     <?php foreach ($withdrawals as $w) {
-                                        $statusColors = array('pending' => '#f59e0b', 'approved' => '#8b5cf6', 'processing' => '#3b82f6', 'completed' => '#10b981', 'failed' => '#ef4444', 'cancelled' => '#6b7280');
+                                        $statusColors = array('pending' => '#f59e0b', 'approved' => '#8b5cf6', 'processing' => '#3b82f6', 'completed' => '#10b981', 'failed' => '#ef4444', 'cancelled' => '#6b7280', 'refunded' => '#64748b');
                                         $statusColor = $statusColors[$w['status']] ?? '#999';
                                         $walletShort = substr($w['wallet_address'], 0, 6) . '...' . substr($w['wallet_address'], -4);
                                         $userName = !empty($w['first_name']) ? $w['first_name'] . ' ' . $w['last_name'] : $w['username'];
