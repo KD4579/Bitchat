@@ -217,6 +217,7 @@
 			</div>
 
 			<?php
+				global $sqlConnect;   // templates run inside Wo_LoadPage(): the connection is not in scope by itself
 				$userWallet = mysqli_query($sqlConnect, "SELECT wallet_address, wallet_verified FROM " . T_USERS . " WHERE user_id = " . intval($wo['user']['user_id']) . " LIMIT 1");
 				$userWalletRow = $userWallet ? mysqli_fetch_assoc($userWallet) : null;
 				$hasVerifiedWallet = !empty($userWalletRow['wallet_address']) && !empty($userWalletRow['wallet_verified']);

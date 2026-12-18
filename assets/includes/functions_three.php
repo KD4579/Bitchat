@@ -6159,7 +6159,7 @@ function Wo_GetFamalyMember($member_id = false, $user_id = false) {
 function Wo_GetFamaly($user_id = false, $after_id = false, $active = 1, $requests = false) {
     global $sqlConnect, $wo;
     if ($wo['loggedin'] == false || ($active != 1 && $active != 0)) {
-        return false;
+        return array();   // the profile pages count() this: false broke them for visitors and search engines
     }
     $user = Wo_Secure($user_id);
     $data = array();
