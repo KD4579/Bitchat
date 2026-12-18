@@ -1368,6 +1368,15 @@ function Wo_PurgeInactiveAccounts($days = 30) {
         AND (u.lastseen = 0 OR u.lastseen <= u.joined)
         AND u.user_id NOT IN (SELECT user_id FROM Wo_Bot_Accounts)
         AND p.id IS NULL
+        -- Never delete an account that holds or can receive money, or that others point to
+        AND CAST(COALESCE(NULLIF(u.wallet, ''), '0') AS DECIMAL(30,8)) <= 0
+        AND CAST(COALESCE(NULLIF(u.balance, ''), '0') AS DECIMAL(30,8)) <= 0
+        AND COALESCE(u.balance_usdt, 0) <= 0 AND COALESCE(u.balance_bnb, 0) <= 0
+        AND COALESCE(u.wallet_verified, 0) = 0
+        AND NOT EXISTS (SELECT 1 FROM Wo_Deposit_Addresses da WHERE da.user_id = u.user_id)
+        AND NOT EXISTS (SELECT 1 FROM Wo_TRDC_Withdrawals tw WHERE tw.user_id = u.user_id)
+        AND NOT EXISTS (SELECT 1 FROM " . T_PAYMENT_TRANSACTIONS . " pt WHERE pt.userid = u.user_id)
+        AND NOT EXISTS (SELECT 1 FROM " . T_USERS . " r WHERE r.referrer = u.user_id)
         LIMIT 50";
 
     $result = mysqli_query($sqlConnect, $query);

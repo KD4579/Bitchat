@@ -4,6 +4,11 @@ if ($f == 'staking_admin') {
         echo json_encode(array('status' => 400, 'message' => 'Unauthorized'));
         exit();
     }
+    // Settings change: needs the page token (stops another site making an admin's browser change them)
+    if (Wo_CheckSession($hash_id) !== true) {
+        echo json_encode(array('status' => 403, 'message' => 'Invalid security token. Please refresh and try again.'));
+        exit();
+    }
 
     $validKeys = array(
         'staking_enabled'          => 'bool',
