@@ -152,11 +152,11 @@ foreach ($users as $key => $value) {
 	    		// renewed
 	    	}
 	    	else{
-	    		$update      = Wo_UpdateUserData($wo["user"]["id"], array(
-		            "is_pro" => 0,
-		            'verified' => 0,
-		            'pro_' => 1
-		        ));
+	    		// Expired and not renewed: remove Pro with a direct query (Wo_UpdateUserData does nothing in cron).
+	    		// The verified badge is removed only if this Pro package is what gave it.
+	    		$bc_unver = (!empty($wo["pro_packages"][$bc_pt]['verified_badge']) && $wo["pro_packages"][$bc_pt]['verified_badge'] == 1) ? ", `verified` = '0'" : "";
+	    		mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET `is_pro` = '0'{$bc_unver} WHERE `user_id` = {$bc_uid} AND `is_pro` = '1' AND `pro_time` = {$bc_old}");
+	    		cache($bc_uid, 'users', 'delete');
 		        $user_id     = $wo["user"]["id"];
 		        $mysql_query = mysqli_query($sqlConnect, "UPDATE " . T_PAGES . " SET `boosted` = '0' WHERE `user_id` = {$user_id}");
 		        $mysql_query = mysqli_query($sqlConnect, "UPDATE " . T_POSTS . " SET `boosted` = '0' WHERE `user_id` = {$user_id}");
