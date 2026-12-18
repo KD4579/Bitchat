@@ -3916,6 +3916,11 @@ function Wo_GetGroupMessages($args = array()) {
     if (empty($group_id) || !is_numeric($group_id) || $group_id < 0) {
         return false;
     }
+    // SECURITY: only the group chat's owner or its active members may read it (anyone could read any
+    // group chat by passing its id to get_new_group_messages)
+    if (!Wo_IsGChatOwner($group_id) && !Wo_IsGChatMemebers($group_id)) {
+        return array();
+    }
     if ($id && is_numeric($id) && $id > 0) {
         $query_one .= " AND `id` = '$id' ";
     }

@@ -306,7 +306,8 @@ if ($f == 'job' && $wo['config']['job_system'] == 1) {
     }
     if ($s == 'edit_job' && !empty($_POST['job_id']) && is_numeric($_POST['job_id']) && $_POST['job_id'] > 0) {
         $job = Wo_GetJobById($_POST['job_id']);
-        if (!empty($job) && (((!empty($job['page']) && $job['page']['is_page_onwer']) || empty($job['page'])) || $job['user_id'] == $wo['user']['user_id'] || Wo_IsAdmin() || Wo_IsModerator())) {
+        // SECURITY: was "... || empty($job['page']) || ...", which let anyone edit any job not posted by a page
+        if (!empty($job) && ((!empty($job['page']) && !empty($job['page']['is_page_onwer'])) || $job['user_id'] == $wo['user']['user_id'] || Wo_IsAdmin() || Wo_IsModerator())) {
             $insert_array = array();
             if (!empty($_POST['job_title'])) {
                 $insert_array['title'] = Wo_Secure($_POST['job_title'],1);

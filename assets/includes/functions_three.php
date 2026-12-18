@@ -6082,7 +6082,8 @@ function Wo_AcceptFamilyMember($id = false) {
         return false;
     }
     $user = $wo['user']['user_id'];
-    $sql  = "UPDATE " . T_FAMILY . " SET `active` = '1' WHERE (`member_id` = '$id' AND `user_id` = '$user') OR (`member_id` = '$user' AND `user_id` = '$id') ";
+    // SECURITY: the person who sent the request cannot accept it themselves
+    $sql  = "UPDATE " . T_FAMILY . " SET `active` = '1' WHERE ((`member_id` = '$id' AND `user_id` = '$user') OR (`member_id` = '$user' AND `user_id` = '$id')) AND `requesting` <> '$user'";
     return mysqli_query($sqlConnect, $sql);
 }
 function Wo_AcceptRelationRequest($id = false, $member = false, $type = false) {
@@ -6095,10 +6096,19 @@ function Wo_AcceptRelationRequest($id = false, $member = false, $type = false) {
     $sql  = "UPDATE " . T_REL_SHIP . " SET `active` = '1' WHERE `id` = '$id' AND `to_id` = '$user'";
     $sql2 = "DELETE FROM " . T_REL_SHIP . " WHERE (`from_id` = '$user' OR `to_id` = '$user' OR `from_id` = '$member' OR `to_id` = '$member') AND `id` <> '$id'";
     $sql3 = "UPDATE " . T_REL_SHIP . " SET `relationship_id` = '$type' WHERE `user_id` = '$member'";
+    // SECURITY: the other person comes from the stored request, not the URL (a made-up member id used to
+    // delete that stranger's relationships)
+    $id     = intval($id);
+    $bc_row = mysqli_fetch_assoc(mysqli_query($sqlConnect, "SELECT `from_id` FROM " . T_REL_SHIP . " WHERE `id` = {$id} AND `to_id` = '{$user}'"));
+    if (empty($bc_row)) {
+        return false;
+    }
+    $member = intval($bc_row['from_id']);
+    $sql    = "UPDATE " . T_REL_SHIP . " SET `active` = '1' WHERE `id` = '$id' AND `to_id` = '$user'";
+    $sql2   = "DELETE FROM " . T_REL_SHIP . " WHERE (`from_id` = '$user' OR `to_id` = '$user' OR `from_id` = '$member' OR `to_id` = '$member') AND `id` <> '$id'";
     $result = mysqli_query($sqlConnect, $sql);
     if ($result && mysqli_affected_rows($sqlConnect) > 0) {
         @mysqli_query($sqlConnect, $sql2);
-        @mysqli_query($sqlConnect, $sql3);
         return true;
     }
     return false;
