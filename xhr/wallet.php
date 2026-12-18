@@ -356,21 +356,32 @@ if ($f == 'wallet') {
                     //$notes              = "Doanted to " . mb_substr($fund->title, 0, 100, "UTF-8");
                     $notes              = mb_substr($fund->title, 0, 100, "UTF-8");
                     //$notes              = str_replace('{text}', mb_substr($fund->title, 0, 100, "UTF-8"), $wo['lang']['trans_doanted_to']);
-                    $create_payment_log = mysqli_query($sqlConnect, "INSERT INTO " . T_PAYMENT_TRANSACTIONS . " (`userid`, `kind`, `amount`, `notes`) VALUES ({$wo['user']['user_id']}, 'DONATE', {$amount}, '{$notes}')");
-                    // SECURITY: Atomic wallet deduction for fund donation
-                    $safe_price_f = floatval($price);
-                    $safe_uid_f = intval($wo['user']['user_id']);
-                    $query_one = mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET `wallet` = `wallet` - {$safe_price_f} WHERE `user_id` = {$safe_uid_f} AND `wallet` >= {$safe_price_f}");
+                    // SECURITY: take the donation first, atomically; nothing is paid out unless it was covered
+                    // (the old code ignored a failed deduction and still credited the fund owner, and allowed
+                    // donating to your own fund, which with parallel requests created money).
+                    if (intval($fund->user_id) === intval($wo['user']['user_id'])) {
+                        header("Content-type: application/json");
+                        echo json_encode(array('status' => 400, 'message' => $error_icon . 'You cannot donate to your own fundraiser.'));
+                        exit();
+                    }
+                    $safe_price_f = sprintf('%.8F', floatval($price));
+                    $safe_uid_f   = intval($wo['user']['user_id']);
+                    $query_one    = mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET `wallet` = ROUND(CAST(`wallet` AS DECIMAL(30,8)) - {$safe_price_f}, 8) WHERE `user_id` = {$safe_uid_f} AND CAST(`wallet` AS DECIMAL(30,8)) >= {$safe_price_f}");
+                    if (!$query_one || mysqli_affected_rows($sqlConnect) !== 1) {
+                        cache($wo['user']['user_id'], 'users', 'delete');
+                        header("Content-type: application/json");
+                        echo json_encode(array('status' => 400, 'message' => "<a href='" . $wo['config']['site_url'] . "/wallet'>" . $wo["lang"]["please_top_up_wallet"] . "</a>"));
+                        exit();
+                    }
                     cache($wo['user']['user_id'], 'users', 'delete');
+                    $notes_sql          = mysqli_real_escape_string($sqlConnect, $notes);
+                    $create_payment_log = mysqli_query($sqlConnect, "INSERT INTO " . T_PAYMENT_TRANSACTIONS . " (`userid`, `kind`, `amount`, `notes`) VALUES ({$safe_uid_f}, 'DONATE', {$safe_price_f}, '{$notes_sql}')");
                     $admin_com          = 0;
                     if (!empty($wo['config']['donate_percentage']) && is_numeric($wo['config']['donate_percentage']) && $wo['config']['donate_percentage'] > 0) {
                         $admin_com = ($wo['config']['donate_percentage'] * $amount) / 100;
                         $amount    = $amount - $admin_com;
                     }
-                    $user_data = Wo_UserData($fund->user_id);
-                    $db->where('user_id', $fund->user_id)->update(T_USERS, array(
-                        'balance' => $user_data['balance'] + $amount
-                    ));
+                    mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET `balance` = ROUND(CAST(`balance` AS DECIMAL(30,8)) + " . sprintf('%.8F', floatval($amount)) . ", 8) WHERE `user_id` = " . intval($fund->user_id));
                     cache($fund->user_id, 'users', 'delete');
                     $fund_raise_id           = $db->insert(T_FUNDING_RAISE, array(
                         'user_id' => $wo['user']['user_id'],

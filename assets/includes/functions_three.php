@@ -4763,8 +4763,10 @@ function Wo_RegisterAdConversionClick($id) {
             $price = $wo['config']['ad_c_price'] * 1.5;
         }
         $ad_user_id = $ad['user_data']['user_id'];
-        $wallet     = $ad['user_data']['wallet'] -= $price;
-        $result     = mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET `wallet` = '$wallet' WHERE `user_id` = '$ad_user_id'");
+        // Atomic charge (this used to write cached wallet - price, wiping recent deposits and going negative)
+        $bc_ap  = sprintf('%.8F', floatval($price));
+        $bc_aid = intval($ad_user_id);
+        $result = mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET `wallet` = ROUND(CAST(`wallet` AS DECIMAL(30,8)) - {$bc_ap}, 8) WHERE `user_id` = {$bc_aid} AND CAST(`wallet` AS DECIMAL(30,8)) >= {$bc_ap}");
         Wo_RegisterAdClick($id);
         cache($ad_user_id, 'users', 'delete');
     } else if ($ad && is_array($ad) && !empty($ad) && isset($ad['user_data']) && $is_admin == false) {
@@ -4789,8 +4791,10 @@ function Wo_RegisterAdConversionView($id) {
         if ($ad['appears'] == 'entire') {
             $price = $wo['config']['ad_v_price'] * 1.5;
         }
-        $wallet = $ad['user_data']['wallet'] -= $price;
-        $result = mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET `wallet` = '$wallet' WHERE `user_id` = '$ad_user_id'");
+        // Atomic charge (this used to write cached wallet - price, wiping recent deposits and going negative)
+        $bc_ap  = sprintf('%.8F', floatval($price));
+        $bc_aid = intval($ad_user_id);
+        $result = mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET `wallet` = ROUND(CAST(`wallet` AS DECIMAL(30,8)) - {$bc_ap}, 8) WHERE `user_id` = {$bc_aid} AND CAST(`wallet` AS DECIMAL(30,8)) >= {$bc_ap}");
         Wo_RegisterAdView($id);
         cache($ad_user_id, 'users', 'delete');
     } else if ($ad && is_array($ad) && !empty($ad) && isset($ad['user_data']) && $is_admin == false) {

@@ -201,6 +201,11 @@ if ($f == "update_general_settings") {
                             'pro_time' => $time,
                             'wallet' => $wallet
                         );
+                        // Only write the wallet when an admin actually changed it: writing back the cached value
+                        // would wipe deposits/tips that arrived since the page was cached.
+                        if (abs(floatval($wallet) - floatval($Userdata['wallet'])) < 0.00000001) {
+                            unset($Update_data['wallet']);
+                        }
                         if ($Userdata['avatar_org'] == 'upload/photos/f-avatar.jpg' || $Userdata['avatar_org'] == 'upload/photos/d-avatar.jpg') {
                             if ($gender == 'female') {
                                 $Update_data['avatar'] = 'upload/photos/f-avatar.jpg';

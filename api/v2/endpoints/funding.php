@@ -245,8 +245,7 @@ if (!empty($_POST['type']) && in_array($_POST['type'], $required_fields)) {
                     $admin_com = ($wo['config']['donate_percentage'] * $amount) / 100;
                     $amount = $amount - $admin_com;
                 }
-                $user_data = Wo_UserData($fund->user_id);
-                $db->where('user_id',$fund->user_id)->update(T_USERS,array('balance' => $user_data['balance'] + $amount));
+                mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET `balance` = ROUND(CAST(`balance` AS DECIMAL(30,8)) + " . sprintf('%.8F', floatval($amount)) . ", 8) WHERE `user_id` = " . intval($fund->user_id));
                 cache($fund->user_id, 'users', 'delete');
                 $fund_raise_id = $db->insert(T_FUNDING_RAISE,array('user_id' => $wo['user']['user_id'],
                                                   'funding_id' => $fund_id,
