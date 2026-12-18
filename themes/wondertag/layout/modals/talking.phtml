@@ -41,6 +41,16 @@
       return false;
     });
 
+    // "Audio connected" only tells the truth when both sides can hear. With the microphone blocked
+    // say so, so nobody thinks the call works while the other person hears silence.
+    function showConnected() {
+      if ($('#re-talking-modal .bc-media-problem').length && !localAudioTrack) {
+        showStatus('You can hear them, but they cannot hear you yet. Your microphone is off.', 'warning');
+      } else {
+        showStatus('Audio connected', 'success');
+      }
+    }
+
     function showStatus(msg, type) {
       type = type || 'info';
       $('#remote-media').html('<div class="alert alert-' + type + '">' + msg + '</div>');
@@ -73,7 +83,7 @@
         };
         $(document).off('click.bcHear').on('click.bcHear', '#bc-talk-hear', function() {
           if (remoteAudio) { remoteAudio.play(); }
-          showStatus('Audio connected', 'success');
+          showConnected();
         });
         agoraClient = AgoraRTC.createClient({mode: 'rtc', codec: 'vp8'});
 
@@ -87,7 +97,7 @@
             callConnected = true;
             remoteAudio = user.audioTrack;
             clearTimeout(connectionTimeout);
-            $('#remote-media').html('<div class="alert alert-success">Audio connected</div>');
+            showConnected();
             user.audioTrack.play();
           }
         });
@@ -134,6 +144,7 @@
         clearTimeout(connectionTimeout);   // the reason is shown below; no "timed out" on top of it
         $('#re-talking-modal .bc-media-problem').remove();
         $('#remote-media').after(BcCall.mediaProblem(micError, 'microphone', startMic));
+        if (callConnected) { showConnected(); }
         return;
       }
       if (ended) { localAudioTrack.close(); localAudioTrack = null; return; }
@@ -142,11 +153,14 @@
       } catch (err) {
         console.log('[ERROR] publish microphone', err);
         localAudioTrack.close(); localAudioTrack = null;
+        $('#re-talking-modal .bc-media-problem').remove();
         $('#remote-media').after(BcCall.mediaProblem(err, 'microphone', startMic));
+        if (callConnected) { showConnected(); }
         return;
       }
       // A voice call starts on the ear speaker, like a phone call
       BcCallAudio.start({track: localAudioTrack, button: document.getElementById('bc-call-speaker'), mode: 'ear'});
+      if (callConnected) { showConnected(); }
       console.log("Local audio track published");
     }
 
