@@ -30,6 +30,13 @@
   .btn { display:block; width:100%; text-align:center; border:0; cursor:pointer; text-decoration:none; font-family:inherit; font-weight:700; font-size:16px; line-height:1.2; color:#fff; background:linear-gradient(135deg,#ff7a2f,#e8336e 60%,#8b3fd9); padding:16px 20px; border-radius:99px; }
   .btn[hidden] { display:none; }
   .muted { color:var(--muted); font-size:14px; }
+  .btn.big { font-size:18px; padding:20px; box-shadow:0 8px 24px rgba(232,51,110,.35); }
+  .center { text-align:center; margin:8px 0 0; }
+  .steps { margin-top:16px; display:flex; flex-direction:column; gap:10px; }
+  .step { display:flex; gap:12px; align-items:flex-start; }
+  .step .n { flex:none; width:28px; height:28px; border-radius:50%; background:var(--accent); color:#fff; font-weight:700; display:flex; align-items:center; justify-content:center; font-size:14px; }
+  .note { margin-top:18px; padding:14px 16px; border-radius:14px; background:var(--bg); font-size:14.5px; }
+  .note p { margin:2px 0 12px; color:var(--muted); } .note p:last-child { margin-bottom:0; }
   footer { text-align:center; padding:0 16px 40px; } footer a { color:var(--accent); font-weight:700; text-decoration:none; }
 </style>
 </head>
@@ -44,14 +51,22 @@
 
   <section id="android">
     <h2>Android phone and tablet</h2>
-    <a class="btn" href="/download-app.php?v=1.0.8">Download the Android app (2.7 MB)</a>
-    <ol>
-      <li>Tap <b>Download</b>. If your browser warns you, choose <b>Download anyway</b>.</li>
-      <li>Open the downloaded file.</li>
-      <li>If asked, allow your browser to <b>install unknown apps</b>, then tap <b>Install</b>.</li>
-    </ol>
-    <p class="muted">Already have Bitchat? This updates it: Android shows <b>Update</b>, and you keep one Bitchat icon.</p>
-    <p class="muted">Added Bitchat to your home screen from Chrome before? Remove that shortcut so you have just the app: press and hold its icon, then tap <b>Remove</b> or <b>Uninstall</b>.</p>
+    <a class="btn big" id="apk" href="/download-app.php?v=1.0.8">Download Bitchat for Android</a>
+    <p class="muted center">Free, 2.7 MB. Already have Bitchat? This updates it.</p>
+    <div class="steps">
+      <div class="step"><span class="n">1</span><div><b>Tap Download.</b> If Chrome says the file might be harmful, tap <b>Download anyway</b>. (It says this for every app that is not from the Play Store.)</div></div>
+      <div class="step"><span class="n">2</span><div><b>Tap Open</b> at the bottom of the screen, or open <b>Bitchat-v1.0.8.apk</b> from your notifications.</div></div>
+      <div class="step"><span class="n">3</span><div>If asked, tap <b>Settings</b>, switch on <b>Allow from this source</b>, then go back.</div></div>
+      <div class="step"><span class="n">4</span><div><b>Tap Install</b> (or <b>Update</b>), then <b>Open</b>.</div></div>
+    </div>
+    <div class="note" id="after">
+      <b>Log in without typing your password</b>
+      <p>If you were using Bitchat from a home-screen icon or in Chrome: open it once more and tap <b>Open in the Bitchat app</b>. The app opens already logged in.</p>
+      <b>Saved your password for bitchat.live?</b>
+      <p>It still works: it is the same account on bitchat.social. On the login screen, tap the username box, then the <b>key icon</b> (or <b>Passwords</b>) above the keyboard, and choose your <b>bitchat.live</b> login.</p>
+      <b>Two Bitchat icons?</b>
+      <p>Keep the app. The other icon is an old web shortcut: the app offers to remove it for you, or press and hold it and tap <b>Remove</b> or <b>Uninstall</b>.</p>
+    </div>
   </section>
 
   <section id="ios">
@@ -93,7 +108,8 @@
   if ('serviceWorker' in navigator && ua.indexOf('BitchatApp') === -1) { navigator.serviceWorker.register('/sw.js').catch(function () {}); }
 
   var prompt = null, btn = document.getElementById('install');
-  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); prompt = e; btn.hidden = false; });
+  // On Android the app is the only install: a home-screen web app would be a second Bitchat icon
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); if (id === 'android') { return; } prompt = e; btn.hidden = false; });
   btn.addEventListener('click', function () {
     if (!prompt) { return; }
     prompt.prompt();

@@ -803,43 +803,143 @@ document.addEventListener('DOMContentLoaded', function() {
 })();
 
 /* ---- Part 4b: Android home-screen web app -> the real app ---- */
-/* Someone who added Bitchat to the home screen from Chrome has a web-app icon. The real app does more
-   (alerts when closed, calls), and two Bitchat icons confuse people: suggest the app, then removing this icon.
-   Shown each time the web app opens until they tap "Don't show again". */
+/* Someone who added Bitchat to the home screen from Chrome has a web shortcut next to the app: two Bitchat icons.
+   Each time the shortcut opens: "Open in the Bitchat app". The app opens already logged in (a one-time code,
+   xhr/bc_app_handoff.php + app-login.php), or the download page opens if the app is not installed yet.
+   Once they have moved, the shortcut asks to be removed. */
+window.bcOpenInApp = function(done) {
+    var fallback = encodeURIComponent('https://bitchat.social/get-app.html?from=webicon');
+    function go(path) {
+        window.location.href = 'intent://bitchat.social' + path + '#Intent;scheme=https;package=live.bitchat.app;S.browser_fallback_url=' + fallback + ';end';
+        if (done) done();
+    }
+    var hashEl = document.querySelector('.main_session');
+    if (!hashEl || !hashEl.value || !window.fetch) { go('/'); return; }
+    var body = 'hash=' + encodeURIComponent(hashEl.value);
+    fetch('/requests.php?f=bc_app_handoff', { method: 'POST', credentials: 'same-origin',
+        headers: { 'X-Requested-With': 'XMLHttpRequest', 'Content-Type': 'application/x-www-form-urlencoded' }, body: body })
+        .then(function(r) { return r.json(); })
+        .then(function(d) { go(d && d.status === 200 && /^[a-f0-9]{64}$/.test(d.code) ? '/app-login.php?c=' + d.code : '/'); })
+        .catch(function() { go('/'); });
+};
 (function() {
     var ua = navigator.userAgent;
-    var standalone = window.matchMedia && window.matchMedia('(display-mode: standalone)').matches;
+    var standalone = window.matchMedia && (window.matchMedia('(display-mode: standalone)').matches || window.matchMedia('(display-mode: minimal-ui)').matches);
     if (!/Android/i.test(ua) || ua.indexOf('BitchatApp') !== -1 || !standalone) return;
     if (!window.BC_APK || !window.BC_APK.published) return;
-    try { if (localStorage.getItem('bc_webapp_note_off') || sessionStorage.getItem('bc_webapp_note_seen')) return; } catch (e) {}
+    var moved = false;
+    try { moved = !!localStorage.getItem('bc_moved_at'); if (sessionStorage.getItem('bc_webapp_note_seen')) return; } catch (e) {}
     function show() {
         if (!document.body || document.getElementById('bc-webapp-note')) return;
+        if (document.getElementById('bc-update-popup')) { setTimeout(show, 3000); return; }
         try { sessionStorage.setItem('bc_webapp_note_seen', '1'); } catch (e) {}
         var box = document.createElement('div');
         box.id = 'bc-update-popup';
         box.setAttribute('role', 'dialog');
         box.setAttribute('aria-modal', 'true');
-        box.innerHTML =
+        box.innerHTML = moved ?
             '<div class="bc-upd-card" id="bc-webapp-note">' +
-                '<h3>Use the Bitchat app</h3>' +
-                '<p class="bc-upd-lead">You opened Bitchat from a home-screen shortcut. The Bitchat app gives you alerts even when it is closed, and better calls.</p>' +
-                '<ol class="bc-upd-steps"><li>Tap <b>Get the app</b> and install it (if you already have it, it is simply updated).</li><li>Then remove this shortcut: press and hold its icon, then tap <b>Remove</b> or <b>Uninstall</b>.</li></ol>' +
-                '<p class="bc-upd-keep">Your account and messages stay the same.</p>' +
-                '<button type="button" class="bc-upd-btn">Get the app</button>' +
+                '<h3>Remove this web shortcut</h3>' +
+                '<p class="bc-upd-lead">You have the Bitchat app now. This icon is an old web shortcut, so you see Bitchat twice. Remove it and keep the app.</p>' +
+                '<ol class="bc-upd-steps"><li>Go to your home screen.</li><li>Press and hold this Bitchat icon (the web shortcut).</li><li>Tap <b>Remove</b> or <b>Uninstall</b>.</li></ol>' +
+                '<p class="bc-upd-keep">Your account and messages are in the app.</p>' +
+                '<button type="button" class="bc-upd-btn">Open the Bitchat app</button>' +
+                '<button type="button" class="bc-upd-later">OK</button>' +
+            '</div>'
+            :
+            '<div class="bc-upd-card" id="bc-webapp-note">' +
+                '<h3>Open in the Bitchat app</h3>' +
+                '<p class="bc-upd-lead">You are using a web shortcut. Switch to the Bitchat app: you stay logged in, no password needed. You also get alerts when it is closed, and better calls.</p>' +
+                '<ol class="bc-upd-steps"><li>Tap <b>Open in the Bitchat app</b>.</li><li>No app yet? The download page opens: install it, then open this icon again and tap the button once more.</li><li>Then remove this web shortcut, so you have one Bitchat icon.</li></ol>' +
+                '<button type="button" class="bc-upd-btn">Open in the Bitchat app</button>' +
                 '<button type="button" class="bc-upd-later">Not now</button>' +
-                '<button type="button" class="bc-upd-later" data-off="1" style="font-size:12px;">Don\'t show again</button>' +
             '</div>';
         document.body.appendChild(box);
-        box.querySelector('.bc-upd-btn').addEventListener('click', function() { window.location.href = window.BC_APK.url; });
-        box.querySelectorAll('.bc-upd-later').forEach(function(b) {
-            b.addEventListener('click', function() {
-                if (b.getAttribute('data-off')) { try { localStorage.setItem('bc_webapp_note_off', '1'); } catch (e) {} }
-                box.remove();
+        var btn = box.querySelector('.bc-upd-btn');
+        btn.addEventListener('click', function() {
+            btn.disabled = true;
+            btn.textContent = 'Opening the app...';
+            // The app opened if this page goes to the background without being replaced by the download page
+            var leaving = false;
+            window.addEventListener('pagehide', function() { leaving = true; }, { once: true });
+            document.addEventListener('visibilitychange', function onHide() {
+                if (document.hidden && !leaving) {
+                    try { localStorage.setItem('bc_moved_at', String(Date.now())); } catch (e) {}
+                    document.removeEventListener('visibilitychange', onHide);
+                }
             });
+            window.bcOpenInApp(function() { setTimeout(function() { btn.disabled = false; btn.textContent = moved ? 'Open the Bitchat app' : 'Open in the Bitchat app'; }, 4000); });
         });
+        box.querySelector('.bc-upd-later').addEventListener('click', function() { box.remove(); });
     }
-    if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', function() { setTimeout(show, 4000); }); }
-    else { setTimeout(show, 4000); }
+    if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', function() { setTimeout(show, 2500); }); }
+    else { setTimeout(show, 2500); }
+})();
+
+/* ---- Part 4c: inside the app: remove the old web shortcut, welcome after a move ---- */
+/* App 1.0.9+ can see a Chrome web shortcut for Bitchat on the phone (window.BitchatShortcut) and open Android's
+   own "Uninstall?" box for it: one tap on OK and the second icon is gone. Shown each time the app opens until
+   no shortcut is left. Older apps (and plain shortcuts Android does not report) get the steps instead. */
+(function() {
+    if (navigator.userAgent.indexOf('BitchatApp') === -1) return;
+    var justMoved = /[?&]bc_moved=1/.test(location.search);
+    function list() {
+        try { var l = JSON.parse(window.BitchatShortcut.list()); return Array.isArray(l) ? l : []; } catch (e) { return []; }
+    }
+    function card(html, onMain) {
+        if (!document.body || document.getElementById('bc-update-popup')) return false;
+        var box = document.createElement('div');
+        box.id = 'bc-update-popup';
+        box.setAttribute('role', 'dialog');
+        box.setAttribute('aria-modal', 'true');
+        box.innerHTML = '<div class="bc-upd-card" id="bc-shortcut-note">' + html + '</div>';
+        document.body.appendChild(box);
+        var main = box.querySelector('.bc-upd-btn');
+        if (main) main.addEventListener('click', function() { onMain(box); });
+        box.querySelector('.bc-upd-later').addEventListener('click', function() {
+            try { sessionStorage.setItem('bc_shortcut_later', '1'); } catch (e) {}
+            box.remove();
+        });
+        return true;
+    }
+    function check() {
+        try { if (sessionStorage.getItem('bc_shortcut_later')) return; } catch (e) {}
+        var hasBridge = window.BitchatShortcut && typeof window.BitchatShortcut.list === 'function';
+        var asked = {};
+        try { asked = JSON.parse(sessionStorage.getItem('bc_shortcut_asked') || '{}') || {}; } catch (e) {}
+        // A shortcut already offered this session (they tapped Cancel in Android's box) is not asked again until next time
+        var found = (hasBridge ? list() : []).filter(function(x) { return x && x.pkg && !asked[x.pkg]; });
+        if (found.length) {
+            var ok = card(
+                '<h3>Remove the old Bitchat icon</h3>' +
+                '<p class="bc-upd-lead">There is a second Bitchat icon on your phone: an old web shortcut. Remove it so you have just this app.</p>' +
+                '<ol class="bc-upd-steps"><li>Tap <b>Remove it</b>.</li><li>Android asks if you want to uninstall it: tap <b>OK</b>.</li></ol>' +
+                '<p class="bc-upd-keep">Only the shortcut goes. Your account and messages stay here in the app.</p>' +
+                '<button type="button" class="bc-upd-btn">Remove it</button>' +
+                '<button type="button" class="bc-upd-later">Not now</button>',
+                function(box) {
+                    box.remove();
+                    asked[found[0].pkg] = 1;
+                    try { sessionStorage.setItem('bc_shortcut_asked', JSON.stringify(asked)); } catch (e) {}
+                    try { window.BitchatShortcut.remove(found[0].pkg); } catch (e) {}
+                });
+            if (!ok) setTimeout(check, 3000);
+        } else if (justMoved) {
+            justMoved = false;
+            var ok2 = card(
+                '<h3>You are in the Bitchat app</h3>' +
+                '<p class="bc-upd-lead">You are logged in. Now remove the old web shortcut so you have one Bitchat icon.</p>' +
+                '<ol class="bc-upd-steps"><li>Go to your home screen.</li><li>Press and hold the <b>old</b> Bitchat icon.</li><li>Tap <b>Remove</b> or <b>Uninstall</b>. Keep this app.</li></ol>' +
+                '<button type="button" class="bc-upd-later">OK</button>');
+            if (!ok2) { justMoved = true; setTimeout(check, 3000); }
+        }
+    }
+    function start() { setTimeout(check, justMoved ? 800 : 3500); }
+    if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', start); } else { start(); }
+    // After Android's uninstall box closes, look again (there may be a second one)
+    document.addEventListener('visibilitychange', function() {
+        if (!document.hidden && window.BitchatShortcut && !document.getElementById('bc-update-popup')) { setTimeout(check, 600); }
+    });
 })();
 
 /* ---- Part 5: Composer "More Options" Button ---- */

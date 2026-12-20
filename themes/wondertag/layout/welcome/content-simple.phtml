@@ -121,6 +121,12 @@
 								<button type="button" class="bc-pw-toggle" onclick="bcTogglePw(this)" tabindex="-1" aria-label="Toggle password visibility"><svg class="bc-eye-open" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg><svg class="bc-eye-closed" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg></button>
 							</label>
 
+							<?php /* BC: saved passwords from the old address still work; Android shows them above the keyboard */ ?>
+							<div class="bc-pw-hint" id="bc-pw-hint" hidden style="margin:2px 0 12px;padding:10px 12px;border-radius:12px;background:rgba(124,92,255,.08);font-size:13px;line-height:1.45;">
+								<span id="bc-pw-moved" hidden><b>That login link has expired.</b> Open Bitchat from your web icon again and tap <b>Open in the Bitchat app</b>, or log in here.<br></span>
+								<b>Saved your password for bitchat.live?</b> It still works here, it is the same account. Tap the box above, then the <b>key icon</b> (or <b>Passwords</b>) over the keyboard and choose your <b>bitchat.live</b> login.
+							</div>
+							<script>(function(){ if (!/Android/i.test(navigator.userAgent)) return; var h = document.getElementById('bc-pw-hint'); if (h) h.hidden = false; if (/[?&]bc_moved=0/.test(location.search)) { var m = document.getElementById('bc-pw-moved'); if (m) m.hidden = false; } })();</script>
 							<div class="remember-forgot-wrap">
 							<?php if ($wo['config']['remember_device'] == 1) { ?>
                                 <label class="remember-label">
