@@ -864,10 +864,11 @@ function Wo_GetChatUsers($type) {
     // BC: the old form made MySQL repeat the follow lookup for each of ~28k users (~0.13 s per page).
     // Most people follow a few hundred at most: start from their follows. Someone who follows thousands keeps
     // the original query: MySQL then walks the most recently seen users and stops early (about 1 ms for them).
-    $follows = mysqli_fetch_assoc(mysqli_query($sqlConnect, "SELECT COUNT(*) AS c FROM " . T_FOLLOWERS . " WHERE `follower_id` = {$user_id} AND `active` = '1'"));
+    $many_q  = mysqli_query($sqlConnect, "SELECT 1 FROM " . T_FOLLOWERS . " WHERE `follower_id` = {$user_id} AND `active` = '1' LIMIT 500, 1"); // more than 500? (a full COUNT took ~46 ms for 8k)
+    $many    = $many_q && mysqli_num_rows($many_q) > 0;
     $not_blocked = " AND u.`user_id` NOT IN (SELECT `blocked` FROM " . T_BLOCKS . " WHERE `blocker` = '{$user_id}')
         AND u.`user_id` NOT IN (SELECT `blocker` FROM " . T_BLOCKS . " WHERE `blocked` = '{$user_id}')";
-    if (!empty($follows['c']) && $follows['c'] > 500) {
+    if ($many) {
         $query_text = "SELECT u.`user_id` FROM " . T_USERS . " u WHERE u.`user_id` IN (SELECT `following_id` FROM " . T_FOLLOWERS . " WHERE `follower_id` = {$user_id} AND `following_id` <> {$user_id} AND `user_id` NOT IN (SELECT `blocked` FROM " . T_BLOCKS . " WHERE `blocker` = '{$user_id}') AND `user_id` NOT IN (SELECT `blocker` FROM " . T_BLOCKS . " WHERE `blocked` = '{$user_id}') AND `active` = '1') AND u.`active` = '1'";
     } else {
         $query_text = "SELECT DISTINCT u.`user_id`, u.`lastseen` FROM " . T_FOLLOWERS . " f JOIN " . T_USERS . " u ON u.`user_id` = f.`following_id`
