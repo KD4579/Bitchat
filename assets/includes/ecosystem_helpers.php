@@ -12,7 +12,7 @@
  * Low-level: fire a signed POST request to a Tradex24 endpoint.
  * Returns true on HTTP 2xx, false otherwise. Never throws.
  *
- * @param string $endpoint  Full URL, e.g. https://tradex24.com/api/ecosystem/fee-discount
+ * @param string $endpoint  Full URL, e.g. https://tradex24.exchange/api/ecosystem/fee-discount
  * @param array  $payload   Data to JSON-encode and send
  * @return bool
  */
@@ -76,7 +76,7 @@ function Wo_FireTradex24FeeDiscount($bitchat_user_id, $pro_type = '', $source = 
         return false;
     }
 
-    $base_url = rtrim($wo['config']['tradex24_api_base'] ?? 'https://tradex24.com', '/');
+    $base_url = rtrim($wo['config']['tradex24_api_base'] ?? 'https://tradex24.exchange', '/');
     $endpoint = $base_url . '/api/ecosystem/fee-discount';
 
     return Wo_FireTradex24Request($endpoint, [

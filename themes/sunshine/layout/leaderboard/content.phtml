@@ -63,7 +63,7 @@
                         <p style="font-size:12px;margin:0;">Loading...</p>
                     </div>
                     <div style="text-align:center;margin-top:16px;">
-                        <a href="https://tradex24.com/trade/TRDC-USDT?ref=bitchat&utm_source=bitchat&utm_medium=leaderboard&utm_campaign=ecosystem" target="_blank" rel="noopener" style="font-size:13px;color:#0073CE;font-weight:600;">
+                        <a href="https://tradex24.exchange/trade/TRDC_USDT?ref=bitchat&utm_source=bitchat&utm_medium=leaderboard&utm_campaign=ecosystem" target="_blank" rel="noopener" style="font-size:13px;color:#0073CE;font-weight:600;">
                             Trade TRDC on Tradex24 &rarr;
                         </a>
                     </div>
@@ -101,7 +101,7 @@ function bcLbTab(btn, panel) {
 var _tradex24Loaded = false;
 function bcLoadTradex24Traders() {
     if (_tradex24Loaded) return; _tradex24Loaded = true;
-    fetch('https://tradex24.com/api/public/leaderboard/traders?ref=bitchat', { signal: AbortSignal.timeout ? AbortSignal.timeout(5000) : undefined })
+    fetch('https://tradex24.exchange/api/public/leaderboard/traders?ref=bitchat', { signal: AbortSignal.timeout ? AbortSignal.timeout(5000) : undefined })
         .then(function(r){ return r.json(); })
         .then(function(data){
             if (!data||!data.traders||!data.traders.length) return;

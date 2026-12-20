@@ -157,7 +157,7 @@
             </div>
         </div>
         <div style="text-align:center;margin-top:16px;">
-            <a href="https://tradex24.com/trade/TRDC-USDT?ref=bitchat&utm_source=bitchat&utm_medium=leaderboard&utm_campaign=ecosystem" target="_blank" rel="noopener" style="font-size:13px;color:#0073CE;font-weight:600;text-decoration:none;">
+            <a href="https://tradex24.exchange/trade/TRDC_USDT?ref=bitchat&utm_source=bitchat&utm_medium=leaderboard&utm_campaign=ecosystem" target="_blank" rel="noopener" style="font-size:13px;color:#0073CE;font-weight:600;text-decoration:none;">
                 Trade TRDC on Tradex24 &rarr;
             </a>
         </div>
@@ -192,7 +192,7 @@ function bcLoadTradex24Traders() {
     if (_tradex24Loaded) return;
     _tradex24Loaded = true;
     // Placeholder — swap URL for real Tradex24 leaderboard API once live
-    var apiUrl = 'https://tradex24.com/api/public/leaderboard/traders?ref=bitchat';
+    var apiUrl = 'https://tradex24.exchange/api/public/leaderboard/traders?ref=bitchat';
     var el = document.getElementById('bc-lb-traders-inner');
     fetch(apiUrl, { signal: AbortSignal.timeout ? AbortSignal.timeout(5000) : undefined })
         .then(function(r){ return r.json(); })

@@ -15,6 +15,8 @@ const ALLOWED_ORIGINS = [
   configFile.site_url,
   "https://bitchat.social",
   "https://www.bitchat.social",
+  "https://tradex24.exchange",
+  "https://www.tradex24.exchange",
   "https://trade.bitchat.social",
   "http://localhost",
   "http://127.0.0.1"

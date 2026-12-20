@@ -118,7 +118,7 @@ $(function() {
             Save
         </button>
         <?php if (empty($wo['setting']['tradex24_user_id'])): ?>
-        <a href="<?php echo htmlspecialchars('https://tradex24.com/register?bitchat_uid=' . intval($wo['setting']['user_id']) . '&ref=bitchat&utm_source=bitchat&utm_medium=settings&utm_campaign=account_link', ENT_QUOTES); ?>"
+        <a href="<?php echo htmlspecialchars('https://tradex24.exchange/register?uid=' . intval($wo['setting']['user_id']) . '&ref=bitchat&utm_source=bitchat&utm_medium=settings&utm_campaign=account_link', ENT_QUOTES); ?>"
             target="_blank" rel="noopener"
             style="font-size:12px;color:#0073CE;white-space:nowrap;">
             No account yet? Register on Tradex24 &rarr;
