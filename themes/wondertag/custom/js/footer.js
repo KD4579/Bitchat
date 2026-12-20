@@ -427,9 +427,9 @@ if (marketStrip) {
    here and the link in get-app.html. Everyone with an older app then gets the update popup.
    published:false hides the APK download and the update popup. */
 window.BC_APK = {
-    version: '1.0.9',
+    version: '1.0.10',
     size: '2.7 MB',
-    news: 'Removes the old Bitchat web icon for you, so you have just one Bitchat icon.',
+    news: 'Updates now finish by themselves: you see the download progress, and if you leave the app it alerts you to tap and install.',
     published: true
 };
 window.BC_APK.url = '/download-app.php?v=' + window.BC_APK.version;

@@ -38,7 +38,7 @@ html = campaign_layout(
     + feature_rows([
         ("&#129529;", "One icon", "The app finds the old Bitchat web shortcut and removes it with one tap on OK.", BRAND[0]),
         ("&#128273;", "No password to retype", "On the web shortcut, tap Open in the Bitchat app: the app opens already logged in.", BRAND[1]),
-        ("&#9889;", "Updates that finish", "Clear steps while it downloads, and Install now if Android did not ask.", BRAND[2]),
+        ("&#9889;", "Updates that finish", "You see the download progress, and if you leave the app, an alert lets you tap to install.", BRAND[2]),
     ])
     + '<div style="height:8px;"></div>'
     + panel("&#128161;&nbsp; <strong>Saved your password for bitchat.live?</strong> It still works: it is the same account on bitchat.social. "
