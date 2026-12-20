@@ -439,6 +439,25 @@ if (/Android/i.test(navigator.userAgent) && navigator.userAgent.indexOf('Bitchat
     window.addEventListener('beforeinstallprompt', function(e) { e.preventDefault(); });
 }
 
+/* Smooth scrolling in the Android app: the app reports "can the page scroll up?" to Android on every
+   finger move and scroll step (60-120 times a second), and each report briefly blocks the page. Only the
+   changes matter, so pass those on and skip the rest. Android ends up with exactly the same value. */
+(function() {
+    var bridge = window.BitchatScroll;
+    if (!bridge || typeof bridge.setScrollableTouch !== 'function' || window.__bcScrollWrapped) return;
+    var last = null;
+    var wrapper = {
+        setScrollableTouch: function(v) {
+            v = !!v;
+            if (v === last) return;
+            last = v;
+            bridge.setScrollableTouch(v);
+        }
+    };
+    try { window.BitchatScroll = wrapper; } catch (e) { return; }
+    window.__bcScrollWrapped = (window.BitchatScroll === wrapper);
+})();
+
 document.addEventListener('DOMContentLoaded', function() {
     var popup = document.getElementById('bc-install-popup');
     if (!popup) return;

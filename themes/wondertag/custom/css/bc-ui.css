@@ -1722,3 +1722,17 @@ html.bcx:not(#_bcx1):not(#_bcx2) table.bc-cards td > span[style*="inline-block"]
 html.bcx:not(#_bcx1):not(#_bcx2).bc-dark-mode .bc-fixdark :is([style*="color:#0369a1"], [style*="color:#3b82f6"]:not(button), [style*="color:#2563eb"], [style*="color:#1d4ed8"]) { color: #7cc4ff !important; }
 html.bcx:not(#_bcx1):not(#_bcx2).bc-dark-mode .bc-fixdark :is([style*="color:#92400e"], [style*="color:#a16207"], [style*="color:#ca8a04"], [style*="color:#78350f"], [style*="color:#78716c"]) { color: #f3c969 !important; }
 html.bcx:not(#_bcx1):not(#_bcx2).bc-dark-mode .bc-fixdark :is([style*="color:#15803d"], [style*="color:#16a34a"]) { color: #5fd98a !important; }
+
+/* ===== 14. Phones: smooth scrolling (2026-12-20) =====
+   The header, bottom bar and price ticker stay fixed while the page scrolls under them. A blur behind
+   them has to be redrawn on every scroll frame, which makes cheaper phones stutter. The bars are 94% solid
+   anyway, so on touch screens they are simply solid: the same look, no per-frame blur. */
+@media (hover: none), (max-width: 900px) {
+  html.bcx:not(#_bcx1):not(#_bcx2) :is(header nav.navbar, header .tag_header, .tag_header_main, #bc-mobile-nav, .tag_navbar_top, .market-ticker) {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  html.bcx:not(#_bcx1):not(#_bcx2) :is(header nav.navbar, header .tag_header, .tag_header_main, #bc-mobile-nav) {
+    background: var(--bcx-card) !important;
+  }
+}

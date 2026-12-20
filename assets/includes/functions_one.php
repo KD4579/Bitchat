@@ -197,6 +197,13 @@ function Wo_LangsFromDB($lang = 'english') {
     if (empty($lang)) {
         $lang = 'english';
     }
+    // BC: the whole language table was read on every request (also the background checks every few seconds).
+    // Cached for 10 minutes; any admin settings change clears it (Bc_ClearLangCache).
+    $cache_key = 'langs_' . preg_replace('/[^a-z0-9_]/i', '', $lang);
+    $cached    = BitchatCache::get($cache_key);
+    if (is_array($cached) && !empty($cached)) {
+        return $cached;
+    }
     $query = mysqli_query($sqlConnect, "SELECT `lang_key`, `$lang` FROM " . T_LANGS);
     if ($query) {
         if (mysqli_num_rows($query)) {
@@ -205,7 +212,13 @@ function Wo_LangsFromDB($lang = 'english') {
             }
         }
     }
+    if (!empty($data)) {
+        BitchatCache::set($cache_key, $data, 600);
+    }
     return $data;
+}
+function Bc_ClearLangCache() {
+    BitchatCache::deletePattern('langs_*');
 }
 function sort_alphabetically($a,$b) {
     return $a['name'] > $b['name'];
@@ -213,6 +226,10 @@ function sort_alphabetically($a,$b) {
 function Wo_LangsNamesFromDB($lang = 'english') {
     global $sqlConnect, $wo;
     $data  = array();
+    $cached = BitchatCache::get('langs__names'); // BC: list of languages, cached like the texts
+    if (is_array($cached) && !empty($cached)) {
+        return $cached;
+    }
     $query = mysqli_query($sqlConnect, "SHOW COLUMNS FROM " . T_LANGS);
     if (mysqli_num_rows($query)) {
         while ($fetched_data = mysqli_fetch_assoc($query)) {
@@ -223,6 +240,9 @@ function Wo_LangsNamesFromDB($lang = 'english') {
         unset($data[2]);
     }
     asort($data);
+    if (!empty($data)) {
+        BitchatCache::set('langs__names', $data, 600);
+    }
     return $data;
 }
 function Wo_SaveConfig($update_name, $value) {
@@ -2035,17 +2055,46 @@ function Wo_GetHashtagSug($limit, $query) {
     }
     return $data;
 }
+/**
+ * BC: ids of recently active users, worked out once every 10 minutes. Random picks come from this list
+ * instead of "ORDER BY RAND()" over the whole users table (that sorted ~28k rows on every call).
+ * $kind 'avatar' = only people with their own photo.
+ */
+function Bc_ActiveUserPool($kind = 'all') {
+    global $wo, $sqlConnect;
+    $key  = 'user_pool_' . ($kind == 'avatar' ? 'avatar' : 'all');
+    $pool = BitchatCache::get($key);
+    if (is_array($pool) && !empty($pool)) {
+        return $pool;
+    }
+    $where = "`active` = '1' AND `src` != 'Fake'";
+    if ($kind == 'avatar') {
+        $where .= " AND `avatar` <> '" . Wo_Secure($wo['userDefaultAvatar']) . "'";
+    }
+    $pool = array();
+    $sql  = mysqli_query($sqlConnect, "SELECT `user_id` FROM " . T_USERS . " WHERE {$where} ORDER BY `lastseen` DESC LIMIT 600");
+    if ($sql) {
+        while ($row = mysqli_fetch_assoc($sql)) {
+            $pool[] = intval($row['user_id']);
+        }
+    }
+    if (!empty($pool)) {
+        BitchatCache::set($key, $pool, 600);
+    }
+    return $pool;
+}
 function Wo_WelcomeUsers($limit = '', $type = '') {
     global $wo, $sqlConnect;
     if (empty($limit)) {
         $limit = 12;
     }
     $data      = array();
-    $query_one = " SELECT `user_id` FROM " . T_USERS . " WHERE `active` = '1' AND `avatar` <> '" . Wo_Secure($wo['userDefaultAvatar']) . "' ORDER BY RAND() LIMIT {$limit}";
-    $sql       = mysqli_query($sqlConnect, $query_one);
-    if (mysqli_num_rows($sql)) {
-        while ($fetched_data = mysqli_fetch_assoc($sql)) {
-            $data[] = Wo_UserData($fetched_data['user_id']);
+    $pool = Bc_ActiveUserPool('avatar'); // BC: random picks from a cached list, no full-table RAND()
+    shuffle($pool);
+    foreach (array_slice($pool, 0, intval($limit)) as $uid) {
+        $u = Wo_UserData($uid);
+        if (!empty($u)) {
+            $data[] = $u;
         }
     }
     return $data;
@@ -2130,6 +2179,11 @@ function Wo_UserSug($limit = 20) {
     $data      = array();
     $user_id   = Wo_Secure(!empty($wo['user']['user_id']) ? $wo['user']['user_id'] : 0);
     $query_one = " SELECT `user_id` FROM " . T_USERS . " WHERE `active` = '1' AND `src` != 'Fake' AND `user_id` NOT IN (SELECT `blocked` FROM " . T_BLOCKS . " WHERE `blocker` = '{$user_id}') AND `user_id` NOT IN (SELECT `blocker` FROM " . T_BLOCKS . " WHERE `blocked` = '{$user_id}') AND `user_id` NOT IN (SELECT `following_id` FROM " . T_FOLLOWERS . " WHERE `follower_id` = {$user_id}) AND `user_id` <> {$user_id}";
+    // BC: choose among recently active people (cached list) instead of sorting every user at random
+    $pool = Bc_ActiveUserPool('all');
+    if (!empty($pool)) {
+        $query_one .= " AND `user_id` IN (" . implode(',', array_map('intval', $pool)) . ")";
+    }
     if (isset($limit)) {
         $query_one .= " ORDER BY RAND() LIMIT {$limit}";
     }

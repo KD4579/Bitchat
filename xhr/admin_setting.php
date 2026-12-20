@@ -2,6 +2,7 @@
 use Aws\S3\S3Client;
 use Google\Cloud\Storage\StorageClient;
 if ($f == 'admin_setting' AND (Wo_IsAdmin() || Wo_IsModerator())) {
+    register_shutdown_function('Bc_ClearLangCache'); // BC: language edits show at once (texts are cached)
     // SECURITY: Restrict critical admin actions to full admins only (not moderators)
     // Moderators should only have access to content moderation, not system config or privilege changes
     $admin_only_actions = array(

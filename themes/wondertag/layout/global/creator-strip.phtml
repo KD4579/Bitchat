@@ -8,24 +8,36 @@ global $sqlConnect;
 $creators = array();
 
 $currentUserId = intval($wo['user']['user_id']);
-$sql = "SELECT u.user_id, COALESCE(u.balance, 0) as trdc_balance,
-        COUNT(p.id) as post_count
-        FROM " . T_USERS . " u
-        LEFT JOIN " . T_POSTS . " p ON p.user_id = u.user_id AND p.postPrivacy != '3'
-        WHERE u.active = '1' AND u.user_id != {$currentUserId}
-        GROUP BY u.user_id
-        ORDER BY post_count DESC
-        LIMIT 12";
-
-$result = mysqli_query($sqlConnect, $sql);
-if ($result) {
-    while ($row = mysqli_fetch_assoc($result)) {
-        // Use Wo_UserData to get properly assembled name/url/avatar
-        $userData = Wo_UserData($row['user_id']);
-        if (!empty($userData)) {
-            $userData['trdc_balance'] = $row['trdc_balance'];
-            $creators[] = $userData;
+// BC: the ranking is the same for everyone, so it is worked out once every 10 minutes
+// (counting every post of every user took ~0.2 s on each home page load).
+$top = BitchatCache::get('creator_strip_top');
+if (!is_array($top)) {
+    $top = array();
+    $sql = "SELECT u.user_id, COALESCE(u.balance, 0) as trdc_balance,
+            COUNT(p.id) as post_count
+            FROM " . T_USERS . " u
+            LEFT JOIN " . T_POSTS . " p ON p.user_id = u.user_id AND p.postPrivacy != '3'
+            WHERE u.active = '1'
+            GROUP BY u.user_id
+            ORDER BY post_count DESC
+            LIMIT 13";
+    $result = mysqli_query($sqlConnect, $sql);
+    if ($result) {
+        while ($row = mysqli_fetch_assoc($result)) {
+            $top[] = array('user_id' => intval($row['user_id']), 'trdc_balance' => $row['trdc_balance']);
         }
+        BitchatCache::set('creator_strip_top', $top, 600);
+    }
+}
+foreach ($top as $row) {
+    if ($row['user_id'] == $currentUserId || count($creators) >= 12) {
+        continue;
+    }
+    // Use Wo_UserData to get properly assembled name/url/avatar
+    $userData = Wo_UserData($row['user_id']);
+    if (!empty($userData)) {
+        $userData['trdc_balance'] = $row['trdc_balance'];
+        $creators[] = $userData;
     }
 }
 
