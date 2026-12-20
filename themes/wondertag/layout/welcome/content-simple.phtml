@@ -123,8 +123,8 @@
 
 							<?php /* BC: saved passwords from the old address still work; Android shows them above the keyboard */ ?>
 							<div class="bc-pw-hint" id="bc-pw-hint" hidden style="margin:2px 0 12px;padding:10px 12px;border-radius:12px;background:rgba(124,92,255,.08);font-size:13px;line-height:1.45;">
-								<span id="bc-pw-moved" hidden><b>That login link has expired.</b> Open Bitchat from your web icon again and tap <b>Open in the Bitchat app</b>, or log in here.<br></span>
-								<b>Saved your password for bitchat.live?</b> It still works here, it is the same account. Tap the box above, then the <b>key icon</b> (or <b>Passwords</b>) over the keyboard and choose your <b>bitchat.live</b> login.
+								<span id="bc-pw-moved" hidden><strong>That login link has expired.</strong> Open Bitchat from your web icon again and tap <strong>Open in the Bitchat app</strong>, or log in here.<br></span>
+								<strong>Saved your password for bitchat.live?</strong> It still works here, it is the same account. Tap the box above, then the <strong>key icon</strong> (or <strong>Passwords</strong>) over the keyboard and choose your <strong>bitchat.live</strong> login.
 							</div>
 							<script>(function(){ if (!/Android/i.test(navigator.userAgent)) return; var h = document.getElementById('bc-pw-hint'); if (h) h.hidden = false; if (/[?&]bc_moved=0/.test(location.search)) { var m = document.getElementById('bc-pw-moved'); if (m) m.hidden = false; } })();</script>
 							<div class="remember-forgot-wrap">

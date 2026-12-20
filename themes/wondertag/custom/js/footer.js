@@ -427,9 +427,9 @@ if (marketStrip) {
    here and the link in get-app.html. Everyone with an older app then gets the update popup.
    published:false hides the APK download and the update popup. */
 window.BC_APK = {
-    version: '1.0.8',
+    version: '1.0.9',
     size: '2.7 MB',
-    news: 'From now on, updates install right inside the app in one tap, and you keep one Bitchat icon.',
+    news: 'Removes the old Bitchat web icon for you, so you have just one Bitchat icon.',
     published: true
 };
 window.BC_APK.url = '/download-app.php?v=' + window.BC_APK.version;
@@ -748,6 +748,7 @@ document.addEventListener('DOMContentLoaded', function() {
         document.body.appendChild(box);
         var update = box.querySelector('.bc-upd-btn'), later = box.querySelector('.bc-upd-later');
         var lead = box.querySelector('.bc-upd-lead');
+        var fails = 0;
         /* App 1.0.8 and later download and install the update themselves (bridge BitchatUpdate) */
         window.bcUpdateStatus = function(state) {
             var text = {
@@ -757,8 +758,13 @@ document.addEventListener('DOMContentLoaded', function() {
                 current: 'You already have the latest version.',
                 failed: 'The update did not finish. Check your connection and tap Try again.'
             }[state];
+            if (state === 'failed') {
+                fails++;
+                // Twice in a row: the other way, through Chrome
+                if (fails >= 2) { text = 'Still not working? Open Chrome, go to bitchat.social/get-app.html and tap Download. It updates this app.'; }
+                update.disabled = false; update.textContent = 'Try again';
+            }
             if (text) { lead.textContent = text; }
-            if (state === 'failed') { update.disabled = false; update.textContent = 'Try again'; }
             if (state === 'current') { box.remove(); }
         };
         update.addEventListener('click', function() {
