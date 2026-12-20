@@ -458,6 +458,56 @@ if (/Android/i.test(navigator.userAgent) && navigator.userAgent.indexOf('Bitchat
     window.__bcScrollWrapped = (window.BitchatScroll === wrapper);
 })();
 
+/* Guided APK download, for Chrome and for apps older than 1.0.8 (they can only save the file). After the tap
+   a card says exactly what to do next, and a second tap within 30 minutes does not download it again.
+   (Apps 1.0.8+ install updates themselves: see Part 4.) */
+window.bcApkDownload = function(force) {
+    var apk = window.BC_APK;
+    if (!apk) return;
+    var KEY = 'bc_apk_dl', rec = null;
+    try { rec = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
+    var recent = !!(rec && rec.v === apk.version && Date.now() - rec.t < 30 * 60 * 1000);
+    var inApp = navigator.userAgent.indexOf('BitchatApp') !== -1;
+    var file = 'Bitchat-v' + apk.version + '.apk';
+    function download() {
+        try { localStorage.setItem(KEY, JSON.stringify({ v: apk.version, t: Date.now() })); } catch (e) {}
+        window.location.href = apk.url;
+    }
+    if (!recent || force) { download(); }
+    var old = document.getElementById('bc-update-popup');
+    if (old) old.remove();
+    var box = document.createElement('div');
+    box.id = 'bc-update-popup';
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-modal', 'true');
+    var lead = (recent && !force) ? 'You downloaded it already. Now install it:' : 'Downloading ' + file + ' (' + apk.size + '). Then:';
+    box.innerHTML = '<div class="bc-upd-card" id="bc-apk-guide">' +
+        '<h3>' + (inApp ? 'Update Bitchat' : 'Install Bitchat') + '</h3>' +
+        '<p class="bc-upd-lead">' + lead + '</p>' +
+        (inApp ?
+            '<ol class="bc-upd-steps"><li>Wait a few seconds for the download to finish.</li>' +
+            '<li>Pull down from the top of the screen and tap <b>' + file + '</b> (or tap <b>Open the file</b> below).</li>' +
+            '<li>If asked, allow installing from this source, then go back.</li>' +
+            '<li>Tap <b>Update</b>. Bitchat restarts on the new version.</li></ol>' +
+            '<a class="bc-upd-btn" style="display:block;text-align:center;text-decoration:none;" href="intent:#Intent;action=android.intent.action.VIEW_DOWNLOADS;end">Open the file</a>'
+        :
+            '<ol class="bc-upd-steps"><li>If Chrome says the file might be harmful, tap <b>Download anyway</b>.</li>' +
+            '<li>When it finishes, tap <b>Open</b> at the bottom of the screen. Missed it? Pull down from the top of the screen and tap <b>' + file + '</b>.</li>' +
+            '<li>If asked, tap <b>Settings</b>, switch on <b>Allow from this source</b>, then go back.</li>' +
+            '<li>Tap <b>Install</b> (or <b>Update</b>), then <b>Open</b>.</li></ol>' +
+            '<button type="button" class="bc-upd-btn" data-act="open">I installed it: open Bitchat</button>') +
+        '<button type="button" class="bc-upd-later" data-act="again">Download again</button>' +
+        '<button type="button" class="bc-upd-later" data-act="close">Close</button>' +
+        '</div>';
+    document.body.appendChild(box);
+    box.addEventListener('click', function(e) {
+        var act = e.target && e.target.getAttribute && e.target.getAttribute('data-act');
+        if (act === 'close') { box.remove(); }
+        else if (act === 'again') { box.remove(); window.bcApkDownload(true); }
+        else if (act === 'open') { if (window.bcOpenInApp) { window.bcOpenInApp(); } }
+    });
+};
+
 document.addEventListener('DOMContentLoaded', function() {
     var popup = document.getElementById('bc-install-popup');
     if (!popup) return;
@@ -640,9 +690,8 @@ document.addEventListener('DOMContentLoaded', function() {
 
             warn.querySelector('#bc-apk-download-go').addEventListener('click', function() {
                 markDone();
-                window.location.href = window.BC_APK.url;
-                warn.classList.add('bc-ig-out');
-                setTimeout(function() { warn.remove(); }, 250);
+                warn.remove();
+                window.bcApkDownload();
             });
             warn.querySelector('#bc-apk-cancel').addEventListener('click', function() {
                 warn.classList.add('bc-ig-out');
@@ -751,8 +800,11 @@ document.addEventListener('DOMContentLoaded', function() {
         var fails = 0;
         /* App 1.0.8 and later download and install the update themselves (bridge BitchatUpdate) */
         window.bcUpdateStatus = function(state) {
+            var pct = /^progress:(\d+)$/.exec(state);
+            if (pct) { lead.textContent = 'Downloading version ' + apk.version + '... ' + pct[1] + '%. Keep Bitchat open.'; startedAt = Date.now(); return; }
             var text = {
-                downloading: 'Downloading version ' + apk.version + '... Android will then ask you to tap Update.',
+                downloading: 'Downloading version ' + apk.version + '... Keep Bitchat open: in a few seconds Android asks you to tap Update.',
+                stuck: 'Did Android not ask you to tap Update? Tap Install now and keep Bitchat open until it asks.',
                 permission: 'Allow Bitchat to install updates (one time), then come back here.',
                 installing: 'Tap Update on the next screen. Bitchat restarts on the new version.',
                 current: 'You already have the latest version.',
@@ -764,9 +816,25 @@ document.addEventListener('DOMContentLoaded', function() {
                 if (fails >= 2) { text = 'Still not working? Open Chrome, go to bitchat.social/get-app.html and tap Download. It updates this app.'; }
                 update.disabled = false; update.textContent = 'Try again';
             }
+            if (state === 'stuck') { update.disabled = false; update.textContent = 'Install now'; }
             if (text) { lead.textContent = text; }
             if (state === 'current') { box.remove(); }
+            lastState = state;
+            if (state === 'downloading') { startedAt = Date.now(); }
         };
+        /* Apps 1.0.8 and 1.0.9 open Android's Update screen only if Bitchat is on screen when the download ends.
+           Someone who switched away comes back to nothing: offer Install now (it downloads again, a few seconds). */
+        var lastState = '', startedAt = 0, leftDuring = false;
+        document.addEventListener('visibilitychange', function() {
+            if (!document.body.contains(box)) return;
+            if (document.hidden) { if (lastState === 'downloading') leftDuring = true; return; }
+            if (leftDuring && lastState === 'downloading') { leftDuring = false; window.bcUpdateStatus('stuck'); }
+        });
+        setInterval(function() {
+            if (document.body.contains(box) && !document.hidden && lastState === 'downloading' && startedAt && Date.now() - startedAt > 45000) {
+                window.bcUpdateStatus('stuck');
+            }
+        }, 5000);
         update.addEventListener('click', function() {
             if (window.BitchatUpdate && typeof window.BitchatUpdate.install === 'function') {
                 if (box.querySelector('.bc-upd-news')) { box.querySelector('.bc-upd-news').remove(); }
@@ -777,12 +845,9 @@ document.addEventListener('DOMContentLoaded', function() {
                 window.BitchatUpdate.install(location.origin + apk.url);
                 return;
             }
-            box.querySelector('.bc-upd-steps').hidden = false;
-            box.querySelector('.bc-upd-lead').textContent = 'Downloading version ' + apk.version + '...';
-            update.textContent = 'Download again';
-            if (box.querySelector('.bc-upd-news')) { box.querySelector('.bc-upd-news').remove(); }
-            later.textContent = 'Close';
-            window.location.href = apk.url;
+            // Apps before 1.0.8 can only save the file: a guide says what to do next
+            box.remove();
+            window.bcApkDownload();
         });
         later.addEventListener('click', function() {
             try { sessionStorage.setItem(KEY, apk.version); } catch (e) {}
@@ -880,6 +945,29 @@ window.bcOpenInApp = function(done) {
     }
     if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', function() { setTimeout(show, 2500); }); }
     else { setTimeout(show, 2500); }
+})();
+
+/* ---- Part 4d: just installed the app from Chrome (get-app.html "I installed it") -> open it logged in ---- */
+(function() {
+    var ua = navigator.userAgent;
+    if (!/Android/i.test(ua) || ua.indexOf('BitchatApp') !== -1 || !/[?&]bc_open_app=1/.test(location.search)) return;
+    function show() {
+        if (!document.body) return;
+        if (document.getElementById('bc-update-popup')) { setTimeout(show, 2000); return; }
+        var box = document.createElement('div');
+        box.id = 'bc-update-popup';
+        box.setAttribute('role', 'dialog');
+        box.setAttribute('aria-modal', 'true');
+        box.innerHTML = '<div class="bc-upd-card" id="bc-open-app-note">' +
+            '<h3>Open the Bitchat app</h3>' +
+            '<p class="bc-upd-lead">Tap below and the app opens already logged in, no password needed.</p>' +
+            '<button type="button" class="bc-upd-btn">Open in the Bitchat app</button>' +
+            '<button type="button" class="bc-upd-later">Not now</button></div>';
+        document.body.appendChild(box);
+        box.querySelector('.bc-upd-btn').addEventListener('click', function() { box.remove(); window.bcOpenInApp(); });
+        box.querySelector('.bc-upd-later').addEventListener('click', function() { box.remove(); });
+    }
+    if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', function() { setTimeout(show, 600); }); } else { setTimeout(show, 600); }
 })();
 
 /* ---- Part 4c: inside the app: remove the old web shortcut, welcome after a move ---- */

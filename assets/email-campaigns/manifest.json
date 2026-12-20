@@ -59,8 +59,8 @@
   "key": "app_update",
   "name": "App update",
   "icon": "📱",
-  "description": "Android app 1.0.8: update in one tap from inside the app; same app, one icon.",
-  "subject": "{{FIRST_NAME}}, Bitchat 1.0.8 is here: update in one tap",
-  "preheader": "Open the app and tap Update now. You keep one Bitchat icon, and your account stays the same."
+  "description": "Android app 1.0.9: one Bitchat icon (removes the old web shortcut), no password to retype, saved bitchat.live passwords.",
+  "subject": "{{FIRST_NAME}}, Bitchat 1.0.9: one icon, no password to retype",
+  "preheader": "The new app removes the old Bitchat web shortcut for you. Your account and messages stay the same."
  }
 ]

@@ -37,6 +37,10 @@
   .step .n { flex:none; width:28px; height:28px; border-radius:50%; background:var(--accent); color:#fff; font-weight:700; display:flex; align-items:center; justify-content:center; font-size:14px; }
   .note { margin-top:18px; padding:14px 16px; border-radius:14px; background:var(--bg); font-size:14.5px; }
   .note p { margin:2px 0 12px; color:var(--muted); } .note p:last-child { margin-bottom:0; }
+  .guide { margin-top:16px; padding:16px; border-radius:14px; border:2px solid var(--accent); background:var(--bg); }
+  .guide .gl { margin:0 0 10px; font-weight:700; }
+  .guide ol { margin:0 0 14px; } .guide .btn { margin-top:4px; }
+  .guide a#guide-again { color:var(--muted); font-size:14px; }
   footer { text-align:center; padding:0 16px 40px; } footer a { color:var(--accent); font-weight:700; text-decoration:none; }
 </style>
 </head>
@@ -53,6 +57,12 @@
     <h2>Android phone and tablet</h2>
     <a class="btn big" id="apk" href="/download-app.php?v=1.0.9">Download Bitchat for Android</a>
     <p class="muted center">Free, 2.7 MB. Already have Bitchat? This updates it.</p>
+    <div class="guide" id="guide" hidden>
+      <p class="gl" id="guide-lead"></p>
+      <div id="guide-steps"></div>
+      <a class="btn" id="guide-main" href="#" hidden></a>
+      <p class="center"><a href="#" id="guide-again">Download again</a></p>
+    </div>
     <div class="steps">
       <div class="step"><span class="n">1</span><div><b>Tap Download.</b> If Chrome says the file might be harmful, tap <b>Download anyway</b>. (It says this for every app that is not from the Play Store.)</div></div>
       <div class="step"><span class="n">2</span><div><b>Tap Open</b> at the bottom of the screen, or open <b>Bitchat-v1.0.9.apk</b> from your notifications.</div></div>
@@ -104,6 +114,74 @@
   var id = /Android/.test(ua) ? 'android' : (/iPhone|iPad|iPod/.test(ua) || iPad) ? 'ios'
          : /Macintosh/.test(ua) ? 'mac' : /Windows|Linux|CrOS/.test(ua) ? 'windows' : '';
   if (id) { document.getElementById(id).classList.add('mine'); }
+
+  // Guided download: after the tap, say exactly what comes next; a second tap within 30 minutes does not download again
+  var apkLink = document.getElementById('apk');
+  var guide = document.getElementById('guide'), gLead = document.getElementById('guide-lead'), gSteps = document.getElementById('guide-steps'), gMain = document.getElementById('guide-main');
+  var href = apkLink.getAttribute('href'), ver = (href.match(/v=([\d.]+)/) || [])[1] || '', file = 'Bitchat-v' + ver + '.apk';
+  var inApp = ua.indexOf('BitchatApp') !== -1;
+  var bridge = window.BitchatUpdate && typeof window.BitchatUpdate.install === 'function';
+  function showGuide(lead, steps, mainText, mainHref) {
+    guide.hidden = false; gLead.textContent = lead; gSteps.innerHTML = steps;
+    if (mainText) { gMain.hidden = false; gMain.textContent = mainText; gMain.setAttribute('href', mainHref); } else { gMain.hidden = true; }
+    guide.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+  function saveFile(force) {
+    var rec = null;
+    try { rec = JSON.parse(localStorage.getItem('bc_apk_dl') || 'null'); } catch (e) {}
+    var recent = rec && rec.v === ver && Date.now() - rec.t < 30 * 60 * 1000;
+    if (!recent || force) {
+      try { localStorage.setItem('bc_apk_dl', JSON.stringify({ v: ver, t: Date.now() })); } catch (e) {}
+      window.location.href = href;
+    }
+    var lead = (recent && !force) ? 'You downloaded it already. Now install it:' : 'Downloading ' + file + '. Then:';
+    if (inApp) {
+      showGuide(lead, '<ol><li>Wait a few seconds for the download to finish.</li><li>Pull down from the top of the screen and tap <b>' + file + '</b> (or tap <b>Open the file</b>).</li><li>If asked, allow installing from this source, then go back.</li><li>Tap <b>Update</b>.</li></ol>',
+        'Open the file', 'intent:#Intent;action=android.intent.action.VIEW_DOWNLOADS;end');
+    } else {
+      showGuide(lead, '<ol><li>If Chrome says the file might be harmful, tap <b>Download anyway</b>.</li><li>When it finishes, tap <b>Open</b> at the bottom of the screen. Missed it? Pull down from the top of the screen and tap <b>' + file + '</b>.</li><li>If asked, tap <b>Settings</b>, switch on <b>Allow from this source</b>, then go back.</li><li>Tap <b>Install</b> (or <b>Update</b>), then <b>Open</b>.</li></ol>',
+        'I installed it: open Bitchat', '/?bc_open_app=1');
+    }
+  }
+  // Apps 1.0.8+: the app downloads and installs the update itself; show its progress here
+  var state = '', started = 0, left = false;
+  function inAppUpdate() {
+    apkLink.textContent = 'Updating...';
+    apkLink.style.opacity = '.7';
+    window.BitchatUpdate.install(location.origin + href);
+  }
+  if (bridge) {
+    window.bcUpdateStatus = function (st) {
+      var pct = /^progress:(\d+)$/.exec(st);
+      if (pct) { showGuide('Downloading... ' + pct[1] + '%. Keep Bitchat open: Android then asks you to tap Update.', '', '', '#'); started = Date.now(); return; }
+      var t = { downloading: 'Downloading... Keep Bitchat open: in a few seconds Android asks you to tap Update.',
+        permission: 'Allow Bitchat to install updates (one time), then come back here.',
+        installing: 'Tap Update on the next screen. Bitchat restarts on the new version.',
+        current: 'You already have the latest version.',
+        failed: 'The update did not finish. Check your connection and tap Install now.',
+        stuck: 'Did Android not ask you to tap Update? Tap Install now and keep Bitchat open until it asks.' }[st];
+      if (t) { showGuide(t, '', (st === 'failed' || st === 'stuck') ? 'Install now' : '', '#'); }
+      if (st === 'failed' || st === 'stuck' || st === 'current') { apkLink.textContent = 'Download Bitchat for Android'; apkLink.style.opacity = ''; }
+      state = st; if (st === 'downloading') { started = Date.now(); }
+    };
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) { if (state === 'downloading') left = true; return; }
+      if (left && state === 'downloading') { left = false; window.bcUpdateStatus('stuck'); }
+    });
+    setInterval(function () { if (!document.hidden && state === 'downloading' && Date.now() - started > 45000) { window.bcUpdateStatus('stuck'); } }, 5000);
+  }
+  apkLink.addEventListener('click', function (e) {
+    e.preventDefault();
+    if (bridge) { if (state !== 'downloading' && state !== 'installing') { inAppUpdate(); } return; }
+    saveFile(false);
+  });
+  gMain.addEventListener('click', function (e) {
+    if (bridge) { e.preventDefault(); inAppUpdate(); }
+  });
+  document.getElementById('guide-again').addEventListener('click', function (e) {
+    e.preventDefault();
+    if (bridge) { inAppUpdate(); } else { saveFile(true); }
+  });
 
   if ('serviceWorker' in navigator && ua.indexOf('BitchatApp') === -1) { navigator.serviceWorker.register('/sw.js').catch(function () {}); }
 

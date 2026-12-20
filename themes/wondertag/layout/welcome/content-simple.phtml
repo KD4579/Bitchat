@@ -123,10 +123,11 @@
 
 							<?php /* BC: saved passwords from the old address still work; Android shows them above the keyboard */ ?>
 							<div class="bc-pw-hint" id="bc-pw-hint" hidden style="margin:2px 0 12px;padding:10px 12px;border-radius:12px;background:rgba(124,92,255,.08);font-size:13px;line-height:1.45;">
+								<span id="bc-open-app" hidden><a href="intent://bitchat.social/#Intent;scheme=https;package=live.bitchat.app;S.browser_fallback_url=https%3A%2F%2Fbitchat.social%2Fget-app.html;end" style="display:block;text-align:center;font-weight:700;padding:10px;margin-bottom:8px;border-radius:10px;background:#e8336e;color:#fff;text-decoration:none;">Open the Bitchat app</a>Log in there with your email or phone and password.<br><br></span>
 								<span id="bc-pw-moved" hidden><strong>That login link has expired.</strong> Open Bitchat from your web icon again and tap <strong>Open in the Bitchat app</strong>, or log in here.<br></span>
 								<strong>Saved your password for bitchat.live?</strong> It still works here, it is the same account. Tap the box above, then the <strong>key icon</strong> (or <strong>Passwords</strong>) over the keyboard and choose your <strong>bitchat.live</strong> login.
 							</div>
-							<script>(function(){ if (!/Android/i.test(navigator.userAgent)) return; var h = document.getElementById('bc-pw-hint'); if (h) h.hidden = false; if (/[?&]bc_moved=0/.test(location.search)) { var m = document.getElementById('bc-pw-moved'); if (m) m.hidden = false; } })();</script>
+							<script>(function(){ if (!/Android/i.test(navigator.userAgent)) return; var h = document.getElementById('bc-pw-hint'); if (h) h.hidden = false; if (/[?&]bc_moved=0/.test(location.search)) { var m = document.getElementById('bc-pw-moved'); if (m) m.hidden = false; } if (/[?&]bc_open_app=1/.test(location.search) && navigator.userAgent.indexOf('BitchatApp') === -1) { var o = document.getElementById('bc-open-app'); if (o) o.hidden = false; } })();</script>
 							<div class="remember-forgot-wrap">
 							<?php if ($wo['config']['remember_device'] == 1) { ?>
                                 <label class="remember-label">

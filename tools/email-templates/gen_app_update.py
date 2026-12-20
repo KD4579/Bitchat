@@ -18,7 +18,7 @@ steps = (
     f'<tr><td style="background:{SOFT};border-radius:16px;padding:18px 22px;font-family:{FONT};font-size:15px;line-height:26px;color:{INK};">'
     f'<div style="font-size:12px;font-weight:800;letter-spacing:1.4px;text-transform:uppercase;color:{MUTED};margin-bottom:6px;">Already have the app?</div>'
     '<strong>1.</strong> Open Bitchat on your phone.<br>'
-    '<strong>2.</strong> Tap <strong>Update now</strong> in the message that appears.<br>'
+    '<strong>2.</strong> Tap <strong>Update now</strong> and keep Bitchat open for a few seconds.<br>'
     '<strong>3.</strong> Tap <strong>Update</strong> when Android asks.'
     f'<div style="font-size:13px;color:{MUTED};margin-top:8px;">The update replaces your current app, so you keep one Bitchat icon. '
     'Your account and messages stay the same.</div>'
@@ -26,29 +26,29 @@ steps = (
 )
 
 html = campaign_layout(
-    "brand", "&#128241;", f"Bitchat {version} is here", "Updating now takes one tap",
+    "brand", "&#128241;", f"Bitchat {version} is here", "One Bitchat icon, no password to retype",
     p("Hi <strong>{{FIRST_NAME}}</strong>,")
-    + p(f"A new version of the Bitchat app for Android is ready. From now on, updates install right inside the app: "
-        "no hunting for downloaded files, and no second Bitchat icon on your phone.")
+    + p("The new Bitchat app for Android tidies up your phone: if you also have an old Bitchat web shortcut, "
+        "the app offers to remove it, so you see Bitchat just once. And moving to the app no longer needs your password.")
     + steps
     + button(f"Get Bitchat {version} ({size})", link)
-    + small('No app yet? The same button installs it. On iPhone, iPad or a computer, the page shows the steps for your device.', True)
+    + small('No app yet? The same button installs it, with every step shown. On iPhone, iPad or a computer, the page shows the steps for your device.', True)
     + '<div style="height:24px;"></div>'
-    + eyebrow("Why use the app", BRAND[2])
+    + eyebrow("What is new", BRAND[2])
     + feature_rows([
-        ("&#128276;", "Alerts when the app is closed", "New messages and followers, even when Bitchat isn&rsquo;t open.", BRAND[0]),
-        ("&#128222;", "Better calls", "Voice and video calls with the loudspeaker and earpiece switch.", BRAND[1]),
-        ("&#9889;", "One-tap updates", "New versions install themselves when you say yes.", BRAND[2]),
+        ("&#129529;", "One icon", "The app finds the old Bitchat web shortcut and removes it with one tap on OK.", BRAND[0]),
+        ("&#128273;", "No password to retype", "On the web shortcut, tap Open in the Bitchat app: the app opens already logged in.", BRAND[1]),
+        ("&#9889;", "Updates that finish", "Clear steps while it downloads, and Install now if Android did not ask.", BRAND[2]),
     ])
     + '<div style="height:8px;"></div>'
-    + panel("&#128161;&nbsp; <strong>Two Bitchat icons?</strong> If you once added Bitchat to your home screen from Chrome, "
-            "press and hold that icon and tap <strong>Remove</strong>. Keep the app.", border=BRAND[2]),
+    + panel("&#128161;&nbsp; <strong>Saved your password for bitchat.live?</strong> It still works: it is the same account on bitchat.social. "
+            "On the login screen, tap the username box, then the <strong>key icon</strong> above the keyboard, and choose your bitchat.live login.", border=BRAND[2]),
 )
 meta = dict(
     key="app_update", name="App update", icon="📱",
-    description=f"Android app {version}: update in one tap from inside the app; same app, one icon.",
-    subject="{{FIRST_NAME}}, Bitchat " + version + " is here: update in one tap",
-    preheader="Open the app and tap Update now. You keep one Bitchat icon, and your account stays the same.")
+    description=f"Android app {version}: one Bitchat icon (removes the old web shortcut), no password to retype, saved bitchat.live passwords.",
+    subject="{{FIRST_NAME}}, Bitchat " + version + ": one icon, no password to retype",
+    preheader="The new app removes the old Bitchat web shortcut for you. Your account and messages stay the same.")
 
 if __name__ == "__main__":
     root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
