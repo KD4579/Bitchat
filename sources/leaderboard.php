@@ -69,10 +69,19 @@ if ($q) {
     }
 }
 
-// Top TRDC Earners — by wallet balance (excludes admins)
-$sql = "SELECT user_id, wallet FROM " . T_USERS . "
-        WHERE active = '1' AND admin = '0' AND src != 'Fake' AND wallet > 0
-        ORDER BY wallet DESC LIMIT 10";
+// Real members only: no admins, fakes, banned, news/promo bots (Wo_Bot_Accounts)
+// or the house accounts BITCHAT (1) and KDave (2).
+$lb_real = "u.active = '1' AND u.admin = '0' AND u.banned = '0' AND u.src != 'Fake' AND u.user_id > 2
+            AND NOT EXISTS (SELECT 1 FROM Wo_Bot_Accounts b WHERE b.user_id = u.user_id)";
+
+// Top TRDC Earners: by TRDC actually earned (rewards log), not by wallet balance.
+// (wallet is a varchar column, so ORDER BY wallet sorted 99 above 965.)
+$sql = "SELECT tr.user_id, SUM(tr.amount) AS earned
+        FROM " . T_TRDC_REWARDS . " tr
+        JOIN " . T_USERS . " u ON u.user_id = tr.user_id
+        WHERE {$lb_real}
+        GROUP BY tr.user_id
+        ORDER BY earned DESC LIMIT 10";
 $q = mysqli_query($sqlConnect, $sql);
 if ($q) {
     while ($row = mysqli_fetch_assoc($q)) {
@@ -80,7 +89,7 @@ if ($q) {
         if (!empty($userData)) {
             $wo['lb_top_earners'][] = array(
                 'user' => $userData,
-                'balance' => floatval($row['wallet']),
+                'earned' => floatval($row['earned']),
             );
         }
     }
@@ -94,7 +103,7 @@ if (defined('T_TRDC_REWARDS')) {
             FROM " . T_TRDC_REWARDS . " tr
             JOIN " . T_USERS . " u ON u.user_id = tr.user_id
             WHERE tr.created_at >= {$week_start}
-              AND u.active = '1' AND u.admin = '0' AND u.src != 'Fake'
+              AND {$lb_real}
             GROUP BY tr.user_id
             ORDER BY earned_week DESC
             LIMIT 10";
