@@ -20,7 +20,11 @@ if ($f == 'session_status') {
         $data = array(
             'status' => 304,
             'logged_in' => true,
-            'session_valid' => true
+            'session_valid' => true,
+            // The page's security token. A page left open keeps the token it loaded with; after a
+            // logout/login in another tab that token is dead, and every action on the page fails.
+            // footer.js picks this up (when the tab comes back, every 10 min, before a retry) and swaps it in.
+            'hash' => Wo_CreateMainSession()
         );
 
         // Refresh session timestamp to prevent expiry

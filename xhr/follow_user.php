@@ -26,6 +26,7 @@ if ($f == 'follow_user' && $wo['loggedin'] === true) {
             $data = array(
                 'status' => 400,
                 'can_send' => 0,
+                'error_code' => 'limit',
                 'error' => "You've reached your connection limit of {$friends_limit} follows. Please upgrade your plan or unfollow some users first."
             );
         } else {
@@ -45,6 +46,15 @@ if ($f == 'follow_user' && $wo['loggedin'] === true) {
                 );
             }
         }
+    } else if (isset($_GET['following_id'])) {
+        // Old security token (the page was opened before a logout/login): the page gets a fresh
+        // token and tries again by itself, see bcRefreshToken in footer.js.
+        $data = array(
+            'status' => 400,
+            'can_send' => 0,
+            'error_code' => 'token',
+            'error' => 'This page was open for a long time. Please try again.'
+        );
     }
     if ($wo['loggedin'] == true) {
         Wo_CleanCache();

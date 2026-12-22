@@ -1263,3 +1263,41 @@ $(function() {
         }
     });
 })();
+
+/* ---- Fresh security token for pages left open ----
+   Every action sends the token the page loaded with. After a logout and login in another tab (or on
+   the welcome page), that token is dead and actions fail ("Invalid request"). Swap in the current
+   token when the tab comes back into view and every 10 minutes while it is in view.
+   bcRefreshToken(cb) gets it at once; cb(true) when the person is still logged in. */
+(function () {
+    if (!window.jQuery) return;
+    var $ = window.jQuery;
+    function setToken(h) {
+        if (!h || !/^[a-f0-9]{8,64}$/.test(h)) return;
+        window.bcToken = h;
+        $('.main_session').val(h);
+        try { $.ajaxSetup({ data: { hash: h } }); } catch (e) {}
+    }
+    function url() {
+        return (typeof Wo_Ajax_Requests_File === 'function' ? Wo_Ajax_Requests_File() : '/requests.php') + '?f=session_status';
+    }
+    window.bcRefreshToken = function (cb) {
+        $.ajax({ url: url(), type: 'POST', dataType: 'json', timeout: 10000, global: false })
+            .done(function (d) {
+                if (d && d.logged_in && d.hash) { setToken(d.hash); if (cb) cb(true); }
+                else if (cb) cb(false);
+            })
+            .fail(function () { if (cb) cb(false); });
+    };
+    $(document).ajaxSuccess(function (e, xhr, o, d) {
+        if (o && /f=session_status/.test(o.url || '') && d && d.hash) setToken(d.hash);
+    });
+    if ($('.main_session').length) {
+        document.addEventListener('visibilitychange', function () {
+            if (document.visibilityState === 'visible') window.bcRefreshToken();
+        });
+        setInterval(function () {
+            if (document.visibilityState === 'visible') window.bcRefreshToken();
+        }, 600000);
+    }
+})();
