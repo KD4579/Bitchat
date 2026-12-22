@@ -313,10 +313,23 @@ function Wo_CreateLoginSession($user_id = 0) {
     $hash      = bin2hex(random_bytes(40)); // Cryptographically secure session token (80 hex chars)
     $query_two = mysqli_query($sqlConnect, "DELETE FROM " . T_APP_SESSIONS . " WHERE `session_id` = '{$hash}'");
     if ($query_two) {
-        $ua                  = json_encode(getBrowser());
-        $delete_same_session = $db->where('user_id', $user_id)->where('platform_details', $ua)->delete(T_APP_SESSIONS);
-        $query_three         = mysqli_query($sqlConnect, "INSERT INTO " . T_APP_SESSIONS . " (`user_id`, `session_id`, `platform`, `platform_details`, `time`) VALUES('{$user_id}', '{$hash}', 'web', '$ua'," . time() . ")");
+        $ua      = mysqli_real_escape_string($sqlConnect, json_encode(getBrowser()));
+        $uid_int = intval($user_id);
+        // BC 2026-12-22: replace only THIS browser's previous login (its own cookie), not every login
+        // from an identical browser: that logged people out of a second Mac / private window / other
+        // profile with the same browser version.
+        foreach (array($_COOKIE['user_id'] ?? '', $_SESSION['user_id'] ?? '') as $old) {
+            if (is_string($old) && preg_match('/^[a-f0-9]{20,160}$/', $old)) {
+                mysqli_query($sqlConnect, "DELETE FROM " . T_APP_SESSIONS . " WHERE `user_id` = {$uid_int} AND `platform` = 'web' AND `session_id` = '{$old}'");
+            }
+        }
+        $query_three = mysqli_query($sqlConnect, "INSERT INTO " . T_APP_SESSIONS . " (`user_id`, `session_id`, `platform`, `platform_details`, `time`) VALUES('{$user_id}', '{$hash}', 'web', '{$ua}'," . time() . ")");
         if ($query_three) {
+            // Keep the newest 20 web logins per person; older ones are signed out
+            $keep = mysqli_query($sqlConnect, "SELECT `id` FROM " . T_APP_SESSIONS . " WHERE `user_id` = {$uid_int} AND `platform` = 'web' ORDER BY `id` DESC LIMIT 19, 1");
+            if ($keep && ($k = mysqli_fetch_assoc($keep))) {
+                mysqli_query($sqlConnect, "DELETE FROM " . T_APP_SESSIONS . " WHERE `user_id` = {$uid_int} AND `platform` = 'web' AND `id` < " . intval($k['id']));
+            }
             return $hash;
         }
     }
