@@ -288,7 +288,7 @@ function Wo_RegisterFollow(id, is_confirm,show_modal= false) {
       _follow_con.html(bcPrevFollow);
       var bcMsg = (data && data.error_code == 'limit')
         ? "<?php $limit = $wo['config']['connectivitySystemLimit']; $text = preg_replace("/\{\{CNTC_LIMIT\}\}/", $limit, $wo['lang']['cntc_limit_reached']); echo addslashes($text); ?>"
-        : ((data && data.error) ? data.error : 'Something went wrong. Please try again.');
+        : ((data && (data.message || data.error)) ? (data.message || data.error) : 'Something went wrong. Please try again.');
       $("body").snackbar({ message: bcMsg });
       return;
     }
