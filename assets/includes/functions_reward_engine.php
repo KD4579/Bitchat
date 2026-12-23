@@ -146,14 +146,16 @@ function Wo_TriggerReward($userId, $rewardKey, $context = array()) {
     $postId = !empty($context['post_id']) ? intval($context['post_id']) : 0;
     $reason = $config['title'];
 
-    // For comment dedup, store the text hash in reason field
+    // For comment dedup, keep the text hash in dedup_hash (BC 2026-12-23: it used to go in
+    // reason, so members saw "You earned 24 TRDC: c4e762c7..." instead of a readable name)
+    $dedupHash = '';
     if ($rewardKey === 'comment_create' && !empty($context['comment_text'])) {
         $normalized = mb_strtolower(trim($context['comment_text']), 'UTF-8');
         $normalized = preg_replace('/\s+/', ' ', $normalized);
         $normalized = preg_replace('/[^\p{L}\p{N}\s]/u', '', $normalized);
-        $reason = (mb_strlen($normalized) >= 10)
-            ? md5($normalized)
-            : 'short_' . (!empty($context['comment_id']) ? $context['comment_id'] : '0');
+        if (mb_strlen($normalized) >= 10) {
+            $dedupHash = md5($normalized);
+        }
     }
 
     // For first_post, also trigger the first-action check via the engine
@@ -169,7 +171,7 @@ function Wo_TriggerReward($userId, $rewardKey, $context = array()) {
         }
     }
 
-    $awarded = Wo_AwardTRDC($userId, $amount, $reason, $rewardKey, $postId);
+    $awarded = Wo_AwardTRDC($userId, $amount, $reason, $rewardKey, $postId, $dedupHash);
 
     // Queue toast notification for the user
     if ($awarded) {

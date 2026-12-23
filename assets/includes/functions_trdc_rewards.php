@@ -127,7 +127,7 @@ function Wo_CheckFirstVideoMilestone($userId, $milestoneType, $rewardAmount) {
  * @param int    $postId        Related post ID (0 if none)
  * @return bool
  */
-function Wo_AwardTRDC($userId, $amount, $reason, $milestoneType, $postId = 0) {
+function Wo_AwardTRDC($userId, $amount, $reason, $milestoneType, $postId = 0, $dedupHash = '') {
     global $sqlConnect;
 
     $userId        = intval($userId);
@@ -159,8 +159,9 @@ function Wo_AwardTRDC($userId, $amount, $reason, $milestoneType, $postId = 0) {
 
     // Insert reward record (unique constraint prevents duplicates)
     $postIdVal = $postId > 0 ? $postId : 'NULL';
-    $sql = "INSERT IGNORE INTO {$rewardsTable} (user_id, amount, reason, milestone_type, post_id, created_at)
-            VALUES ({$userId}, {$amount}, '{$reasonSafe}', '{$milestoneSafe}', {$postIdVal}, {$now})";
+    $hashVal   = preg_match('/^[a-f0-9]{32}$/', (string) $dedupHash) ? "'{$dedupHash}'" : 'NULL';
+    $sql = "INSERT IGNORE INTO {$rewardsTable} (user_id, amount, reason, milestone_type, post_id, created_at, dedup_hash)
+            VALUES ({$userId}, {$amount}, '{$reasonSafe}', '{$milestoneSafe}', {$postIdVal}, {$now}, {$hashVal})";
 
     $result = mysqli_query($sqlConnect, $sql);
     if (!$result || mysqli_affected_rows($sqlConnect) == 0) {

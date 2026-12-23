@@ -7594,6 +7594,11 @@ function Wo_AddReactions($post_id, $reaction) {
     $page_id        = 0;
     $logged_user_id = Wo_Secure($wo['user']['user_id']);
     $post           = Wo_PostData($post_id);
+    // BC 2026-12-23: Wo_PostData returns false when this person may not see the post
+    // (followers-only, only me, private group...). No reaction, no reward on a hidden post.
+    if (empty($post)) {
+        return false;
+    }
     $text           = 'post';
     $type2          = Wo_Secure($reaction);
     if (empty($user_id)) {

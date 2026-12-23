@@ -91,7 +91,7 @@ function Wo_RewardGuard_Post($userId, $postId, $postText = '', $postLink = '') {
                  JOIN {$spamTbl} s ON s.post_id = r.post_id AND s.user_id = r.user_id
                  WHERE r.user_id = {$userId}
                    AND s.text_hash = '{$hashSafe}'
-                   AND r.milestone_type = 'instant_post'
+                   AND r.milestone_type IN ('instant_post', 'post_create')
                    AND r.created_at > {$since}
                  LIMIT 1"
             );
@@ -134,7 +134,7 @@ function Wo_RewardGuard_Comment($userId, $commentText, $postAuthorId = 0) {
     $table = T_TRDC_REWARDS;
     $q = mysqli_query($sqlConnect,
         "SELECT created_at FROM {$table}
-         WHERE user_id = {$userId} AND milestone_type = 'instant_comment'
+         WHERE user_id = {$userId} AND milestone_type IN ('instant_comment', 'comment_create')
          ORDER BY created_at DESC LIMIT 1"
     );
     if ($q && ($row = mysqli_fetch_assoc($q))) {
@@ -160,8 +160,8 @@ function Wo_RewardGuard_Comment($userId, $commentText, $postAuthorId = 0) {
         $dq = mysqli_query($sqlConnect,
             "SELECT id FROM {$table}
              WHERE user_id = {$userId}
-               AND milestone_type = 'instant_comment'
-               AND reason = '{$hashSafe}'
+               AND milestone_type IN ('instant_comment', 'comment_create')
+               AND (dedup_hash = '{$hashSafe}' OR reason = '{$hashSafe}')
                AND created_at > {$since}
              LIMIT 1"
         );
@@ -389,7 +389,7 @@ function Wo_SafeRewardComment($userId, $commentId, $commentText = '', $postAutho
 
     $amount = function_exists('Wo_GetTRDCReward') ? Wo_GetTRDCReward('comment') : 10;
     if ($amount > 0) {
-        return Wo_AwardTRDC($userId, $amount, $hash, 'instant_comment', $commentId);
+        return Wo_AwardTRDC($userId, $amount, 'Comment reward', 'instant_comment', $commentId, $hash);
     }
 
     return false;
