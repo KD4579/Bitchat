@@ -3,7 +3,7 @@
   "key": "welcome_back",
   "name": "We're back!",
   "icon": "🎉",
-  "description": "Relaunch on bitchat.social with the new address, an optional TRDC bonus and what's new.",
+  "description": "Relaunch on bitchat.social with the new address, an optional welcome-back bonus (worth N TRDC, paid as BIT) and what's new.",
   "subject": "{{FIRST_NAME}}, Bitchat is back at bitchat.social",
   "preheader": "Same account, same friends, new home. Log in and see what's new."
  },

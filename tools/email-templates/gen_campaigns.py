@@ -18,8 +18,35 @@ from gen_emails import (FONT, INK, MUTED, SOFT, BRAND, THEMES, LOGO, SITE,
 NAME = "Bitchat"
 
 
-def campaign_layout(theme, icon, title, subtitle, body, signoff="The Bitchat Team", hero=True):
+def coins_box():
+    """Short explainer of BIT and TRDC, added to every campaign (BC 2026-12-23: earn in BIT, spend in TRDC).
+    No price claims: say what each one is and how to convert, nothing about value going up."""
+    def line(badge, color, title, text):
+        return (f'<tr><td width="58" valign="top" style="padding:8px 12px 8px 0;">'
+                f'<div style="width:50px;height:28px;line-height:28px;border-radius:999px;background:{color};color:#ffffff;'
+                f'font-family:{FONT};font-size:12px;font-weight:800;text-align:center;">{badge}</div></td>'
+                f'<td valign="top" style="padding:8px 0;font-family:{FONT};font-size:14px;line-height:22px;color:{MUTED};">'
+                f'<strong style="color:{INK};">{title}</strong> {text}</td></tr>')
+    return (
+        '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:22px 0 4px;">'
+        f'<tr><td style="background:{SOFT};border-radius:16px;padding:18px 20px;">'
+        f'<div style="font-family:{FONT};font-size:12px;font-weight:800;letter-spacing:1.4px;text-transform:uppercase;color:{BRAND[2]};margin:0 0 6px;">BIT and TRDC in 10 seconds</div>'
+        '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">'
+        + line("BIT", "#3b82f6", "BIT are the points you earn on Bitchat.",
+               "Posting, commenting, getting likes, logging in every day and inviting friends all add BIT to your BIT balance.")
+        + line("TRDC", "#d4a106", "TRDC is the Bitchat crypto token",
+               "(BEP-20 on BNB Smart Chain). You spend it on tips, post boosts and Pro, trade it on Tradex24, or withdraw it to your own wallet.")
+        + line("&rarr;", BRAND[1], "Turn BIT into TRDC any time:",
+               'open your <a href="{{SITE_URL}}/wallet/?' + UTM + '&amp;utm_campaign=bit_trdc" target="_blank" style="color:#8b3fd9;font-weight:700;">Wallet</a> '
+               'and tap <strong>Convert to TRDC</strong>. The rate is shown there and updates once a day.')
+        + '</table></td></tr></table>'
+    )
+
+
+def campaign_layout(theme, icon, title, subtitle, body, signoff="The Bitchat Team", hero=True, coins=True):
     c = THEMES[theme]
+    if coins:
+        body = body + coins_box()
     hero_html = (
         f'<tr><td align="center" bgcolor="{c[1]}" style="{grad(c)}border-radius:20px 20px 0 0;padding:42px 32px 38px;">'
         f'<div style="display:inline-block;width:68px;height:68px;line-height:68px;border-radius:50%;background:rgba(255,255,255,.22);font-size:34px;text-align:center;">{icon}</div>'
@@ -115,8 +142,9 @@ T["welcome_back"] = campaign_layout(
         "moved to a faster, more secure home at <strong>bitchat.social</strong>. Your account, your friends and your "
         "posts are all right where you left them.")
     + address_card()
-    + bonus_box("{{BONUS}} TRDC is waiting for you",
-                "Log in before <strong>{{BONUS_UNTIL}}</strong> and your welcome-back bonus is added to your wallet automatically.")
+    + bonus_box("A welcome-back bonus worth {{BONUS}} TRDC is waiting for you",
+                "Log in before <strong>{{BONUS_UNTIL}}</strong> and it is added to your BIT balance automatically. "
+                "Convert it to TRDC on your wallet page whenever you like.")
     + button("Log in to bitchat.social", "{{SITE_URL}}/welcome?" + UTM + "&amp;utm_campaign=welcome_back")
     + small('Signed up with Google? Just tap <strong>Continue with Google</strong>.<br>'
             'Forgot your password? <a href="{{SITE_URL}}/forgot-password" target="_blank" style="color:#8b3fd9;font-weight:700;">Reset it here</a>.', True)
@@ -124,7 +152,7 @@ T["welcome_back"] = campaign_layout(
     + eyebrow("What&rsquo;s waiting for you", BRAND[2])
     + feature_rows([
         ("&#128172;", "Chat, voice &amp; video calls", "Pick up your conversations right where they stopped.", BRAND[0]),
-        ("&#128176;", "Earn TRDC rewards", "Get rewarded for posting, engaging and inviting friends.", BRAND[1]),
+        ("&#128176;", "Earn BIT rewards", "Get BIT for posting, engaging and inviting friends, and convert it to TRDC any time.", BRAND[1]),
         ("&#129309;", "Groups, pages &amp; events", "Find your communities and see what they&rsquo;ve been up to.", BRAND[2]),
     ])
     + '<div style="height:8px;"></div>'
@@ -132,7 +160,7 @@ T["welcome_back"] = campaign_layout(
 )
 META["welcome_back"] = dict(
     name="We're back!", icon="🎉",
-    description="Relaunch on bitchat.social with the new address, an optional TRDC bonus and what's new.",
+    description="Relaunch on bitchat.social with the new address, an optional welcome-back bonus (worth N TRDC, paid as BIT) and what's new.",
     subject="{{FIRST_NAME}}, Bitchat is back at bitchat.social",
     preheader="Same account, same friends, new home. Log in and see what's new.")
 
@@ -142,8 +170,8 @@ T["welcome_back_reminder"] = campaign_layout(
     p("Hi <strong>{{FIRST_NAME}}</strong>,")
     + p("A few days ago we told you Bitchat is back at <strong>bitchat.social</strong>. We haven&rsquo;t seen you yet, "
         "so here&rsquo;s a friendly nudge &mdash; your profile and conversations are ready whenever you are.")
-    + bonus_box("Your {{BONUS}} TRDC bonus ends on {{BONUS_UNTIL}}",
-                "Log in once before then and it&rsquo;s yours &mdash; no forms, no codes.")
+    + bonus_box("Your bonus worth {{BONUS}} TRDC ends on {{BONUS_UNTIL}}",
+                "Log in once before then and it&rsquo;s yours &mdash; no forms, no codes. It arrives as BIT; convert it to TRDC on your wallet page.")
     + button("Log in now", "{{SITE_URL}}/welcome?" + UTM + "&amp;utm_campaign=welcome_back_reminder", THEMES["warning"])
     + small('Signed up with Google? Tap <strong>Continue with Google</strong>. '
             'Lost your password? <a href="{{SITE_URL}}/forgot-password" target="_blank" style="color:#f97316;font-weight:700;">Reset it</a>.', True),
