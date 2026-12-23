@@ -547,15 +547,12 @@ function Bc_ContestPay($type, $period) {
         $res['paid']++;
         $res['total'] += $prize;
         $res['winners'][] = array('rank' => $rank, 'user_id' => $uid, 'prize' => $prize, 'score' => $w['score']);
-        if (function_exists('Wo_RegisterNotification')) {
-            Wo_RegisterNotification(array(
-                'recipient_id' => $uid,
-                'type'         => 'admin_notification',
-                'url'          => 'index.php?link1=leaderboard',
-                'text'         => 'You won ' . number_format($prize, 4) . ' TRDC: #' . $rank . ' in the ' . $type . ' Community Pot (' . $period['label'] . '). Spend it now; withdraw from ' . date('j M Y', $unlock) . '.',
-                'type2'        => 'no_name',
-            ));
-        }
+        // Direct insert: cron has no logged-in user, so Wo_RegisterNotification would do nothing
+        $ntxt = mysqli_real_escape_string($sqlConnect, 'You won ' . number_format($prize, 4) . ' TRDC: #' . $rank . ' in the ' . $type . ' Community Pot (' . $period['label'] . '). Spend it now; withdraw from ' . date('j M Y', $unlock) . '.');
+        $nfrom = max(1, intval(Bc_PotCfg('pot_announce_user_id')));
+        $nlink = mysqli_real_escape_string($sqlConnect, rtrim($GLOBALS['wo']['config']['site_url'] ?? '', '/') . '/leaderboard');
+        mysqli_query($sqlConnect, "INSERT INTO " . T_NOTIFICATION . " (notifier_id, recipient_id, type, type2, text, url, full_link, time)
+            VALUES ({$nfrom}, {$uid}, 'admin_notification', 'no_name', '{$ntxt}', 'index.php?link1=leaderboard', '{$nlink}', {$now})");
     }
     return $res;
 }
