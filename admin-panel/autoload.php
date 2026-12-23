@@ -85,6 +85,7 @@ $pages = array(
     'announcement-banner',
     'trdc-rewards',
     'trdc-withdrawals',
+    'community-pot',
     'call-problems',
     'trading-bot',
     'trading-bot-dashboard',
@@ -1372,7 +1373,7 @@ if (!empty($_COOKIE['mode']) && $_COOKIE['mode'] == 'night') {
                     </li>
                     <?php } ?>
                     <?php if ($is_admin) { ?>
-                    <li <?php echo in_array($page, ['growth-intelligence','growth-presets','admin-activity-log','feed-algorithm','scheduled-posts','ghost-activity','announcement-banner','trdc-rewards','trdc-withdrawals','call-problems','trading-bot','trading-bot-dashboard','staking-settings','tradex24-settings','creator-mode','news-bots']) ? 'class="open"' : ''; ?>>
+                    <li <?php echo in_array($page, ['growth-intelligence','growth-presets','admin-activity-log','feed-algorithm','scheduled-posts','ghost-activity','announcement-banner','trdc-rewards','trdc-withdrawals','community-pot','call-problems','trading-bot','trading-bot-dashboard','staking-settings','tradex24-settings','creator-mode','news-bots']) ? 'class="open"' : ''; ?>>
                         <a href="#">
                             <span class="nav-link-icon">
                                 <i class="material-icons">trending_up</i>
@@ -1403,6 +1404,9 @@ if (!empty($_COOKIE['mode']) && $_COOKIE['mode'] == 'night') {
                             </li>
                             <li>
                                 <a <?php echo ($page == 'trdc-withdrawals') ? 'class="active"' : ''; ?> href="<?php echo Wo_LoadAdminLinkSettings('trdc-withdrawals'); ?>" data-ajax="?path=trdc-withdrawals">TRDC Withdrawals</a>
+                            </li>
+                            <li>
+                                <a <?php echo ($page == 'community-pot') ? 'class="active"' : ''; ?> href="<?php echo Wo_LoadAdminLinkSettings('community-pot'); ?>" data-ajax="?path=community-pot">Community Pot</a>
                             </li>
                             <li>
                                 <a <?php echo ($page == 'call-problems') ? 'class="active"' : ''; ?> href="<?php echo Wo_LoadAdminLinkSettings('call-problems'); ?>" data-ajax="?path=call-problems">Call Problems</a>

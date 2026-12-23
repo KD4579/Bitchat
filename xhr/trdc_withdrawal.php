@@ -70,6 +70,15 @@ if ($f == 'trdc_withdrawal') {
             exit();
         }
 
+        // Community Pot prizes: spendable at once, withdrawable only after the lock (BC 2026-12-24)
+        $prizeLocked = function_exists('Bc_PrizeLocked') ? Bc_PrizeLocked($userId) : 0;
+        if ($prizeLocked > 0 && $currentBalance - $prizeLocked < $amount) {
+            $data['message'] = Bc_PrizeLockMessage(Bc_PrizeLockInfo($userId, $currentBalance));
+            header("Content-type: application/json");
+            echo json_encode($data);
+            exit();
+        }
+
         // Rate limit: max 3 claims per hour per user
         $rateLimitQ = mysqli_query($sqlConnect, "SELECT COUNT(*) as cnt FROM " . T_TRDC_WITHDRAWALS . " WHERE user_id = {$userId} AND created_at > " . (time() - 3600));
         if ($rateLimitQ) {
@@ -167,7 +176,7 @@ if ($f == 'trdc_withdrawal') {
             }
 
             // Atomic deduct
-            $q1 = mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET wallet = ROUND(CAST(wallet AS DECIMAL(30,8)) - {$safeAmount}, 8) WHERE user_id = {$userId} AND CAST(wallet AS DECIMAL(30,8)) >= {$safeAmount}");
+            $q1 = mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET wallet = ROUND(CAST(wallet AS DECIMAL(30,8)) - {$safeAmount}, 8) WHERE user_id = {$userId} AND CAST(wallet AS DECIMAL(30,8)) >= {$safeAmount} + " . sprintf('%.8F', $prizeLocked));
             if (!$q1 || mysqli_affected_rows($sqlConnect) == 0) {
                 throw new Exception('Insufficient balance');
             }
@@ -325,6 +334,7 @@ if ($f == 'trdc_withdrawal') {
             'fee_percent' => floatval($wo['config']['trdc_withdrawal_fee_percent'] ?? 2),
             'cooldown_hours' => intval($wo['config']['trdc_withdrawal_cooldown_hours'] ?? 24),
             'wallet_verified' => !empty($walletRow['wallet_verified']) ? 1 : 0,
+            'prize_lock' => function_exists('Bc_PrizeLockInfo') ? Bc_PrizeLockInfo($userId) : null,
             'wallet_address' => !empty($walletRow['wallet_address']) ? $walletRow['wallet_address'] : null
         );
 

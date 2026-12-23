@@ -116,6 +116,7 @@
 				$bcBitBal  = floatval($wo['user']['points'] ?? 0);
 				$bcBitRate = floatval($wo['config']['dollar_to_point_cost'] ?? 100);
 				$bcBitCfg  = function_exists('Bc_BitConvertConfig') ? Bc_BitConvertConfig() : array('enabled' => false, 'min_bit' => 100);
+				$bcFeeNow  = function_exists('Bc_BitFeeQuote') ? Bc_BitFeeQuote($wo['user']['user_id'], 0) : array('level' => 'off', 'fee' => 0);
 				?>
 				<div id="bc-bit-card" style="flex:1 1 220px; min-width:0; background:linear-gradient(135deg, #0f172a 0%, #1e293b 100%); border-radius:12px; padding:24px; color:#fff;">
 					<p style="font-size:12px; color:#94a3b8; margin:0 0 6px;">Your BIT Balance</p>
@@ -128,11 +129,23 @@
 						<button type="button" id="bc-bit-all" style="border:1px solid #475569;background:transparent;color:#e2e8f0;border-radius:6px;padding:6px 10px;font-size:12px;">All</button>
 						<button type="button" id="bc-bit-convert" style="background:#fcd535;color:#1a1a2e;font-weight:700;border:none;border-radius:6px;padding:6px 14px;font-size:12px;">Convert to TRDC</button>
 					</div>
+					<?php if ($bcFeeNow['level'] !== 'off') {
+						$bcFeeCol = array('green' => '#22c55e', 'amber' => '#f59e0b', 'red' => '#ef4444');
+						$bcFeeTxt = array('green' => 'low: few people are converting today', 'amber' => 'rising: many people are converting today', 'red' => 'high: today\'s conversion budget is used up');
+						$bcFeePct = max(0, min(100, $bcFeeNow['used'] * 100 / max(1.01, floatval(Bc_PotCfg('bit_fee_full_at')))));
+					?>
+					<div id="bc-bit-fee" style="margin-top:10px;font-size:11px;color:#cbd5e1;">
+						<div style="height:6px;border-radius:3px;background:linear-gradient(90deg,#22c55e 0%,#22c55e 33%,#f59e0b 33%,#f59e0b 66%,#ef4444 66%);position:relative;opacity:.85;">
+							<span style="position:absolute;top:-3px;left:calc(<?php echo round($bcFeePct, 1); ?>% - 6px);width:12px;height:12px;border-radius:50%;background:#fff;border:2px solid <?php echo $bcFeeCol[$bcFeeNow['level']]; ?>;"></span>
+						</div>
+						<p style="margin:6px 0 0;">Conversion fee now <b style="color:<?php echo $bcFeeCol[$bcFeeNow['level']]; ?>;"><?php echo rtrim(rtrim(number_format($bcFeeNow['fee'], 2), '0'), '.'); ?>%</b> (<?php echo $bcFeeTxt[$bcFeeNow['level']]; ?>)<?php echo $bcFeeNow['discount'] > 0 ? ', your streak saves ' . $bcFeeNow['discount'] . '%' : ''; ?>. The fee goes to the <a href="<?php echo $wo['config']['site_url']; ?>/leaderboard" style="color:#fcd535;">Community Pot</a> and comes back to members as prizes.</p>
+					</div>
+					<?php } ?>
 					<p id="bc-bit-preview" style="font-size:12px;color:#86efac;margin:6px 0 0;min-height:16px;"></p>
 					<div id="bc-bit-msg" style="font-size:12px;margin-top:4px;"></div>
 					<script>
 					(function(){
-						var rate = <?php echo json_encode($bcBitRate); ?>, min = <?php echo json_encode(floatval($bcBitCfg['min_bit'])); ?>;
+						var rate = <?php echo json_encode($bcBitRate); ?>, min = <?php echo json_encode(floatval($bcBitCfg['min_bit'])); ?>, feeNow = <?php echo json_encode(floatval($bcFeeNow['fee'])); ?>;
 						var url = '<?php echo $wo['config']['site_url']; ?>/requests.php?f=bit_convert', pageHash = '<?php echo Wo_CreateMainSession(); ?>';
 						function tok(){ return window.bcToken || $('.main_session').val() || pageHash; }
 						function bal(){ return parseFloat($('#bc-bit-card .bc-bit-balance').attr('data-bit')) || 0; }
@@ -140,7 +153,7 @@
 						function esc(t){ return $('<div>').text(t).html(); }
 						function preview(){
 							var v = parseFloat($('#bc-bit-amount').val());
-							$('#bc-bit-preview').text(v > 0 && rate > 0 ? fmt(v, 2) + ' BIT = about ' + fmt(Math.floor(v / rate * 10000) / 10000, 4) + ' TRDC' : '');
+							$('#bc-bit-preview').text(v > 0 && rate > 0 ? fmt(v, 2) + ' BIT = about ' + fmt(Math.floor(v / rate * (1 - feeNow / 100) * 10000) / 10000, 4) + ' TRDC' + (feeNow > 0 ? ' after the fee' : '') : '');
 						}
 						$('#bc-bit-amount').on('input change', preview);
 						$('#bc-bit-all').on('click', function(){ $('#bc-bit-amount').val(Math.floor(bal() * 100) / 100); preview(); });
@@ -153,8 +166,9 @@
 							$.post(url, {action: 'quote', amount: v, hash: tok()}, function(q){
 								if (!q || q.status !== 200) { btn.prop('disabled', false); $('#bc-bit-msg').html('<span style="color:#fca5a5;">' + esc(q && q.message ? q.message : 'Something went wrong.') + '</span>'); return; }
 								var x = q.quote;
-								if (!confirm('Convert ' + fmt(x.bit, 2) + ' BIT to ' + fmt(x.trdc, 4) + ' TRDC?\n\nRate: ' + fmt(x.rate, 2) + ' BIT = 1 TRDC.\nThis cannot be undone: TRDC cannot be turned back into BIT.')) { btn.prop('disabled', false); return; }
-								$.post(url, {action: 'convert', amount: x.bit, rate: x.rate, hash: tok()}, function(r){
+								var feeLine = x.fee_trdc > 0 ? '\nFee: ' + fmt(x.fee_percent, 2) + '% = ' + fmt(x.fee_trdc, 4) + ' TRDC, it goes to the Community Pot.' : '';
+								if (!confirm('Convert ' + fmt(x.bit, 2) + ' BIT to ' + fmt(x.trdc, 4) + ' TRDC?\n\nRate: ' + fmt(x.rate, 2) + ' BIT = 1 TRDC.' + feeLine + '\nThis cannot be undone: TRDC cannot be turned back into BIT.')) { btn.prop('disabled', false); return; }
+								$.post(url, {action: 'convert', amount: x.bit, rate: x.rate, fee: x.fee_percent, hash: tok()}, function(r){
 									btn.prop('disabled', false);
 									if (!r || r.status !== 200) { $('#bc-bit-msg').html('<span style="color:#fca5a5;">' + esc(r && r.message ? r.message : 'Something went wrong.') + '</span>'); return; }
 									$('#bc-bit-msg').html('<span style="color:#86efac;">' + esc(r.message) + '</span>');
@@ -327,6 +341,10 @@
 						<div style="text-align:right;">
 							<p style="font-size:12px; color:#94a3b8; margin:0 0 4px;">Available Balance</p>
 							<p style="font-size:18px; font-weight:700; color:#fcd535; margin:0;" id="withdrawal-balance"><?php echo number_format(floatval($wo['user']['wallet']), 4); ?> TRDC</p>
+							<?php $bcLock = function_exists('Bc_PrizeLockInfo') ? Bc_PrizeLockInfo($wo['user']['user_id'], floatval($wo['user']['wallet'])) : array('locked' => 0);
+							if ($bcLock['locked'] > 0) { ?>
+							<p style="font-size:11px; color:#94a3b8; margin:4px 0 0;" id="withdrawal-prize-lock"><?php echo number_format($bcLock['withdrawable'], 4); ?> TRDC withdrawable now &middot; <?php echo number_format($bcLock['locked'], 4); ?> prize TRDC unlocks on <?php echo date('j M Y', $bcLock['next_unlock']); ?> (spend it in Bitchat any time)</p>
+							<?php } ?>
 						</div>
 					</div>
 

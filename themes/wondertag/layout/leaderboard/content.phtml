@@ -8,12 +8,64 @@
 
     <!-- Tab navigation -->
     <div class="bc-lb-tabs">
+        <?php if (!empty($wo['lb_pot'])): ?>
+        <button class="bc-lb-tab bc-lb-tab-pot" id="bc-lb-pot-tab" onclick="bcLbTab(this, 'pot')">&#127942; Community Pot</button>
+        <?php endif; ?>
         <button class="bc-lb-tab bc-lb-tab-active" onclick="bcLbTab(this, 'creators')">Top Creators</button>
         <button class="bc-lb-tab" onclick="bcLbTab(this, 'inviters')">Top Inviters</button>
         <button class="bc-lb-tab" onclick="bcLbTab(this, 'earners')">Top Earners</button>
         <button class="bc-lb-tab" onclick="bcLbTab(this, 'earners-week')">&#9889; This Week</button>
         <button class="bc-lb-tab bc-lb-tab-tradex" onclick="bcLbTab(this, 'traders')">&#9733; Tradex24 Traders</button>
     </div>
+
+    <?php if (!empty($wo['lb_pot'])):
+        $bcPotNames = array('daily' => 'Today', 'weekly' => 'This week', 'monthly' => 'This month');
+        $bcPotPlaces = array('daily' => 'top 10', 'weekly' => 'top 24', 'monthly' => 'top 100');
+    ?>
+    <!-- Community Pot -->
+    <div class="bc-lb-panel" id="bc-lb-pot">
+        <?php if (!empty($wo['lb_pot']['preview'])): ?>
+            <div class="bc-pot-note" style="background:#fef3c7;color:#92400e;">Admin preview: the Community Pot is switched off, members do not see this tab yet.</div>
+        <?php endif; ?>
+        <div class="bc-pot-intro">Every day, week and month the most-appreciated members share the Community Pot. The pot is filled by withdrawal and BIT-conversion fees. Your Score comes from <b>real people</b> reacting to, commenting on and sharing your posts, your replies to others, and invited friends who stay. A daily streak adds up to +50%. Prize TRDC can be spent in Bitchat at once and withdrawn after <?php echo intval($wo['lb_pot']['lock_days']); ?> days.</div>
+        <div class="bc-pot-subtabs">
+            <?php foreach ($bcPotNames as $bcT => $bcN): ?>
+            <button type="button" class="bc-pot-sub<?php echo $bcT === 'daily' ? ' bc-pot-sub-on' : ''; ?>" data-pot="<?php echo $bcT; ?>"><?php echo $bcN; ?></button>
+            <?php endforeach; ?>
+        </div>
+        <?php foreach ($bcPotNames as $bcT => $bcN): $bcL = $wo['lb_pot'][$bcT]; ?>
+        <div class="bc-pot-box" id="bc-pot-<?php echo $bcT; ?>" style="<?php echo $bcT === 'daily' ? '' : 'display:none;'; ?>">
+            <div class="bc-pot-head">
+                <div><span class="bc-pot-label">Pot now</span><span class="bc-pot-amt"><?php echo number_format($bcL['pot'], 2); ?> TRDC</span></div>
+                <div style="text-align:right;"><span class="bc-pot-label"><?php echo $bcPotPlaces[$bcT]; ?> win &middot; ends in</span><span class="bc-pot-count" data-end="<?php echo intval($bcL['period']['end']); ?>">&nbsp;</span></div>
+            </div>
+            <?php if (empty($bcL['ranked'])): ?>
+                <div class="bc-lb-empty">No scores yet for <?php echo strtolower($bcN); ?>. Post something people will love!</div>
+            <?php else: foreach ($bcL['ranked'] as $bcR): if (empty($bcR['user'])) { continue; } ?>
+                <div class="bc-lb-row<?php echo intval($bcR['user_id']) === intval($wo['user']['user_id']) ? ' bc-pot-me' : ''; ?>">
+                    <div class="bc-lb-rank <?php echo ($bcR['rank'] <= 3) ? 'bc-lb-rank-' . $bcR['rank'] : ''; ?>"><span class="bc-lb-rank-num"><?php echo $bcR['rank']; ?></span></div>
+                    <a href="<?php echo Wo_SeoLink('index.php?link1=timeline&u=' . $bcR['user']['username']); ?>" class="bc-lb-user">
+                        <img class="bc-lb-avatar" src="<?php echo $bcR['user']['avatar']; ?>" alt="">
+                        <div class="bc-lb-info">
+                            <span class="bc-lb-name"><?php echo htmlspecialchars($bcR['user']['name']); ?></span>
+                            <span class="bc-lb-username">@<?php echo $bcR['user']['username']; ?> &middot; score <?php echo rtrim(rtrim(number_format($bcR['score'], 1), '0'), '.'); ?></span>
+                        </div>
+                    </a>
+                    <div class="bc-lb-metric">
+                        <span class="bc-lb-metric-val"><?php echo number_format($bcR['prize'], 2); ?></span>
+                        <span class="bc-lb-metric-label">TRDC if it ended now</span>
+                    </div>
+                </div>
+            <?php endforeach; endif; ?>
+            <?php if (!empty($bcL['past'])): ?>
+                <div class="bc-pot-past">Last winners (<?php echo htmlspecialchars($wo['lb_pot'][$bcT . '_past_key']); ?>):
+                <?php $bcBits = array(); foreach (array_slice($bcL['past'], 0, 5) as $bcX) { if (!empty($bcX['user'])) { $bcBits[] = '#' . intval($bcX['rank']) . ' @' . htmlspecialchars($bcX['user']['username']) . ' ' . number_format(floatval($bcX['prize']), 2) . ' TRDC'; } } echo implode(' &middot; ', $bcBits); ?>
+                </div>
+            <?php endif; ?>
+        </div>
+        <?php endforeach; ?>
+    </div>
+    <?php endif; ?>
 
     <!-- Top Creators -->
     <div class="bc-lb-panel bc-lb-panel-active" id="bc-lb-creators">
@@ -214,7 +266,45 @@ function bcLoadTradex24Traders() {
         .catch(function(){ /* API not live yet — keep placeholder */ });
 }
 </script>
+<?php if (!empty($wo['lb_pot'])): ?>
+<script>
+(function(){
+    var tab = document.getElementById('bc-lb-pot-tab');
+    if (tab) { bcLbTab(tab, 'pot'); }
+    document.querySelectorAll('.bc-pot-sub').forEach(function(b){
+        b.addEventListener('click', function(){
+            document.querySelectorAll('.bc-pot-sub').forEach(function(x){ x.classList.remove('bc-pot-sub-on'); });
+            b.classList.add('bc-pot-sub-on');
+            document.querySelectorAll('.bc-pot-box').forEach(function(x){ x.style.display = 'none'; });
+            document.getElementById('bc-pot-' + b.getAttribute('data-pot')).style.display = '';
+        });
+    });
+    function tick(){
+        var now = Math.floor(Date.now() / 1000);
+        document.querySelectorAll('.bc-pot-count').forEach(function(el){
+            var s = Math.max(0, parseInt(el.getAttribute('data-end'), 10) - now);
+            var d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
+            el.textContent = (d > 0 ? d + 'd ' : '') + h + 'h ' + (m < 10 ? '0' : '') + m + 'm';
+        });
+    }
+    tick(); setInterval(tick, 30000);
+})();
+</script>
+<?php endif; ?>
 <style>
+.bc-lb-tab-pot { border-color: #f59e0b !important; }
+.bc-lb-tab-pot.bc-lb-tab-active { background: #f59e0b !important; color: #1a1a2e !important; }
+.bc-pot-note { border-radius: 8px; padding: 8px 12px; font-size: 12px; margin-bottom: 10px; }
+.bc-pot-intro { font-size: 12.5px; color: #64748b; line-height: 1.5; margin: 0 0 12px; }
+.bc-pot-subtabs { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+.bc-pot-sub { border: 1px solid #e2e8f0; background: transparent; border-radius: 16px; padding: 4px 14px; font-size: 13px; color: inherit; cursor: pointer; }
+.bc-pot-sub-on { background: #0f172a; color: #fcd535; border-color: #0f172a; }
+.bc-pot-head { display: flex; justify-content: space-between; gap: 10px; background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); color: #fff; border-radius: 10px; padding: 12px 16px; margin-bottom: 8px; }
+.bc-pot-label { display: block; font-size: 11px; color: #94a3b8; }
+.bc-pot-amt { display: block; font-size: 20px; font-weight: 700; color: #fcd535; }
+.bc-pot-count { display: block; font-size: 16px; font-weight: 600; }
+.bc-pot-me { background: rgba(252, 213, 53, .12); border-radius: 8px; }
+.bc-pot-past { font-size: 12px; color: #64748b; margin-top: 10px; line-height: 1.6; }
 .bc-lb-tab-tradex { border-color: #0073CE !important; }
 .bc-lb-tab-tradex.bc-lb-tab-active { background: #0073CE !important; }
 </style>

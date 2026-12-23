@@ -1,0 +1,207 @@
+<?php
+// Community Pot + daily TRDC budget (BC 2026-12-24). Read-mostly dashboard + settings.
+if (function_exists('Bc_PotInstall')) {
+    Bc_PotInstall();
+}
+$cp = function ($k) { return htmlspecialchars((string) Bc_PotCfg($k)); };
+$cfgv = function ($k, $d = '') { global $wo; return htmlspecialchars((string) ($wo['config'][$k] ?? $d)); };
+$bal = Bc_PotBalances();
+$now = time();
+$dayStart = intdiv($now, 86400) * 86400;
+$budget = max(1, floatval(Bc_PotCfg('bit_budget_daily_trdc')));
+$convToday = Bc_BitConvertedSince($dayStart);
+$conv24 = Bc_BitConvertedSince($now - 86400);
+$feeNow = Bc_BitFeeQuote(0, 0);
+$rateCfg = Bc_BitRateConfig();
+$avg7 = Bc_BitPriceAverage7d();
+$nextRate = Bc_BitBudgetRateNext($rateCfg['current'] > 0 ? $rateCfg['current'] : 100, $conv24, $avg7['samples'] >= 24 ? $avg7['avg'] : 0, $rateCfg);
+$price = function_exists('Bc_GetTrdcPriceInfo') ? Bc_GetTrdcPriceInfo() : array();
+$wdQ = mysqli_query($sqlConnect, "SELECT COALESCE(SUM(amount), 0) AS a, COUNT(*) AS n FROM " . T_TRDC_WITHDRAWALS . " WHERE status NOT IN ('cancelled','failed','refunded') AND created_at >= {$dayStart}");
+$wdToday = $wdQ ? mysqli_fetch_assoc($wdQ) : array('a' => 0, 'n' => 0);
+$wdCap = floatval($wo['config']['trdc_withdrawal_daily_limit'] ?? 100000);
+$src = array();
+$sQ = mysqli_query($sqlConnect, "SELECT source, direction, SUM(amount) AS a, COUNT(DISTINCT ref_id) AS n FROM Wo_Reward_Pot_Ledger WHERE created_at >= " . ($now - 30 * 86400) . " GROUP BY source, direction ORDER BY a DESC");
+while ($sQ && ($r = mysqli_fetch_assoc($sQ))) { $src[] = $r; }
+$lockQ = mysqli_query($sqlConnect, "SELECT COALESCE(SUM(amount), 0) AS a, COUNT(DISTINCT user_id) AS n FROM Wo_Prize_Locks WHERE unlock_at > {$now}");
+$locks = $lockQ ? mysqli_fetch_assoc($lockQ) : array('a' => 0, 'n' => 0);
+$recent = array();
+$rQ = mysqli_query($sqlConnect, "SELECT r.*, u.username FROM Wo_Contest_Results r LEFT JOIN " . T_USERS . " u ON u.user_id = r.user_id ORDER BY r.id DESC LIMIT 30");
+while ($rQ && ($r = mysqli_fetch_assoc($rQ))) { $recent[] = $r; }
+$rateLog = array();
+$lQ = mysqli_query($sqlConnect, "SELECT * FROM Wo_BIT_Rate_Log ORDER BY id DESC LIMIT 7");
+while ($lQ && ($r = mysqli_fetch_assoc($lQ))) { $rateLog[] = $r; }
+$live = array();
+foreach (array('daily', 'weekly', 'monthly') as $t) {
+    $p = Bc_ContestPeriod($t, 'current');
+    $live[$t] = Bc_ContestRanking($t, $p['start'], $now + 1);
+    $live[$t]['period'] = $p;
+}
+$potOn = Bc_PotEnabled();
+$budOn = Bc_BitBudgetEnabled();
+$fmt = function ($n, $d = 4) { return number_format(floatval($n), $d); };
+$uname = function ($id) { $u = Wo_UserData($id); return !empty($u['username']) ? '@' . htmlspecialchars($u['username']) : '#' . intval($id); };
+?>
+<div class="container-fluid">
+    <div>
+        <h3>Community Pot &amp; BIT budget</h3>
+        <nav aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="#">Growth &amp; Analytics</a></li><li class="breadcrumb-item active">Community Pot</li></ol></nav>
+    </div>
+
+    <div class="row clearfix">
+        <div class="col-md-12">
+            <div class="card"><div class="card-body" style="display:flex;gap:24px;flex-wrap:wrap;align-items:center;">
+                <div><b>Community Pot:</b> <span style="color:<?php echo $potOn ? '#10b981' : '#ef4444'; ?>;font-weight:700;"><?php echo $potOn ? 'ON' : 'OFF'; ?></span></div>
+                <div><b>BIT budget rate + fee:</b> <span style="color:<?php echo $budOn ? '#10b981' : '#ef4444'; ?>;font-weight:700;"><?php echo $budOn ? 'ON' : 'OFF (old USD-pegged rate, no fee)'; ?></span></div>
+                <div><b>Withdrawal fee:</b> <?php echo $cfgv('trdc_withdrawal_fee_percent', 2); ?>%</div>
+                <div><a href="<?php echo $wo['config']['site_url']; ?>/leaderboard?pot_preview=1" target="_blank">Preview the leaderboard tab &rarr;</a></div>
+            </div></div>
+        </div>
+    </div>
+
+    <div class="row clearfix">
+        <?php foreach (array('daily' => 'Daily prizes', 'weekly' => 'Weekly prizes', 'monthly' => 'Monthly prizes', 'reserve' => 'Reserve', 'total' => 'Total pot') as $b => $label): ?>
+        <div class="col-md-2"><div class="card"><div class="card-body text-center">
+            <h3 class="mt-0" style="color:#f59e0b;"><?php echo $fmt($bal[$b], 2); ?></h3><h6 class="mb-0"><?php echo $label; ?> (TRDC)</h6>
+        </div></div></div>
+        <?php endforeach; ?>
+        <div class="col-md-2"><div class="card"><div class="card-body text-center">
+            <h3 class="mt-0"><?php echo $fmt($locks['a'], 2); ?></h3><h6 class="mb-0">Prize TRDC locked (<?php echo intval($locks['n']); ?> members)</h6>
+        </div></div></div>
+    </div>
+
+    <div class="row clearfix">
+        <div class="col-md-4"><div class="card"><div class="card-body">
+            <h5>Today (UTC)</h5>
+            <p class="mb-1">BIT converted: <b><?php echo $fmt($convToday, 2); ?></b> of <?php echo $fmt($budget, 0); ?> TRDC budget (<?php echo round($convToday / $budget * 100); ?>%)</p>
+            <p class="mb-1">Fee for the next conversion: <b><?php echo $budOn ? $feeNow['fee'] . '% (' . $feeNow['level'] . ')' : 'none (budget mode off)'; ?></b></p>
+            <p class="mb-1">Withdrawals claimed: <b><?php echo $fmt($wdToday['a'], 2); ?></b> TRDC in <?php echo intval($wdToday['n']); ?> claims, cap <?php echo $fmt($wdCap, 0); ?></p>
+            <p class="mb-0">Last 24 h converted: <?php echo $fmt($conv24, 2); ?> TRDC (demand <?php echo round($conv24 / $budget, 2); ?>&times; budget)</p>
+        </div></div></div>
+        <div class="col-md-4"><div class="card"><div class="card-body">
+            <h5>Rate (BIT per 1 TRDC)</h5>
+            <p class="mb-1">Now: <b><?php echo Bc_FormatBit($rateCfg['current']); ?></b> &middot; floor <?php echo Bc_FormatBit($rateCfg['min']); ?> &middot; ceiling <?php echo Bc_FormatBit($rateCfg['max']); ?></p>
+            <p class="mb-1">Next daily change (budget mode): <b><?php echo Bc_FormatBit($nextRate['rate']); ?></b> <small>(<?php echo htmlspecialchars($nextRate['note']); ?>)</small></p>
+            <p class="mb-1">Main pool price: $<?php echo !empty($price['price']) ? rtrim(sprintf('%.10F', $price['price']), '0') : '-'; ?> <?php echo isset($price['liquidity']) ? '&middot; liquidity $' . $fmt($price['liquidity'], 0) : ''; ?></p>
+            <p class="mb-0">7-day average: $<?php echo $avg7['avg'] > 0 ? rtrim(sprintf('%.10F', $avg7['avg']), '0') : '-'; ?> (<?php echo intval($avg7['samples']); ?> hourly samples)</p>
+        </div></div></div>
+        <div class="col-md-4"><div class="card"><div class="card-body">
+            <h5>Pot money, last 30 days</h5>
+            <?php if (empty($src)): ?><p class="mb-0" style="color:#6b7280;">Nothing yet.</p><?php endif; ?>
+            <?php foreach ($src as $r): ?>
+                <p class="mb-1"><?php echo $r['direction'] === 'in' ? '+' : '&minus;'; ?> <?php echo $fmt($r['a'], 4); ?> TRDC &middot; <?php echo htmlspecialchars($r['source']); ?> (<?php echo intval($r['n']); ?>)</p>
+            <?php endforeach; ?>
+        </div></div></div>
+    </div>
+
+    <div class="row clearfix">
+        <?php foreach ($live as $t => $L): $table = Bc_ContestTable($t); ?>
+        <div class="col-md-4"><div class="card"><div class="card-body">
+            <h5><?php echo ucfirst($t); ?> ranking now <small>(<?php echo htmlspecialchars($L['period']['label']); ?>, <?php echo count($table); ?> places)</small></h5>
+            <?php if (empty($L['ranked'])): ?><p style="color:#6b7280;">No eligible scores yet.</p><?php endif; ?>
+            <table class="table table-sm" style="font-size:12px;"><tbody>
+            <?php foreach (array_slice($L['ranked'], 0, 10) as $i => $w): $pp = $w['parts']; ?>
+                <tr><td>#<?php echo $i + 1; ?></td><td><?php echo $uname($w['user_id']); ?></td><td><b><?php echo $w['score']; ?></b></td>
+                <td title="reactions/comments/shares/replies/invites, spend points, streak days"><?php echo intval($pp['reactions']) . '/' . intval($pp['comments']) . '/' . intval($pp['shares']) . '/' . intval($pp['replies']) . '/' . intval($pp['invites']) . ' +' . $pp['spend_points'] . ' &times;' . $pp['multiplier']; ?></td>
+                <td><?php echo $fmt(max(0, $bal[$t]) * $w['pct'] / 100, 2); ?></td></tr>
+            <?php endforeach; ?>
+            </tbody></table>
+            <?php if (!empty($L['skipped'])): ?>
+                <p class="mb-0" style="font-size:11px;color:#6b7280;">Not eligible: <?php $x = array(); foreach (array_slice($L['skipped'], 0, 8, true) as $uid => $why) { $x[] = $uname($uid) . ' (' . htmlspecialchars($why) . ')'; } echo implode(', ', $x); ?></p>
+            <?php endif; ?>
+        </div></div></div>
+        <?php endforeach; ?>
+    </div>
+
+    <div class="row clearfix">
+        <div class="col-md-7"><div class="card"><div class="card-body">
+            <h5>Settings</h5>
+            <form id="pot-settings-form" onsubmit="return false;">
+            <div class="row">
+                <?php
+                $fields = array(
+                    array('community_pot_enabled', 'Community Pot on (1) / off (0)', 'Switching on starts the pot from now'),
+                    array('bit_budget_enabled', 'BIT budget rate + fee on (1) / off (0)', 'Off = old USD-pegged rate, no conversion fee'),
+                    array('trdc_withdrawal_fee_percent', 'Withdrawal fee %', 'KD plan: 10. Counted into the pot when a claim completes'),
+                    array('bit_budget_daily_trdc', 'Daily TRDC budget for conversions', 'Last 30 days members earned about 490 TRDC/day'),
+                    array('bit_fee_min', 'Conversion fee min %', 'Inside the budget'),
+                    array('bit_fee_max', 'Conversion fee max %', ''),
+                    array('bit_fee_full_at', 'Max fee reached at (x budget)', ''),
+                    array('bit_fee_streak_discount', 'Streak discount % per week', ''),
+                    array('bit_fee_streak_max', 'Streak discount max %', ''),
+                    array('dollar_to_point_cost', 'BIT per 1 TRDC (rate now, editable)', 'Changed once a day by the job when auto rate is on'),
+                    array('bit_rate_min', 'Rate floor', ''),
+                    array('bit_rate_max', 'Rate ceiling', ''),
+                    array('bit_price_min_liquidity', 'Ignore price if pool liquidity under $', ''),
+                    array('pot_split_daily', 'Pot split: daily %', ''),
+                    array('pot_split_weekly', 'Pot split: weekly %', ''),
+                    array('pot_split_monthly', 'Pot split: monthly %', 'The reserve gets the rest'),
+                    array('pot_prize_lock_days', 'Prize lock (days before withdraw/send)', ''),
+                    array('pot_min_account_days', 'Winners: account at least (days)', ''),
+                    array('pot_tips_percent', 'Share of each tip to the pot %', '0 = off'),
+                    array('pot_exclude_user_ids', 'Never win (user ids, comma)', 'Admins never win anyway'),
+                    array('pot_announce_posts', 'Announce winners in a post (1/0)', ''),
+                    array('pot_announce_user_id', 'Post as user id', '1 = BITCHAT'),
+                );
+                foreach ($fields as $fd):
+                    $val = in_array($fd[0], array('trdc_withdrawal_fee_percent', 'dollar_to_point_cost', 'bit_rate_min', 'bit_rate_max'), true) ? $cfgv($fd[0]) : $cp($fd[0]);
+                ?>
+                <div class="col-md-6 mb-2">
+                    <label style="font-size:12px;margin:0;"><?php echo $fd[1]; ?></label>
+                    <input class="form-control form-control-sm" name="<?php echo $fd[0]; ?>" value="<?php echo $val; ?>">
+                    <?php if ($fd[2] !== ''): ?><small style="color:#6b7280;"><?php echo $fd[2]; ?></small><?php endif; ?>
+                </div>
+                <?php endforeach; ?>
+            </div>
+            <button class="btn btn-primary btn-sm" onclick="potSave()">Save settings</button> <span id="pot-save-status"></span>
+            </form>
+        </div></div></div>
+        <div class="col-md-5">
+            <div class="card"><div class="card-body">
+                <h5>Add TRDC to the pot</h5>
+                <p style="font-size:12px;color:#6b7280;">From the project treasury. Prizes are paid into members' Bitchat wallets; only add what the treasury can cover.</p>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                    <input class="form-control form-control-sm" id="pot-topup-amount" placeholder="TRDC" style="max-width:140px;">
+                    <select class="form-control form-control-sm" id="pot-topup-bucket" style="max-width:160px;">
+                        <option value="split">Split by settings</option><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option><option value="reserve">Reserve</option>
+                    </select>
+                    <button class="btn btn-warning btn-sm" onclick="potTopup()">Add</button>
+                </div>
+                <div id="pot-topup-status" style="margin-top:6px;font-size:12px;"></div>
+            </div></div>
+            <div class="card"><div class="card-body">
+                <h5>Rate changes</h5>
+                <?php foreach ($rateLog as $r): ?><p class="mb-1" style="font-size:12px;"><?php echo date('j M H:i', $r['created_at']); ?>: <?php echo Bc_FormatBit($r['old_rate']); ?> &rarr; <?php echo Bc_FormatBit($r['new_rate']); ?> <small style="color:#6b7280;"><?php echo htmlspecialchars($r['note']); ?></small></p><?php endforeach; ?>
+            </div></div>
+        </div>
+    </div>
+
+    <div class="row clearfix"><div class="col-md-12"><div class="card"><div class="card-body">
+        <h5>Prizes paid</h5>
+        <?php if (empty($recent)): ?><p style="color:#6b7280;">None yet.</p><?php else: ?>
+        <table class="table table-sm" style="font-size:12px;"><thead><tr><th>Period</th><th>Rank</th><th>Member</th><th>Score</th><th>Prize TRDC</th><th>Unlocks</th></tr></thead><tbody>
+        <?php foreach ($recent as $r): ?>
+            <tr><td><?php echo htmlspecialchars($r['period'] . ' ' . $r['period_key']); ?></td><td>#<?php echo intval($r['rank']); ?></td><td>@<?php echo htmlspecialchars((string) $r['username']); ?></td><td><?php echo $r['score']; ?></td><td><?php echo $fmt($r['prize'], 4); ?></td><td><?php echo $r['unlock_at'] ? date('j M Y', $r['unlock_at']) : '-'; ?></td></tr>
+        <?php endforeach; ?>
+        </tbody></table>
+        <?php endif; ?>
+    </div></div></div></div>
+</div>
+<script>
+var hash_id = '<?php echo Wo_CreateSession(); ?>';
+function potSave() {
+    var d = $('#pot-settings-form').serializeArray();
+    d.push({name: 'hash_id', value: hash_id});
+    $.post(Wo_Ajax_Requests_File() + '?f=admin_setting&s=save_community_pot', $.param(d), function(r) {
+        $('#pot-save-status').html(r && r.status == 200 ? '<span style="color:#10b981;">Saved. Reloading…</span>' : '<span style="color:#ef4444;">' + ((r && r.message) || 'Error') + '</span>');
+        if (r && r.status == 200) { setTimeout(function(){ location.reload(); }, 900); }
+    }, 'json');
+}
+function potTopup() {
+    var a = $('#pot-topup-amount').val(), b = $('#pot-topup-bucket').val();
+    if (!(parseFloat(a) > 0)) { return; }
+    if (!confirm('Add ' + a + ' TRDC to the Community Pot (' + b + ')? This cannot be taken back out from this page.')) { return; }
+    $.post(Wo_Ajax_Requests_File() + '?f=admin_setting&s=community_pot_topup', {amount: a, bucket: b, hash_id: hash_id}, function(r) {
+        $('#pot-topup-status').html(r && r.status == 200 ? '<span style="color:#10b981;">Added. Total pot ' + Number(r.balances.total).toFixed(2) + ' TRDC</span>' : '<span style="color:#ef4444;">' + ((r && r.message) || 'Error') + '</span>');
+    }, 'json');
+}
+</script>

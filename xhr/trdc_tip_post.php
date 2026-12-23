@@ -108,6 +108,10 @@ if ($f == 'trdc_tip_post') {
     // Execute tip: deduct from sender, add to recipient
     $senderId = intval($wo['user']['user_id']);
     $safeTipAmount = floatval($tipAmount);
+    // Community Pot share of tips (admin setting, 0% by default)
+    $bcPotPct = function_exists('Bc_PotTipPercent') ? Bc_PotTipPercent() : 0;
+    $bcPotCut = $bcPotPct > 0 ? floor($safeTipAmount * $bcPotPct / 100 * 10000) / 10000 : 0;
+    $bcRecvAmount = round($safeTipAmount - $bcPotCut, 8);
 
     mysqli_begin_transaction($sqlConnect);
     try {
@@ -118,7 +122,7 @@ if ($f == 'trdc_tip_post') {
         }
 
         // Add to recipient
-        $q2 = mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET wallet = ROUND(CAST(wallet AS DECIMAL(30,8)) + {$safeTipAmount}, 8) WHERE user_id = {$recipientId}");
+        $q2 = mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET wallet = ROUND(CAST(wallet AS DECIMAL(30,8)) + " . sprintf('%.8F', $bcRecvAmount) . ", 8) WHERE user_id = {$recipientId}");
         if (!$q2 || mysqli_affected_rows($sqlConnect) !== 1) {
             throw new Exception('Transfer failed');
         }
@@ -127,7 +131,13 @@ if ($f == 'trdc_tip_post') {
         $senderNote = Wo_Secure("Tipped post #{$postId}", 0);
         $recipientNote = Wo_Secure("Tip received on post #{$postId}", 0);
         mysqli_query($sqlConnect, "INSERT INTO " . T_PAYMENT_TRANSACTIONS . " (userid, kind, amount, notes) VALUES ({$senderId}, 'TIP_SENT', {$safeTipAmount}, '{$senderNote}')");
-        mysqli_query($sqlConnect, "INSERT INTO " . T_PAYMENT_TRANSACTIONS . " (userid, kind, amount, notes) VALUES ({$recipientId}, 'TIP_RECEIVED', {$safeTipAmount}, '{$recipientNote}')");
+        mysqli_query($sqlConnect, "INSERT INTO " . T_PAYMENT_TRANSACTIONS . " (userid, kind, amount, notes) VALUES ({$recipientId}, 'TIP_RECEIVED', " . sprintf('%.8F', $bcRecvAmount) . ", '{$recipientNote}')");
+        if ($bcPotCut > 0) {
+            $tipTxId = mysqli_insert_id($sqlConnect);
+            if (!Bc_PotAdd('tips', $bcPotCut, $tipTxId, 'Tip share ' . $bcPotPct . '% on post #' . intval($postId))) {
+                throw new Exception('Transfer failed');
+            }
+        }
 
 
         mysqli_commit($sqlConnect);

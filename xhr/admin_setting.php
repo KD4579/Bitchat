@@ -6243,6 +6243,76 @@ if ($f == 'admin_setting' AND (Wo_IsAdmin() || Wo_IsModerator())) {
         exit();
     }
 
+    // ---- Community Pot (BC 2026-12-24): settings and top-up. Full admins only. ----
+    if ($s == 'save_community_pot' && Wo_CheckSession($hash_id) === true && Wo_IsAdmin()) {
+        Bc_PotInstall();
+        $num = array('pot_split_daily', 'pot_split_weekly', 'pot_split_monthly', 'pot_prize_lock_days', 'pot_min_account_days', 'pot_tips_percent',
+            'pot_announce_user_id', 'bit_budget_daily_trdc', 'bit_fee_min', 'bit_fee_max', 'bit_fee_full_at', 'bit_fee_streak_discount', 'bit_fee_streak_max',
+            'bit_price_min_liquidity', 'bit_rate_min', 'bit_rate_max', 'dollar_to_point_cost', 'trdc_withdrawal_fee_percent');
+        $flags = array('community_pot_enabled', 'bit_budget_enabled', 'pot_announce_posts');
+        $saved = array();
+        foreach (array_merge($num, $flags, array('pot_exclude_user_ids')) as $key) {
+            if (!isset($_POST[$key])) {
+                continue;
+            }
+            $raw = trim((string) $_POST[$key]);
+            if (in_array($key, $flags, true)) {
+                $val = ($raw === '1') ? '1' : '0';
+            } elseif ($key === 'pot_exclude_user_ids') {
+                $val = implode(',', array_filter(array_map('intval', explode(',', $raw))));
+            } else {
+                if (!is_numeric($raw) || floatval($raw) < 0) {
+                    continue;
+                }
+                $val = (string) (0 + $raw);
+            }
+            if ($key === 'dollar_to_point_cost' && floatval($val) <= 0) {
+                continue;
+            }
+            $ks = mysqli_real_escape_string($sqlConnect, $key);
+            $vs = mysqli_real_escape_string($sqlConnect, $val);
+            mysqli_query($sqlConnect, "INSERT INTO " . T_CONFIG . " (`name`, `value`) SELECT '{$ks}', '{$vs}' FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM " . T_CONFIG . " WHERE `name` = '{$ks}')");
+            mysqli_query($sqlConnect, "UPDATE " . T_CONFIG . " SET `value` = '{$vs}' WHERE `name` = '{$ks}'");
+            $saved[$key] = $val;
+        }
+        // Switching the pot on starts it from now: fees and periods from before do not count
+        if (($saved['community_pot_enabled'] ?? '') === '1' && ($wo['config']['community_pot_enabled'] ?? '0') !== '1') {
+            mysqli_query($sqlConnect, "UPDATE " . T_CONFIG . " SET `value` = '" . time() . "' WHERE `name` = 'community_pot_since'");
+            foreach (array('daily', 'weekly', 'monthly') as $t) {
+                $k = mysqli_real_escape_string($sqlConnect, Bc_ContestPeriod($t, 'previous')['key']);
+                mysqli_query($sqlConnect, "UPDATE " . T_CONFIG . " SET `value` = '{$k}' WHERE `name` = 'pot_last_{$t}'");
+            }
+        }
+        if (function_exists('Wo_LogAdminAction')) {
+            @Wo_LogAdminAction('community_pot_settings', json_encode($saved));
+        }
+        if (class_exists('BitchatCache') && BitchatCache::isEnabled()) {
+            BitchatCache::delete('site_config');
+            foreach (array('daily', 'weekly', 'monthly') as $t) { BitchatCache::delete('bc_contest_live_' . $t); }
+        }
+        header("Content-type: application/json");
+        echo json_encode(array('status' => 200, 'saved' => $saved));
+        exit();
+    }
+    if ($s == 'community_pot_topup' && Wo_CheckSession($hash_id) === true && Wo_IsAdmin()) {
+        Bc_PotInstall();
+        $amount = floatval($_POST['amount'] ?? 0);
+        $bucket = (string) ($_POST['bucket'] ?? 'split');
+        $bucket = in_array($bucket, array('daily', 'weekly', 'monthly', 'reserve'), true) ? $bucket : null;
+        header("Content-type: application/json");
+        if ($amount <= 0 || $amount > 10000000) {
+            echo json_encode(array('status' => 400, 'message' => 'Enter an amount between 0 and 10,000,000 TRDC'));
+            exit();
+        }
+        $ref = intval(microtime(true) * 10) % 2000000000;
+        $ok = Bc_PotAdd('admin', $amount, $ref, 'Admin top-up by #' . intval($wo['user']['user_id']), $bucket);
+        if (function_exists('Wo_LogAdminAction')) {
+            @Wo_LogAdminAction('community_pot_topup', json_encode(array('amount' => $amount, 'bucket' => $bucket ?: 'split')));
+        }
+        echo json_encode($ok ? array('status' => 200, 'balances' => Bc_PotBalances()) : array('status' => 400, 'message' => 'Could not add to the pot'));
+        exit();
+    }
+
     if ($s == 'run_news_bot_now' && Wo_CheckSession($hash_id) === true) {
         $bot_id = intval($_POST['bot_id'] ?? 0);
         $count = 0;

@@ -59,6 +59,7 @@ require_once('includes/functions_ghost.php');
 require_once('includes/functions_creator.php');
 require_once('includes/functions_trdc_rewards.php');
 require_once('includes/functions_trdc_wallet.php'); // BC: convert, withdrawal risk, balance sweep
+require_once('includes/functions_community_pot.php'); // BC: Community Pot, prize lock, BIT budget
 require_once('includes/functions_reward_guards.php');
 require_once('includes/functions_reward_engine.php');
 require_once('includes/ecosystem_helpers.php');

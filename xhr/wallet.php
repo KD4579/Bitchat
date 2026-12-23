@@ -131,6 +131,9 @@ if ($f == 'wallet') {
             $data['message'] = $wo['lang']['please_check_details'];
         } else if ($wallet < $amount) {
             $data['message'] = $wo['lang']['amount_exceded'];
+        } else if (($bcLocked = (function_exists('Bc_PrizeLocked') ? Bc_PrizeLocked($wo['user']['user_id']) : 0)) > 0 && $wallet - $bcLocked < $amount) {
+            // Community Pot prizes can be spent in Bitchat now, but sent to another member only after the lock
+            $data['message'] = Bc_PrizeLockMessage(Bc_PrizeLockInfo($wo['user']['user_id'], $wallet));
         } else {
             // Use atomic database operations to prevent race condition double-spend
             $safe_sender_id  = intval($wo['user']['user_id']);
@@ -140,7 +143,7 @@ if ($f == 'wallet') {
             mysqli_begin_transaction($sqlConnect);
             try {
                 // Atomic debit: only succeeds if sufficient balance (prevents race condition)
-                $debit = mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET `wallet` = `wallet` - {$safe_amount} WHERE `user_id` = {$safe_sender_id} AND `wallet` >= {$safe_amount}");
+                $debit = mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET `wallet` = `wallet` - {$safe_amount} WHERE `user_id` = {$safe_sender_id} AND `wallet` >= {$safe_amount} + " . sprintf('%.8F', floatval($bcLocked ?? 0)));
                 if (!$debit || mysqli_affected_rows($sqlConnect) === 0) {
                     throw new Exception('Insufficient balance');
                 }

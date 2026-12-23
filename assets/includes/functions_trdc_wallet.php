@@ -411,7 +411,9 @@ function Bc_BitRateCron() {
     if ($now - $lastT >= 3300) {
         $info = Bc_GetTrdcPriceInfo();
         $p = floatval($info['price'] ?? 0);
-        if ($p > 0 && empty($info['stale'])) {
+        $minLiq = function_exists('Bc_PotCfg') ? floatval(Bc_PotCfg('bit_price_min_liquidity')) : 0;
+        $liqOk  = !isset($info['liquidity']) || $minLiq <= 0 || floatval($info['liquidity']) >= $minLiq;
+        if ($p > 0 && empty($info['stale']) && $liqOk) {
             mysqli_query($sqlConnect, "INSERT INTO Wo_TRDC_Price_Samples (price, source, created_at) VALUES (" . sprintf('%.12F', $p) . ", '" . mysqli_real_escape_string($sqlConnect, (string) ($info['source'] ?? '')) . "', {$now})");
         }
         mysqli_query($sqlConnect, "DELETE FROM Wo_TRDC_Price_Samples WHERE created_at < " . ($now - 90 * 86400));
@@ -425,12 +427,19 @@ function Bc_BitRateCron() {
     if ($now - $lastUpdate < 86100) {
         return 'not due';
     }
+    $cur = $c['current'] > 0 ? $c['current'] : 100;
+    if (function_exists('Bc_BitBudgetEnabled') && Bc_BitBudgetEnabled()) {
+        // Daily TRDC budget (KD 2026-12-24): demand steers the rate; the 7-day main-pool
+        // price may only push it up, never make conversions pay out more TRDC.
+        $avg  = Bc_BitPriceAverage7d();
+        $next = Bc_BitBudgetRateNext($cur, Bc_BitConvertedSince($now - 86400), $avg['samples'] >= 24 ? $avg['avg'] : 0, $c);
+    } else {
     $avg = Bc_BitRateAverage(24);
     if ($avg['samples'] < 12 || $avg['avg'] <= 0) {
         return 'waiting for price samples (' . $avg['samples'] . '/12)';
     }
-    $cur = $c['current'] > 0 ? $c['current'] : 100;
     $next = Bc_BitRateNext($cur, $avg['avg'], $c);
+    }
     mysqli_query($sqlConnect, "UPDATE " . T_CONFIG . " SET value = '{$now}' WHERE name = 'bit_rate_last_update'");
     if (abs($next['rate'] - $cur) > 1e-9) {
         mysqli_query($sqlConnect, "UPDATE " . T_CONFIG . " SET value = '" . $next['rate'] . "' WHERE name = 'dollar_to_point_cost'");
@@ -521,11 +530,16 @@ function Bc_BitConvertQuote($userId, $bit) {
     if ($bit > $balance + 1e-9) {
         return array('ok' => false, 'message' => 'You have only ' . Bc_FormatBit($balance) . ' BIT.');
     }
-    $trdc = floor(($bit / $cfg['rate']) * 10000) / 10000;
+    $gross = floor(($bit / $cfg['rate']) * 10000) / 10000;
+    // Conversion fee (budget mode only, else 0): goes to the Community Pot
+    $fq = function_exists('Bc_BitFeeQuote') ? Bc_BitFeeQuote($userId, $gross) : array('fee' => 0, 'level' => 'off');
+    $feeTrdc = floor($gross * $fq['fee'] / 100 * 10000) / 10000;
+    $trdc = round($gross - $feeTrdc, 4);
     if ($trdc <= 0) {
         return array('ok' => false, 'message' => 'Amount too small.');
     }
-    return array('ok' => true, 'bit' => $bit, 'rate' => $cfg['rate'], 'trdc' => $trdc, 'balance' => $balance);
+    return array('ok' => true, 'bit' => $bit, 'rate' => $cfg['rate'], 'gross' => $gross, 'fee_percent' => $fq['fee'], 'fee_trdc' => $feeTrdc,
+        'fee_level' => $fq['level'], 'fee_discount' => $fq['discount'] ?? 0, 'trdc' => $trdc, 'balance' => $balance);
 }
 
 /**
@@ -533,7 +547,7 @@ function Bc_BitConvertQuote($userId, $bit) {
  * cover it (a double tap converts once). $expectRate: the rate the member saw; if the
  * daily rate changed in between, nothing happens and they are asked to look again.
  */
-function Bc_BitConvertExecute($userId, $bit, $expectRate = 0) {
+function Bc_BitConvertExecute($userId, $bit, $expectRate = 0, $expectFee = null) {
     global $sqlConnect;
     $userId = intval($userId);
     $q = Bc_BitConvertQuote($userId, $bit);
@@ -542,6 +556,9 @@ function Bc_BitConvertExecute($userId, $bit, $expectRate = 0) {
     }
     if ($expectRate > 0 && abs($expectRate - $q['rate']) > 1e-9) {
         return array('ok' => false, 'message' => 'The BIT rate has just changed. Please check the new amount and try again.');
+    }
+    if ($expectFee !== null && $expectFee !== '' && abs(floatval($expectFee) - floatval($q['fee_percent'])) > 0.005) {
+        return array('ok' => false, 'message' => 'The conversion fee has just changed to ' . $q['fee_percent'] . '%. Please check the new amount and try again.');
     }
     $bitS  = sprintf('%.2F', $q['bit']);
     $trdcS = sprintf('%.8F', $q['trdc']);
@@ -558,12 +575,17 @@ function Bc_BitConvertExecute($userId, $bit, $expectRate = 0) {
         if (!$q1 || mysqli_affected_rows($sqlConnect) !== 1) {
             throw new Exception('Your BIT balance is too low.');
         }
-        $q2 = mysqli_query($sqlConnect, "INSERT INTO Wo_TRDC_Conversions (user_id, from_token, from_amount, token_usd, trdc_usd, usd_value, fee_percent, trdc_amount, created_at) VALUES ({$userId}, 'BIT', {$bitS}, " . sprintf('%.10F', $q['rate'] > 0 ? $trdcUsd / $q['rate'] : 0) . ", " . sprintf('%.12F', $trdcUsd) . ", " . sprintf('%.6F', $q['trdc'] * $trdcUsd) . ", 0, {$trdcS}, {$now})");
+        $q2 = mysqli_query($sqlConnect, "INSERT INTO Wo_TRDC_Conversions (user_id, from_token, from_amount, token_usd, trdc_usd, usd_value, fee_percent, trdc_amount, created_at) VALUES ({$userId}, 'BIT', {$bitS}, " . sprintf('%.10F', $q['rate'] > 0 ? $trdcUsd / $q['rate'] : 0) . ", " . sprintf('%.12F', $trdcUsd) . ", " . sprintf('%.6F', $q['trdc'] * $trdcUsd) . ", " . sprintf('%.2F', $q['fee_percent'] ?? 0) . ", {$trdcS}, {$now})");
         if (!$q2) {
             throw new Exception('Could not record the conversion.');
         }
         $id   = mysqli_insert_id($sqlConnect);
-        $note = mysqli_real_escape_string($sqlConnect, "Converted " . Bc_FormatBit($q['bit']) . " BIT to {$trdcS} TRDC at " . $q['rate'] . " BIT/TRDC (#{$id})");
+        if (!empty($q['fee_trdc']) && $q['fee_trdc'] > 0 && function_exists('Bc_PotAdd')) {
+            if (!Bc_PotAdd('convert_fee', $q['fee_trdc'], $id, 'BIT conversion fee ' . $q['fee_percent'] . '%, #' . $id)) {
+                throw new Exception('Could not record the conversion fee.');
+            }
+        }
+        $note = mysqli_real_escape_string($sqlConnect, "Converted " . Bc_FormatBit($q['bit']) . " BIT to {$trdcS} TRDC at " . $q['rate'] . " BIT/TRDC" . (!empty($q['fee_trdc']) ? " (fee " . $q['fee_percent'] . "% = " . sprintf('%.4F', $q['fee_trdc']) . " TRDC to the Community Pot)" : '') . " (#{$id})");
         $q3 = mysqli_query($sqlConnect, "INSERT INTO " . T_PAYMENT_TRANSACTIONS . " (userid, kind, amount, notes) VALUES ({$userId}, 'CONVERT_BIT_TRDC', {$trdcS}, '{$note}')");
         if (!$q3) {
             throw new Exception('Could not record the conversion.');
@@ -574,8 +596,8 @@ function Bc_BitConvertExecute($userId, $bit, $expectRate = 0) {
         return array('ok' => false, 'message' => $e->getMessage());
     }
     cache($userId, 'users', 'delete');
-    return array('ok' => true, 'id' => $id, 'bit' => $q['bit'], 'trdc' => $q['trdc'], 'rate' => $q['rate'],
-        'message' => 'Converted ' . Bc_FormatBit($q['bit']) . ' BIT to ' . number_format($q['trdc'], 4) . ' TRDC.');
+    return array('ok' => true, 'id' => $id, 'bit' => $q['bit'], 'trdc' => $q['trdc'], 'rate' => $q['rate'], 'fee_percent' => $q['fee_percent'] ?? 0, 'fee_trdc' => $q['fee_trdc'] ?? 0,
+        'message' => 'Converted ' . Bc_FormatBit($q['bit']) . ' BIT to ' . number_format($q['trdc'], 4) . ' TRDC' . (!empty($q['fee_trdc']) ? ' (fee ' . number_format($q['fee_trdc'], 4) . ' TRDC went to the Community Pot)' : '') . '.');
 }
 
 /**

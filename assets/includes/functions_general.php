@@ -2462,14 +2462,14 @@ function Bc_GetTrdcPriceInfo() {
         $pool  = $gecko['data'][0]['attributes'];
         $price = floatval(isset($pool['base_token_price_usd']) ? $pool['base_token_price_usd'] : 0);
         if ($price > 0) {
-            $fresh = array('price' => $price, 'change24h' => floatval(isset($pool['price_change_percentage']['h24']) ? $pool['price_change_percentage']['h24'] : 0), 'source' => 'geckoterminal');
+            $fresh = array('price' => $price, 'change24h' => floatval(isset($pool['price_change_percentage']['h24']) ? $pool['price_change_percentage']['h24'] : 0), 'source' => 'geckoterminal', 'liquidity' => floatval(isset($pool['reserve_in_usd']) ? $pool['reserve_in_usd'] : 0));
         }
     }
     if ($fresh === null) {
         $dex  = Bc_TrdcFetchJson('https://api.dexscreener.com/latest/dex/pairs/bsc/0x7b57fa13cca5093f5d724823d58503dfd02ff07c');
         $pair = !empty($dex['pair']) ? $dex['pair'] : (!empty($dex['pairs'][0]) ? $dex['pairs'][0] : null);
         if (!empty($pair['priceUsd']) && floatval($pair['priceUsd']) > 0) {
-            $fresh = array('price' => floatval($pair['priceUsd']), 'change24h' => floatval(isset($pair['priceChange']['h24']) ? $pair['priceChange']['h24'] : 0), 'source' => 'dexscreener');
+            $fresh = array('price' => floatval($pair['priceUsd']), 'change24h' => floatval(isset($pair['priceChange']['h24']) ? $pair['priceChange']['h24'] : 0), 'source' => 'dexscreener', 'liquidity' => floatval(isset($pair['liquidity']['usd']) ? $pair['liquidity']['usd'] : 0));
         }
     }
     if ($fresh !== null) {

@@ -338,6 +338,14 @@ try {
     }
 } catch (Exception $e) { $_cron_errors[] = 'bit_auto_rate: ' . $e->getMessage(); }
 
+// ********** Community Pot: withdrawal fees in, daily/weekly/monthly prizes out **********
+_cron_log_section('community_pot');
+try {
+    if (function_exists('Bc_ContestCron')) {
+        Bc_ContestCron();
+    }
+} catch (Exception $e) { $_cron_errors[] = 'community_pot: ' . $e->getMessage(); }
+
 // ********** Earned balance -> TRDC wallet **********
 // Anything credited to the old hidden `balance` column (legacy sales/gateways) moves into the
 // TRDC wallet, where users see, spend and withdraw it.

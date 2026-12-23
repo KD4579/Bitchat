@@ -121,6 +121,32 @@ if (defined('T_TRDC_REWARDS')) {
     }
 }
 
+// Community Pot (BC 2026-12-24): live daily / weekly / monthly ranking + past winners.
+// Shown when switched on; an admin can preview it with ?pot_preview=1 while it is off.
+$wo['lb_pot'] = null;
+if (function_exists('Bc_PotEnabled') && Bc_PotTablesReady()
+    && (Bc_PotEnabled() || (Wo_IsAdmin() && !empty($_GET['pot_preview'])))) {
+    $wo['lb_pot'] = array('preview' => !Bc_PotEnabled(), 'lock_days' => intval(Bc_PotCfg('pot_prize_lock_days')));
+    foreach (array('daily', 'weekly', 'monthly') as $bcT) {
+        $bcLive = Bc_ContestLive($bcT);
+        foreach ($bcLive['ranked'] as &$bcRow) {
+            $bcRow['user'] = Wo_UserData($bcRow['user_id']);
+        }
+        unset($bcRow);
+        $bcPast = array();
+        foreach (Bc_ContestPast($bcT, 1) as $bcKey => $bcList) {
+            foreach ($bcList as $bcX) {
+                $bcX['user'] = Wo_UserData($bcX['user_id']);
+                $bcPast[] = $bcX;
+            }
+            $wo['lb_pot'][$bcT . '_past_key'] = $bcKey;
+        }
+        $bcLive['past'] = $bcPast;
+        $bcLive['me'] = null;
+        $wo['lb_pot'][$bcT] = $bcLive;
+    }
+}
+
 // Tradex24 referral link for logged-in user
 $wo['tradex24_referral_url'] = 'https://tradex24.exchange/register?ref=bitchat&uid=' . intval($wo['user']['user_id'])
     . '&utm_source=bitchat&utm_medium=leaderboard&utm_campaign=ecosystem_referral';

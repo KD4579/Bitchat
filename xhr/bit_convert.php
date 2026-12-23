@@ -31,7 +31,7 @@ if ($f == 'bit_convert') {
     }
 
     if ($action === 'convert') {
-        $r = Bc_BitConvertExecute($userId, $amount, floatval($_POST['rate'] ?? 0));
+        $r = Bc_BitConvertExecute($userId, $amount, floatval($_POST['rate'] ?? 0), isset($_POST['fee']) ? $_POST['fee'] : null);
         if (empty($r['ok'])) {
             echo json_encode(array('status' => 400, 'message' => $r['message']));
             exit();

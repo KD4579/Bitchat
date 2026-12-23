@@ -35,12 +35,15 @@ if (!empty($_POST['type']) && in_array($_POST['type'], $required_fields)) {
         } else if ($wallet < $amount) {
             $error_code    = 6;
             $error_message = 'The amount exceded your current wallet!';
+        } else if (($bcLocked = (function_exists('Bc_PrizeLocked') ? Bc_PrizeLocked($wo['user']['user_id']) : 0)) > 0 && $wallet - $bcLocked < $amount) {
+            $error_code    = 6;
+            $error_message = Bc_PrizeLockMessage(Bc_PrizeLockInfo($wo['user']['user_id'], $wallet));
         } else {
             $safe_amount    = floatval($amount);
             $safe_sender_id = intval($wo['user']['user_id']);
             $safe_recv_id   = intval($user_id);
             // SECURITY: atomic deduct prevents race condition / double-spend
-            $deduct = mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET wallet = wallet - {$safe_amount} WHERE user_id = {$safe_sender_id} AND wallet >= {$safe_amount}");
+            $deduct = mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET wallet = wallet - {$safe_amount} WHERE user_id = {$safe_sender_id} AND wallet >= {$safe_amount} + " . sprintf('%.8F', floatval($bcLocked ?? 0)));
             if (!$deduct || mysqli_affected_rows($sqlConnect) == 0) {
                 $error_code    = 6;
                 $error_message = 'Insufficient wallet balance.';
