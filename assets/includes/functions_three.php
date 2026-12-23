@@ -46,7 +46,6 @@ function Wo_RegisterPoint($post_id, $type, $action = '+', $user_id = 0) {
         ));
     }
     $points               = 0;
-    $dollar_to_point_cost = $wo['config']['dollar_to_point_cost'];
     switch ($type) {
         case "comments":
             $query_comments     = "SELECT `id` FROM `" . T_COMMENTS . "` WHERE `post_id` = " . $post_id . " AND `user_id` = " . $user_id;
@@ -93,36 +92,27 @@ function Wo_RegisterPoint($post_id, $type, $action = '+', $user_id = 0) {
     if ($points == 0) {
         return false;
     }
-    $wallet         = ($dollar_to_point_cost > 0) ? ($points / $dollar_to_point_cost) : 0;
-    $user_data      = Wo_UserData($user_id);
-    $converted_points  = 0;
-    $points_amount  = 0;
-    $wallet_amount  = 0;
-    $balance_amount = 0;
-    $daily_points   = 0;
-    if ($action == '+') {
-        $converted_points  = ($user_data['converted_points'] + $points);
-        $points_amount  = ($user_data['points'] + $points);
-        $daily_points   = ($user_data['daily_points'] + $points);
-        $wallet_amount  = max(($user_data['wallet'] + $wallet), 0);
-        $balance_amount = max(($user_data['balance'] + $wallet), 0);
+    // BC 2026-12-23: earn in BIT, spend in TRDC. Points go to the BIT balance only; members
+    // turn BIT into TRDC with the Convert button (Bc_BitConvertExecute). Nothing is added to
+    // the TRDC wallet here any more. Changed in SQL so concurrent actions are not overwritten.
+    $user_data = Wo_UserData($user_id);
+    if ($action != '+' && $action != '-') {
+        return false;
+    }
+    // delta > 0 adds BIT; delta < 0 (undo, or a negative setting such as dislikes) takes BIT back
+    $delta = ($action == '-') ? -floatval($points) : floatval($points);
+    if ($delta > 0) {
+        $daily_points = intval($user_data['daily_points']) + $delta;
         if ($wo["user"]["is_pro"] && $daily_points > $wo['config']['pro_day_limit']) {
             return false;
         } elseif ($wo["user"]["is_pro"] == 0 && $daily_points > $wo['config']['free_day_limit']) {
             return false;
         }
-    } else if ($action == '-') {
-        $converted_points  = ($user_data['converted_points'] - $points);
-        $points_amount  = ($user_data['points'] - $points);
-        $daily_points   = ($user_data['daily_points'] - $points);
-        $wallet_amount  = max(($user_data['wallet'] - $wallet), 0);
-        $balance_amount = max(($user_data['balance'] - $wallet), 0);
+        $query_one = "UPDATE " . T_USERS . " SET `points` = `points` + " . sprintf('%.2F', $delta) . ", `daily_points` = `daily_points` + " . intval($delta) . " WHERE `user_id` = {$user_id}";
+    } else {
+        $takeS     = sprintf('%.2F', -$delta);
+        $query_one = "UPDATE " . T_USERS . " SET `points` = IF(`points` > {$takeS}, `points` - {$takeS}, 0), `daily_points` = GREATEST(`daily_points` - " . intval(-$delta) . ", 0) WHERE `user_id` = {$user_id}";
     }
-    // BC 2026-12-18: earned BIT always lands in the TRDC wallet (`wallet`), the balance users
-    // see, spend and withdraw. It used to go to the hidden `balance` column when
-    // point_allow_withdrawal was on. Added in SQL so a concurrent tip or boost is not overwritten.
-    $wallet_delta = sprintf('%.8F', ($action == '-') ? -$wallet : $wallet);
-    $query_one = "UPDATE " . T_USERS . " SET `points` = '{$points_amount}',`daily_points` = '{$daily_points}', `wallet` = GREATEST(ROUND(CAST(`wallet` AS DECIMAL(30,8)) + {$wallet_delta}, 8), 0), `converted_points` = '{$converted_points}' WHERE `user_id` = {$user_id} ";
     $query = mysqli_query($sqlConnect, $query_one);
     if ($query) {
         cache($user_id, 'users', 'delete');
@@ -940,44 +930,19 @@ function Wo_UpdateBalance($user_id = 0, $balance = 0, $type = '+',$withdrawal = 
     $balance   = Wo_Secure($balance);
     $c_balance   = Wo_Secure($balance);
     if ($type == '+') {
-        // BC 2026-12-18: credits (referral rewards, sales) go to the TRDC wallet, like earned BIT.
-        $amt = sprintf('%.8F', floatval($c_balance));
-        $ok  = mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET `wallet` = ROUND(CAST(`wallet` AS DECIMAL(30,8)) + {$amt}, 8) WHERE `user_id` = " . intval($user_id));
-        cache($user_id, 'users', 'delete');
+        // BC 2026-12-23: every '+' caller is a referral commission (Pro bought by a referred
+        // member): an earning, so it is paid in BIT (earn in BIT, spend in TRDC).
+        $bit = Bc_RewardToBit(floatval($c_balance));
+        $ok  = Bc_CreditBIT(intval($user_id), $bit);
+        if ($ok && function_exists('Wo_LogReferralReward')) {
+            Wo_LogReferralReward(intval($user_id), $bit, 'referral_percent');
+        }
         return (bool) $ok;
     }
+    // '-': old `balance` withdrawals. BIT (points) is a separate balance now and is not touched.
     $user_data = Wo_UserData($user_id);
-    $converted_points = $user_data['converted_points'];
-    $points = $user_data['points'];
-    if ($type == '+') {
-        $balance = ($user_data['balance'] + $balance);
-    } else {
-        $balance = ($user_data['balance'] - $balance);
-        if (!empty($withdrawal)) {
-            if ($balance == 0 && $wo['config']['point_allow_withdrawal'] == 1) {
-                $wallet         = $user_data['points'] / $wo['config']['dollar_to_point_cost'];
-                if ($wallet >= $user_data['balance']) {
-                    $points = 0;
-                }
-                else{
-                    $points = $user_data['points'] - $user_data['converted_points'];
-                }
-            }
-            else if($balance > 0){
-                $c_points = $c_balance * $wo['config']['dollar_to_point_cost'];
-                if ($c_points >= $user_data['points']) {
-                    $converted_points = 0;
-                    $points = 0;
-                }
-                else{
-                    $converted_points = $user_data['converted_points'] - $c_points;
-                    $points = $user_data['points'] - $c_points;
-                }
-            }
-        } 
-    }
-    $query_one = "UPDATE " . T_USERS . " SET `balance` = '{$balance}' ,  `points` = '{$points}' ,  `converted_points` = '{$converted_points}' WHERE `user_id` = {$user_id} ";
-    $query     = mysqli_query($sqlConnect, $query_one);
+    $balance   = max(floatval($user_data['balance']) - floatval($balance), 0);
+    $query     = mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET `balance` = '" . sprintf('%.8F', $balance) . "' WHERE `user_id` = " . intval($user_id));
     if ($query) {
         cache($user_id, 'users', 'delete');
         return true;
@@ -8957,11 +8922,10 @@ function AddNewRef($ref_id, $user_id, $amount) {
     if (!empty($parents) && $amount > 0) {
         foreach ($parents as $key => $value) {
             $u_amount = ($amount / ($key + 1));
-            $db->where('user_id', $value)->update(T_USERS, array(
-                'wallet' => $db->inc($u_amount)
-            ));
-            cache($value, 'users', 'delete');
-            Wo_LogReferralReward($value, $u_amount, 'referral_percent', $user_id);
+            // BC 2026-12-23: earn in BIT, spend in TRDC
+            $u_bit = Bc_RewardToBit($u_amount);
+            Bc_CreditBIT($value, $u_bit);
+            Wo_LogReferralReward($value, $u_bit, 'referral_percent', $user_id);
         }
     }
 }

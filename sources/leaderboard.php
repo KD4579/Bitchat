@@ -76,7 +76,7 @@ $lb_real = "u.active = '1' AND u.admin = '0' AND u.banned = '0' AND u.src != 'Fa
 
 // Top TRDC Earners: by TRDC actually earned (rewards log), not by wallet balance.
 // (wallet is a varchar column, so ORDER BY wallet sorted 99 above 965.)
-$sql = "SELECT tr.user_id, SUM(tr.amount) AS earned
+$sql = "SELECT tr.user_id, " . Bc_EarnedBitSql('tr') . " AS earned
         FROM " . T_TRDC_REWARDS . " tr
         JOIN " . T_USERS . " u ON u.user_id = tr.user_id
         WHERE {$lb_real}
@@ -99,7 +99,7 @@ if ($q) {
 $wo['lb_top_earners_week'] = array();
 $week_start = time() - (7 * 86400);
 if (defined('T_TRDC_REWARDS')) {
-    $sql = "SELECT tr.user_id, SUM(tr.amount) AS earned_week
+    $sql = "SELECT tr.user_id, " . Bc_EarnedBitSql('tr') . " AS earned_week
             FROM " . T_TRDC_REWARDS . " tr
             JOIN " . T_USERS . " u ON u.user_id = tr.user_id
             WHERE tr.created_at >= {$week_start}

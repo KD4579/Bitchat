@@ -7355,12 +7355,13 @@ function affiliateRef($price)
             ));
             $ref_amount  = ($wo['config']['amount_percent_ref'] * $price) / 100;
             if ($wo['config']['affiliate_level'] < 2) {
-                mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET wallet = wallet + {$ref_amount} WHERE user_id = {$ref_user_id}");
-                cache($ref_user_id, 'users', 'delete');
-                Wo_LogReferralReward($ref_user_id, $ref_amount, 'referral_percent', $wo['user']['user_id']);
+                // BC 2026-12-23: earn in BIT, spend in TRDC
+                $ref_bit = Bc_RewardToBit($ref_amount);
+                Bc_CreditBIT($ref_user_id, $ref_bit);
+                Wo_LogReferralReward($ref_user_id, $ref_bit, 'referral_percent', $wo['user']['user_id']);
                 if (function_exists('Wo_RegisterNotification')) {
                     $pct = $wo['config']['amount_percent_ref'];
-                    Wo_RegisterNotification(array('recipient_id' => $ref_user_id, 'type' => 'remaining', 'text' => "You earned " . number_format($ref_amount, 4) . " TRDC ({$pct}% referral reward)!", 'url' => 'index.php?link1=wallet'));
+                    Wo_RegisterNotification(array('recipient_id' => $ref_user_id, 'type' => 'remaining', 'text' => "You earned " . Bc_FormatBit($ref_bit) . " BIT ({$pct}% referral reward)!", 'url' => 'index.php?link1=wallet'));
                 }
             }
             if (is_numeric($wo['config']['affiliate_level']) && $wo['config']['affiliate_level'] > 1) {
@@ -7376,11 +7377,12 @@ function affiliateRef($price)
             ));
             if ($wo['config']['affiliate_level'] < 2) {
                 $ref_fixed = floatval($wo['config']['amount_ref']);
-                mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET wallet = wallet + {$ref_fixed} WHERE user_id = {$ref_user_id}");
-                cache($ref_user_id, 'users', 'delete');
-                Wo_LogReferralReward($ref_user_id, $ref_fixed, 'referral_fixed', $wo['user']['user_id']);
+                // BC 2026-12-23: earn in BIT, spend in TRDC
+                $ref_bit = Bc_RewardToBit($ref_fixed);
+                Bc_CreditBIT($ref_user_id, $ref_bit);
+                Wo_LogReferralReward($ref_user_id, $ref_bit, 'referral_fixed', $wo['user']['user_id']);
                 if (function_exists('Wo_RegisterNotification')) {
-                    Wo_RegisterNotification(array('recipient_id' => $ref_user_id, 'type' => 'remaining', 'text' => "You earned " . number_format($ref_fixed, 4) . " TRDC from a referral!", 'url' => 'index.php?link1=wallet'));
+                    Wo_RegisterNotification(array('recipient_id' => $ref_user_id, 'type' => 'remaining', 'text' => "You earned " . Bc_FormatBit($ref_bit) . " BIT from a referral!", 'url' => 'index.php?link1=wallet'));
                 }
             }
             if (is_numeric($wo['config']['affiliate_level']) && $wo['config']['affiliate_level'] > 1) {
@@ -7393,6 +7395,7 @@ function affiliateRef($price)
 
 /**
  * Log referral reward to TRDC rewards table for tracking history.
+ * BC 2026-12-23: referral rewards are paid in BIT; $amount is BIT.
  */
 function Wo_LogReferralReward($userId, $amount, $type, $referredUserId = 0) {
     global $sqlConnect;
@@ -7404,12 +7407,15 @@ function Wo_LogReferralReward($userId, $amount, $type, $referredUserId = 0) {
         if ($safeRefId > 0) $reason .= ' from user #' . $safeRefId;
         $reason = mysqli_real_escape_string($sqlConnect, $reason);
         $now = time();
-        mysqli_query($sqlConnect, "INSERT INTO " . T_TRDC_REWARDS . " (user_id, amount, reason, milestone_type, post_id, created_at) VALUES ({$safeUserId}, {$safeAmount}, '{$reason}', '{$type}', NULL, {$now})");
+        mysqli_query($sqlConnect, "INSERT INTO " . T_TRDC_REWARDS . " (user_id, amount, unit, reason, milestone_type, post_id, created_at) VALUES ({$safeUserId}, " . sprintf('%.2F', $safeAmount) . ", 'BIT', '{$reason}', '{$type}', NULL, {$now})");
     }
 }
 
 function updatePoints($price)
 {
+    // BC 2026-12-23: no longer used. It wrote the wallet from a cached value (double charge risk)
+    // and took BIT on TRDC spending; BIT is a separate balance now. Kept so old calls do nothing.
+    return false;
     global $wo, $sqlConnect, $db;
     $points = 0;
     if ($wo['config']['point_level_system'] == 1) {

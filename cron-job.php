@@ -137,7 +137,7 @@ foreach ($users as $key => $value) {
 	    	if ($bc_price > 0) {
 	    		$bc_p   = sprintf('%.8F', $bc_price);
 	    		$bc_pts = '';
-	    		if ($wo['config']['point_level_system'] == 1 && $wo['config']['point_allow_withdrawal'] == 0) {
+	    		if (false /* BC 2026-12-23: BIT is its own balance now; spending TRDC never takes BIT */ && $wo['config']['point_level_system'] == 1 && $wo['config']['point_allow_withdrawal'] == 0) {
 	    			$bc_pts = ', `points` = `points` - ' . floatval($bc_price * $wo['config']['dollar_to_point_cost']);
 	    		}
 	    		$bc_q = mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET `wallet` = ROUND(CAST(`wallet` AS DECIMAL(30,8)) - {$bc_p}, 8), `pro_time` = " . time() . "{$bc_pts} WHERE `user_id` = {$bc_uid} AND `is_pro` = '1' AND `pro_time` = {$bc_old} AND CAST(`wallet` AS DECIMAL(30,8)) >= {$bc_p}");

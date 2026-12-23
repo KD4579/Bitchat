@@ -126,7 +126,7 @@ if (!empty($_POST['type']) && in_array($_POST['type'], $required_fields)) {
                 // and paid the referrer each time). No money taken = no upgrade.
                 $bc_uid   = intval($wo['user']['user_id']);
                 $bc_price = sprintf('%.8F', floatval($price));
-                $bc_pts   = ($wo['config']['point_level_system'] == 1 && $wo['config']['point_allow_withdrawal'] == 0) ? ', points = points - ' . floatval($price * $wo['config']['dollar_to_point_cost']) : '';
+                $bc_pts   = (false /* BC 2026-12-23: BIT is its own balance now; spending TRDC never takes BIT */ && $wo['config']['point_level_system'] == 1 && $wo['config']['point_allow_withdrawal'] == 0) ? ', points = points - ' . floatval($price * $wo['config']['dollar_to_point_cost']) : '';
                 $bc_debit = mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET wallet = ROUND(CAST(wallet AS DECIMAL(30,8)) - {$bc_price}, 8){$bc_pts} WHERE user_id = {$bc_uid} AND CAST(wallet AS DECIMAL(30,8)) >= {$bc_price}");
                 if (!$bc_debit || mysqli_affected_rows($sqlConnect) !== 1) {
                     throw new Exception("please top up your wallet");

@@ -4,7 +4,7 @@
  * row with content_type = 'promo'. Called through bc_run_single_bot() from cron.
  *
  *   morning  03:30 UTC (09:00 IST)  new banner every day + "We're back at bitchat.social" caption
- *   reward   09:30 UTC (15:00 IST)  one TRDC reward activity per day (live amounts) + reward card
+ *   reward   09:30 UTC (15:00 IST)  one BIT reward activity per day (live amounts) + reward card
  *   evening  14:30 UTC (20:00 IST)  alternates Engage-to-Earn vs other social media / TRDC exchange
  *
  * Content lives in the bot's content_file (assets/bot_content/bitchat_promo.json).
@@ -82,7 +82,8 @@ function pb_build($bot, $slot, $day) {
         }
         $copy = $c['rewards'][$rw['reward_key']] ?? null;
         $vars = array(
-            'AMOUNT' => pb_fmt_amount($rw['reward_amount']),
+            // BC 2026-12-23: rewards are paid in BIT (24 -> 2,400 BIT)
+            'AMOUNT' => pb_fmt_amount(function_exists('Bc_RewardToBit') ? Bc_RewardToBit($rw['reward_amount']) : $rw['reward_amount'] * 100),
             'MAX'    => intval($rw['max_per_day']),
         );
         if ($copy) {
@@ -90,7 +91,7 @@ function pb_build($bot, $slot, $day) {
             $cap = pb_pick($copy['captions'], intdiv($day, max(1, count($rewards))));
             $card = $copy['card'];
         } else {
-            $cap = "🪙 Earn {AMOUNT} TRDC on Bitchat: " . $rw['title'] . "\n\nEngage-to-Earn rewards you for being part of the community 👉 {SITE}\n\n#Bitchat #TRDC #EngageToEarn";
+            $cap = "🪙 Earn {AMOUNT} BIT on Bitchat: " . $rw['title'] . "\n\nEngage-to-Earn rewards you for being part of the community 👉 {SITE}\n\n#Bitchat #TRDC #EngageToEarn";
             $card = strtolower($rw['title']);
         }
         $per = intval($rw['max_per_day']) > 1 ? 'up to ' . intval($rw['max_per_day']) . '× a day' : (intval($rw['max_per_day']) == 1 ? 'one-time reward' : 'milestone bonus');
@@ -330,7 +331,7 @@ function pb_banner($o, $outRel = null) {
     $blocks = array();
     if ($o['kind'] === 'reward') {
         $blocks[] = array(array('ENGAGE TO EARN'), 24, $fSemi, $soft, null, 1.2, 0);
-        list($s, $l) = pb_fit('+' . $o['amount'] . ' TRDC', $fBlack, $boxW, 1, 116, 60);
+        list($s, $l) = pb_fit('+' . $o['amount'] . ' BIT', $fBlack, $boxW, 1, 116, 60);
         $blocks[] = array($l, $s, $fBlack, $white, $shadow, 1.08, 4);
         list($s, $l) = pb_fit(ucfirst($o['title']), $fSemi, $boxW - 60, 2, 40, 26);
         $blocks[] = array($l, $s, $fSemi, $white, $shadow, 1.25, 14);

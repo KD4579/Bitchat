@@ -83,10 +83,10 @@
         <?php endif; ?>
     </div>
 
-    <!-- Top TRDC Earners -->
+    <!-- Top Earners (BIT) -->
     <div class="bc-lb-panel" id="bc-lb-earners">
         <?php if (empty($wo['lb_top_earners'])): ?>
-            <div class="bc-lb-empty">No earners yet. Start earning TRDC!</div>
+            <div class="bc-lb-empty">No earners yet. Start earning BIT!</div>
         <?php else: ?>
             <?php foreach ($wo['lb_top_earners'] as $i => $item): ?>
             <div class="bc-lb-row">
@@ -109,8 +109,8 @@
                     </div>
                 </a>
                 <div class="bc-lb-metric">
-                    <span class="bc-lb-metric-val"><?php echo number_format($item['earned'], 2); ?></span>
-                    <span class="bc-lb-metric-label">TRDC earned</span>
+                    <span class="bc-lb-metric-val"><?php echo Bc_FormatBit($item['earned']); ?></span>
+                    <span class="bc-lb-metric-label">BIT earned</span>
                 </div>
             </div>
             <?php endforeach; ?>
@@ -139,8 +139,8 @@
                     </div>
                 </a>
                 <div class="bc-lb-metric">
-                    <span class="bc-lb-metric-val"><?php echo number_format($item['earned_week'], 2); ?></span>
-                    <span class="bc-lb-metric-label">TRDC this week</span>
+                    <span class="bc-lb-metric-val"><?php echo Bc_FormatBit($item['earned_week']); ?></span>
+                    <span class="bc-lb-metric-label">BIT this week</span>
                 </div>
             </div>
             <?php endforeach; ?>

@@ -136,12 +136,11 @@ function Wo_AwardTRDC($userId, $amount, $reason, $milestoneType, $postId = 0, $d
     $rewardsTable  = T_TRDC_REWARDS;
     $now           = time();
 
-    // BC 2026-12-18: reward amounts are set at the reference BIT rate; with the automatic rate on
-    // they follow the TRDC price so each reward keeps the same dollar value.
-    if (function_exists('Bc_ScaleReward')) {
-        $amount = Bc_ScaleReward($amount);
-    }
-    if ($userId <= 0 || $amount <= 0) return false;
+    // BC 2026-12-23: earn in BIT, spend in TRDC. Reward amounts are set in TRDC at the reference
+    // BIT rate; they are paid as BIT (24 -> 2,400 BIT) into the BIT balance. The member converts
+    // BIT to TRDC at the live rate, so the reward keeps its dollar value.
+    $bit = function_exists('Bc_RewardToBit') ? Bc_RewardToBit($amount) : round($amount * 100, 2);
+    if ($userId <= 0 || $bit <= 0) return false;
 
     // Ghost (auto-engagement) accounts never earn
     if (function_exists('Wo_GetGhostAccounts') && in_array($userId, Wo_GetGhostAccounts(), true)) {
@@ -160,26 +159,24 @@ function Wo_AwardTRDC($userId, $amount, $reason, $milestoneType, $postId = 0, $d
     // Insert reward record (unique constraint prevents duplicates)
     $postIdVal = $postId > 0 ? $postId : 'NULL';
     $hashVal   = preg_match('/^[a-f0-9]{32}$/', (string) $dedupHash) ? "'{$dedupHash}'" : 'NULL';
-    $sql = "INSERT IGNORE INTO {$rewardsTable} (user_id, amount, reason, milestone_type, post_id, created_at, dedup_hash)
-            VALUES ({$userId}, {$amount}, '{$reasonSafe}', '{$milestoneSafe}', {$postIdVal}, {$now}, {$hashVal})";
+    $bitS = sprintf('%.2F', $bit);
+    $sql = "INSERT IGNORE INTO {$rewardsTable} (user_id, amount, unit, reason, milestone_type, post_id, created_at, dedup_hash)
+            VALUES ({$userId}, {$bitS}, 'BIT', '{$reasonSafe}', '{$milestoneSafe}', {$postIdVal}, {$now}, {$hashVal})";
 
     $result = mysqli_query($sqlConnect, $sql);
     if (!$result || mysqli_affected_rows($sqlConnect) == 0) {
         return false; // Already rewarded or error
     }
 
-    // Update wallet balance
-    mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET wallet = ROUND(CAST(wallet AS DECIMAL(30,8)) + " . sprintf('%.8F', $amount) . ", 8) WHERE user_id = {$userId}");
-
-    // Clear user cache
-    cache($userId, 'users', 'delete');
+    // Add to the BIT balance (not the daily point limit)
+    Bc_CreditBIT($userId, $bit);
 
     // Send notification
     if (function_exists('Wo_RegisterNotification')) {
         Wo_RegisterNotification(array(
             'recipient_id' => $userId,
             'type'         => 'remaining', // reuse existing type for system messages
-            'text'         => "You earned {$amount} TRDC: {$reason}",
+            'text'         => "You earned " . Bc_FormatBit($bit) . " BIT: {$reason}",
             'url'          => 'index.php?link1=wallet'
         ));
     }

@@ -144,29 +144,42 @@ $safe_reward = floatval($reward_amount);
 $safe_note   = Wo_Secure('tradex24_ref:' . $idempotency_key, 0);
 $now         = time();
 
+// BC 2026-12-23: earn in BIT, spend in TRDC. The reward is set in TRDC at the reference
+// BIT rate (25 -> 2,500 BIT) and paid into the BIT balance; the member converts it to TRDC.
+$reward_bit = Bc_RewardToBit($safe_reward);
+$bit_sql    = sprintf('%.2F', $reward_bit);
+$tx24_reason = mysqli_real_escape_string($sqlConnect, 'Tradex24 referral');
+
 mysqli_begin_transaction($sqlConnect);
 try {
-    // Credit wallet
+    // Credit BIT balance
     $q1 = mysqli_query($sqlConnect,
-        "UPDATE " . T_USERS . " SET wallet = wallet + {$safe_reward} WHERE user_id = {$safe_uid}"
+        "UPDATE " . T_USERS . " SET points = points + {$bit_sql} WHERE user_id = {$safe_uid}"
     );
     if (!$q1 || mysqli_affected_rows($sqlConnect) == 0) {
-        throw new Exception('Failed to credit wallet');
+        throw new Exception('Failed to credit BIT');
     }
 
-    // Log to TRDC rewards table
+    // Log to the rewards table (it used a column that does not exist, so it never logged)
     if (defined('T_TRDC_REWARDS')) {
-        mysqli_query($sqlConnect,
+        $q2 = mysqli_query($sqlConnect,
             "INSERT INTO " . T_TRDC_REWARDS .
-            " (user_id, amount, reward_key, created_at) VALUES ({$safe_uid}, {$safe_reward}, 'tradex24_referral', {$now})"
+            " (user_id, amount, unit, reason, milestone_type, post_id, created_at) VALUES ({$safe_uid}, {$bit_sql}, 'BIT', '{$tx24_reason}', 'tradex24_referral', NULL, {$now})"
         );
+        if (!$q2) {
+            throw new Exception('Failed to log reward');
+        }
     }
 
-    // Log to payment transactions (also serves as idempotency record)
-    mysqli_query($sqlConnect,
+    // Log to payment transactions (also serves as idempotency record). Amount 0: this table is
+    // TRDC money; the BIT amount is in the rewards table above.
+    $q3 = mysqli_query($sqlConnect,
         "INSERT INTO " . T_PAYMENT_TRANSACTIONS .
-        " (userid, kind, amount, notes) VALUES ({$safe_uid}, 'TRADEX24_REFERRAL', {$safe_reward}, '{$safe_note}')"
+        " (userid, kind, amount, notes) VALUES ({$safe_uid}, 'TRADEX24_REFERRAL', 0, '{$safe_note}')"
     );
+    if (!$q3) {
+        throw new Exception('Failed to log transaction');
+    }
 
     mysqli_commit($sqlConnect);
 } catch (Exception $e) {
@@ -183,9 +196,9 @@ if (function_exists('Wo_RegisterNotification')) {
         'recipient_id' => $safe_uid,
         'type'         => 'trdc_reward',
         'url'          => 'index.php?link1=wallet',
-        'text'         => 'You earned ' . number_format($safe_reward, 2) . ' TRDC! A friend you referred completed their first trade on Tradex24.',
+        'text'         => 'You earned ' . Bc_FormatBit($reward_bit) . ' BIT! A friend you referred completed their first trade on Tradex24.',
         'type2'        => 'no_name',
     ]);
 }
 
-tx24_respond(true, 'Referral reward of ' . $safe_reward . ' TRDC credited to user ' . $safe_uid);
+tx24_respond(true, 'Referral reward of ' . Bc_FormatBit($reward_bit) . ' BIT credited to user ' . $safe_uid);

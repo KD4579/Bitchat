@@ -441,3 +441,165 @@ function Bc_BitRateCron() {
     }
     return 'rate ' . $cur . ' -> ' . $next['rate'];
 }
+
+// +------------------------------------------------------------------------+
+// | Earn in BIT, spend in TRDC (2026-12-23)
+// | Everything the site pays for activity (points, creator rewards, referrals) is BIT.
+// | Members turn BIT into TRDC with the Convert button (one way only), at the live
+// | BIT rate (dollar_to_point_cost = BIT per 1 TRDC). Spending is TRDC only.
+// +------------------------------------------------------------------------+
+
+/** BIT per 1 TRDC of a fixed reward amount (rewards are set in TRDC at the reference rate). */
+function Bc_BitRewardFactor() {
+    $c = Bc_BitRateConfig();
+    return $c['reference'] > 0 ? $c['reference'] : 100;
+}
+
+/** A fixed reward amount (TRDC at the reference rate) in BIT: 24 -> 2,400 BIT. */
+function Bc_RewardToBit($amount) {
+    return round(floatval($amount) * Bc_BitRewardFactor(), 2);
+}
+
+/** Format a BIT amount for people: 2400 -> "2,400", 12.5 -> "12.5". */
+function Bc_FormatBit($bit) {
+    $bit = floatval($bit);
+    return (abs($bit - round($bit)) < 0.005) ? number_format(round($bit)) : rtrim(rtrim(number_format($bit, 2), '0'), '.');
+}
+
+/**
+ * Add BIT to a member's BIT balance (points). Does not count towards the daily
+ * point limit (daily_points), which is only for likes/comments/posts points.
+ */
+function Bc_CreditBIT($userId, $bit) {
+    global $sqlConnect;
+    $userId = intval($userId);
+    $bit    = round(floatval($bit), 2);
+    if ($userId <= 0 || $bit <= 0) {
+        return false;
+    }
+    $ok = mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET `points` = `points` + " . sprintf('%.2F', $bit) . " WHERE `user_id` = {$userId}");
+    if ($ok && mysqli_affected_rows($sqlConnect) === 1) {
+        cache($userId, 'users', 'delete');
+        return true;
+    }
+    return false;
+}
+
+/** The member's BIT balance, read fresh from the database. */
+function Bc_BitBalance($userId) {
+    global $sqlConnect;
+    $q = mysqli_query($sqlConnect, "SELECT `points` FROM " . T_USERS . " WHERE `user_id` = " . intval($userId) . " LIMIT 1");
+    return ($q && ($r = mysqli_fetch_assoc($q))) ? floatval($r['points']) : 0;
+}
+
+function Bc_BitConvertConfig() {
+    global $wo;
+    return array(
+        'enabled' => (($wo['config']['bit_convert_enabled'] ?? '1') == '1'),
+        'min_bit' => max(1, floatval($wo['config']['bit_convert_min'] ?? 100)),
+        'rate'    => max(0, floatval($wo['config']['dollar_to_point_cost'] ?? 100)), // BIT per 1 TRDC
+    );
+}
+
+/** Price a BIT -> TRDC conversion. $bit = 'all' or a number. Nothing is changed. */
+function Bc_BitConvertQuote($userId, $bit) {
+    $cfg = Bc_BitConvertConfig();
+    if (!$cfg['enabled']) {
+        return array('ok' => false, 'message' => 'Converting BIT is switched off for now.');
+    }
+    if ($cfg['rate'] <= 0) {
+        return array('ok' => false, 'message' => 'The BIT rate is not set. Please try again later.');
+    }
+    $balance = floor(Bc_BitBalance($userId) * 100) / 100;
+    $bit     = ($bit === 'all') ? $balance : floor(floatval($bit) * 100) / 100;
+    if ($bit <= 0) {
+        return array('ok' => false, 'message' => 'Enter how much BIT to convert.');
+    }
+    if ($bit < $cfg['min_bit']) {
+        return array('ok' => false, 'message' => 'The smallest conversion is ' . Bc_FormatBit($cfg['min_bit']) . ' BIT.');
+    }
+    if ($bit > $balance + 1e-9) {
+        return array('ok' => false, 'message' => 'You have only ' . Bc_FormatBit($balance) . ' BIT.');
+    }
+    $trdc = floor(($bit / $cfg['rate']) * 10000) / 10000;
+    if ($trdc <= 0) {
+        return array('ok' => false, 'message' => 'Amount too small.');
+    }
+    return array('ok' => true, 'bit' => $bit, 'rate' => $cfg['rate'], 'trdc' => $trdc, 'balance' => $balance);
+}
+
+/**
+ * Carry out a BIT -> TRDC conversion in one DB transaction. The BIT balance must still
+ * cover it (a double tap converts once). $expectRate: the rate the member saw; if the
+ * daily rate changed in between, nothing happens and they are asked to look again.
+ */
+function Bc_BitConvertExecute($userId, $bit, $expectRate = 0) {
+    global $sqlConnect;
+    $userId = intval($userId);
+    $q = Bc_BitConvertQuote($userId, $bit);
+    if (empty($q['ok'])) {
+        return $q;
+    }
+    if ($expectRate > 0 && abs($expectRate - $q['rate']) > 1e-9) {
+        return array('ok' => false, 'message' => 'The BIT rate has just changed. Please check the new amount and try again.');
+    }
+    $bitS  = sprintf('%.2F', $q['bit']);
+    $trdcS = sprintf('%.8F', $q['trdc']);
+    $now   = time();
+    $info    = function_exists('Bc_GetTrdcPriceInfo') ? Bc_GetTrdcPriceInfo() : array();
+    $trdcUsd = (!empty($info['price']) && empty($info['stale'])) ? floatval($info['price']) : 0;
+    mysqli_begin_transaction($sqlConnect);
+    try {
+        $lock = mysqli_query($sqlConnect, "SELECT user_id FROM " . T_USERS . " WHERE user_id = {$userId} FOR UPDATE");
+        if (!$lock || mysqli_num_rows($lock) === 0) {
+            throw new Exception('Account not found.');
+        }
+        $q1 = mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET `points` = `points` - {$bitS}, `converted_points` = `converted_points` + {$bitS}, `wallet` = ROUND(CAST(`wallet` AS DECIMAL(30,8)) + {$trdcS}, 8) WHERE user_id = {$userId} AND `points` >= {$bitS}");
+        if (!$q1 || mysqli_affected_rows($sqlConnect) !== 1) {
+            throw new Exception('Your BIT balance is too low.');
+        }
+        $q2 = mysqli_query($sqlConnect, "INSERT INTO Wo_TRDC_Conversions (user_id, from_token, from_amount, token_usd, trdc_usd, usd_value, fee_percent, trdc_amount, created_at) VALUES ({$userId}, 'BIT', {$bitS}, " . sprintf('%.10F', $q['rate'] > 0 ? $trdcUsd / $q['rate'] : 0) . ", " . sprintf('%.12F', $trdcUsd) . ", " . sprintf('%.6F', $q['trdc'] * $trdcUsd) . ", 0, {$trdcS}, {$now})");
+        if (!$q2) {
+            throw new Exception('Could not record the conversion.');
+        }
+        $id   = mysqli_insert_id($sqlConnect);
+        $note = mysqli_real_escape_string($sqlConnect, "Converted " . Bc_FormatBit($q['bit']) . " BIT to {$trdcS} TRDC at " . $q['rate'] . " BIT/TRDC (#{$id})");
+        $q3 = mysqli_query($sqlConnect, "INSERT INTO " . T_PAYMENT_TRANSACTIONS . " (userid, kind, amount, notes) VALUES ({$userId}, 'CONVERT_BIT_TRDC', {$trdcS}, '{$note}')");
+        if (!$q3) {
+            throw new Exception('Could not record the conversion.');
+        }
+        mysqli_commit($sqlConnect);
+    } catch (Exception $e) {
+        mysqli_rollback($sqlConnect);
+        return array('ok' => false, 'message' => $e->getMessage());
+    }
+    cache($userId, 'users', 'delete');
+    return array('ok' => true, 'id' => $id, 'bit' => $q['bit'], 'trdc' => $q['trdc'], 'rate' => $q['rate'],
+        'message' => 'Converted ' . Bc_FormatBit($q['bit']) . ' BIT to ' . number_format($q['trdc'], 4) . ' TRDC.');
+}
+
+/**
+ * SQL for "total earned, in BIT" over Wo_TRDC_Rewards: new rows are BIT; rows from before
+ * 2026-12-23 were paid in TRDC and count at the reference rate (1 TRDC = 100 BIT).
+ * $alias: table alias, e.g. 'r'. Wrap in COALESCE(..., 0) yourself if needed.
+ */
+function Bc_EarnedBitSql($alias = '') {
+    $p = ($alias !== '') ? preg_replace('/[^a-z0-9_]/i', '', $alias) . '.' : '';
+    $f = sprintf('%.4F', Bc_BitRewardFactor());
+    return "SUM(IF({$p}`unit` = 'BIT', {$p}`amount`, {$p}`amount` * {$f}))";
+}
+
+/** "+2,400 BIT" or, for an old row, "+0.2400 TRDC". */
+function Bc_RewardRowAmount($row) {
+    if (($row['unit'] ?? 'TRDC') === 'BIT') {
+        return Bc_FormatBit($row['amount']) . ' BIT';
+    }
+    return number_format(floatval($row['amount']), 4) . ' TRDC';
+}
+
+/** Same as Bc_EarnedBitSql, but in TRDC at the reference rate (for Tradex24's ecosystem stats). */
+function Bc_EarnedTrdcSql($alias = '') {
+    $p = ($alias !== '') ? preg_replace('/[^a-z0-9_]/i', '', $alias) . '.' : '';
+    $f = sprintf('%.4F', Bc_BitRewardFactor());
+    return "SUM(IF({$p}`unit` = 'BIT', {$p}`amount` / {$f}, {$p}`amount`))";
+}

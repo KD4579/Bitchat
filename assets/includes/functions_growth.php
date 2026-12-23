@@ -113,7 +113,7 @@ function Wo_GetActionPrompt($user_id, $username = '') {
         return array(
             'type' => 'new_user',
             'title' => "Welcome to Bitchat, $first_name!",
-            'message' => "Share your first post and start earning TRDC tokens. The community is waiting!",
+            'message' => "Share your first post and start earning BIT. The community is waiting!",
             'cta_text' => "Create Your First Post",
             'cta_action' => "openComposer",
             'icon' => 'rocket'
@@ -126,7 +126,7 @@ function Wo_GetActionPrompt($user_id, $username = '') {
         return array(
             'type' => 'inactive',
             'title' => "Welcome back, $first_name!",
-            'message' => "It's been $days days since your last post. Your followers miss you! Share an update to earn TRDC.",
+            'message' => "It's been $days days since your last post. Your followers miss you! Share an update to earn BIT.",
             'cta_text' => "Post an Update",
             'cta_action' => "openComposer",
             'icon' => 'comeback'
@@ -139,7 +139,7 @@ function Wo_GetActionPrompt($user_id, $username = '') {
         if ($time_of_day < 12) {
             $market_msg = "Markets are opening. What's your play today?";
         } elseif ($time_of_day < 16) {
-            $market_msg = "Markets are moving. Share your analysis and earn TRDC.";
+            $market_msg = "Markets are moving. Share your analysis and earn BIT.";
         } else {
             $market_msg = "Evening session is live. Post your market insights.";
         }
@@ -193,9 +193,9 @@ function Wo_GetActionPrompt($user_id, $username = '') {
     // Default: General engagement prompt
     $time_of_day = date('H');
     if ($time_of_day < 12) {
-        $default_msg = "Start your day by sharing something valuable. Your TRDC rewards are waiting!";
+        $default_msg = "Start your day by sharing something valuable. Your BIT rewards are waiting!";
     } elseif ($time_of_day < 18) {
-        $default_msg = "Afternoon is the peak engagement time. Share your thoughts and earn TRDC!";
+        $default_msg = "Afternoon is the peak engagement time. Share your thoughts and earn BIT!";
     } else {
         $default_msg = "Evening creators are earning now. Post your content and join them!";
     }

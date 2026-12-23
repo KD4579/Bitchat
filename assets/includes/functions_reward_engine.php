@@ -199,9 +199,6 @@ function Wo_AwardAffiliateStaking($userId, $amount, $rewardKey) {
     global $sqlConnect, $wo;
 
     $userId = intval($userId);
-    if (function_exists('Bc_ScaleReward')) {
-        $amount = Bc_ScaleReward($amount); // same dollar value as the reward it comes from
-    }
     if ($userId <= 0 || $amount <= 0) return;
 
     // Get affiliate commission percentage from admin config (default 10%)
@@ -215,8 +212,8 @@ function Wo_AwardAffiliateStaking($userId, $amount, $rewardKey) {
     $referrerId = intval($row['referrer']);
     if ($referrerId <= 0 || $referrerId === $userId) return;
 
-    // Calculate affiliate commission
-    $commission = round($amount * ($affiliatePercent / 100), 4);
+    // Calculate affiliate commission, paid in BIT (BC 2026-12-23: earn in BIT, spend in TRDC)
+    $commission = round(Bc_RewardToBit($amount) * ($affiliatePercent / 100), 2);
     if ($commission <= 0) return;
 
     // Use a unique reason per reward instance to allow tracking
@@ -224,14 +221,12 @@ function Wo_AwardAffiliateStaking($userId, $amount, $rewardKey) {
     $now = time();
 
     // Insert into TRDC rewards (no unique constraint conflict since milestone_type + post_id combo is unique per event)
-    $sql = "INSERT INTO " . T_TRDC_REWARDS . " (user_id, amount, reason, milestone_type, post_id, created_at)
-            VALUES ({$referrerId}, {$commission}, '{$reasonSafe}', 'referral_staking', NULL, {$now})";
+    $sql = "INSERT INTO " . T_TRDC_REWARDS . " (user_id, amount, unit, reason, milestone_type, post_id, created_at)
+            VALUES ({$referrerId}, " . sprintf('%.2F', $commission) . ", 'BIT', '{$reasonSafe}', 'referral_staking', NULL, {$now})";
     $result = mysqli_query($sqlConnect, $sql);
 
     if ($result && mysqli_affected_rows($sqlConnect) > 0) {
-        // Update referrer's wallet
-        mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET wallet = ROUND(CAST(wallet AS DECIMAL(30,8)) + " . sprintf('%.8F', $commission) . ", 8) WHERE user_id = {$referrerId}");
-        cache($referrerId, 'users', 'delete');
+        Bc_CreditBIT($referrerId, $commission);
     }
 }
 
@@ -253,7 +248,8 @@ function Wo_QueueRewardToast($userId, $amount, $rewardKey, $config) {
     }
 
     $toast = array(
-        'amount'    => function_exists('Bc_ScaleReward') ? Bc_ScaleReward($amount) : floatval($amount),
+        'amount'    => function_exists('Bc_RewardToBit') ? Bc_RewardToBit($amount) : floatval($amount) * 100,
+        'unit'      => 'BIT',
         'type'      => $rewardKey,
         'title'     => $config['title'] ?? '',
         'punchline' => $config['punchline'] ?? '',

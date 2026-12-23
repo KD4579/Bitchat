@@ -575,6 +575,15 @@ function Wo_MaybeAwardWelcomeBack() {
         $bonus = floatval($row['bonus_trdc']);
         if ($bonus > 0 && $now <= intval($row['bonus_until']) && function_exists('Wo_AwardTRDC')) {
             $cid = intval($row['campaign_id']);
+            // BC 2026-12-23: paid as BIT. The email promised "N TRDC", so it is paid at today's
+            // live BIT rate: the BIT converts to exactly N TRDC. (Wo_AwardTRDC multiplies by the
+            // reference rate, so pass N x live / reference.)
+            if (function_exists('Bc_BitRateConfig')) {
+                $bcRc  = Bc_BitRateConfig();
+                if ($bcRc['reference'] > 0 && $bcRc['current'] > 0) {
+                    $bonus = $bonus * $bcRc['current'] / $bcRc['reference'];
+                }
+            }
             if (Wo_AwardTRDC($uid, $bonus, 'Welcome back to Bitchat!', 'welcome_back', $cid)) {
                 mysqli_query($sqlConnect, "UPDATE " . T_MAIL_QUEUE . " SET bonus_paid = 1 WHERE id = {$qid}");
             }

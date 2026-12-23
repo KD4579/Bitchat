@@ -2365,7 +2365,7 @@ function Wo_GetDynamicPlaceholder() {
     global $wo, $sqlConnect;
 
     $placeholders = array(
-        "Share your insight\u{2026} earn TRDC rewards.",
+        "Share your insight\u{2026} earn BIT rewards.",
         "What's moving the markets today?",
         "Got an idea, signal, or update? Share it.",
         "Post something valuable \u{2014} your audience is watching.",
@@ -2380,7 +2380,7 @@ function Wo_GetDynamicPlaceholder() {
     $contextual = array(
         'had_media' => "Now share your analysis or insight\u{2026}",
         'had_text'  => "Add a chart, image, or link to your next post.",
-        'new_user'  => "Welcome! Share your first insight and earn TRDC.",
+        'new_user'  => "Welcome! Share your first insight and earn BIT.",
     );
 
     if (empty($wo['user']['user_id'])) {

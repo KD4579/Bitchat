@@ -99,7 +99,7 @@ try {
     $week_start = time() - (7 * 86400);
     if (defined('T_TRDC_REWARDS')) {
         $r = mysqli_query($sqlConnect,
-            "SELECT COALESCE(SUM(amount), 0) AS total FROM " . T_TRDC_REWARDS .
+            "SELECT COALESCE(" . Bc_EarnedTrdcSql() . ", 0) AS total FROM " . T_TRDC_REWARDS .
             " WHERE created_at >= {$week_start}"
         );
         if ($r && $row = mysqli_fetch_assoc($r)) {
@@ -108,7 +108,7 @@ try {
 
         // TRDC distributed all time
         $r = mysqli_query($sqlConnect,
-            "SELECT COALESCE(SUM(amount), 0) AS total FROM " . T_TRDC_REWARDS
+            "SELECT COALESCE(" . Bc_EarnedTrdcSql() . ", 0) AS total FROM " . T_TRDC_REWARDS
         );
         if ($r && $row = mysqli_fetch_assoc($r)) {
             $stats['trdc_distributed_total'] = round(floatval($row['total']), 4);
@@ -116,7 +116,7 @@ try {
 
         // Top earner this week (opt-in: show_on_leaderboard = 1)
         $r = mysqli_query($sqlConnect,
-            "SELECT u.username, u.first_name, u.last_name, SUM(tr.amount) AS earned
+            "SELECT u.username, u.first_name, u.last_name, " . Bc_EarnedTrdcSql('tr') . " AS earned
              FROM " . T_TRDC_REWARDS . " tr
              JOIN " . T_USERS . " u ON u.user_id = tr.user_id
              WHERE tr.created_at >= {$week_start}

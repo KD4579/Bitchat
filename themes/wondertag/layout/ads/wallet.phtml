@@ -68,7 +68,7 @@
 				</svg>
 				<div>
 					<p class="bold" style="margin:0;">Earn & Rewards</p>
-					<p style="font-size:12px;color:#64748b;margin:2px 0 0;">Earn TRDC tokens by being active on Bitchat</p>
+					<p style="font-size:12px;color:#64748b;margin:2px 0 0;">Earn BIT by being active on Bitchat, then convert BIT to TRDC</p>
 				</div>
 			</div>
 
@@ -76,7 +76,7 @@
 				<!-- TRDC Balance Card -->
 				<div style="flex:1 1 220px; min-width:0; background:linear-gradient(135deg, #1a1a2e 0%, #16213e 100%); border-radius:12px; padding:24px; color:#fff;">
 					<p style="font-size:12px; color:#94a3b8; margin:0 0 6px;">Your TRDC Balance</p>
-					<h3 style="font-size:28px; font-weight:700; margin:0; color:#fcd535;"><?php echo number_format($wo['setting']['balance'], 4); ?></h3>
+					<h3 style="font-size:28px; font-weight:700; margin:0; color:#fcd535;"><span class="bc-trdc-balance-num"><?php echo number_format($wo['setting']['balance'], 4); ?></span></h3>
 					<p style="font-size:12px;color:#94a3b8;margin:4px 0 0;">≈ <span id="trdc-wallet-usd" style="color:#e2e8f0;">—</span> USD &nbsp;<span id="trdc-wallet-price" style="color:#fcd535;font-size:11px;"></span> <span id="trdc-wallet-change" style="font-size:11px;"></span></p>
 					<script>
 					(function(){
@@ -111,14 +111,86 @@
 					</div>
 				</div>
 
-				<!-- Points Card -->
-				<div style="flex:1 1 220px; min-width:0; background:linear-gradient(135deg, #0f172a 0%, #1e293b 100%); border-radius:12px; padding:24px; color:#fff;">
-					<p style="font-size:12px; color:#94a3b8; margin:0 0 6px;"><?php echo $wo['lang']['points']; ?></p>
-					<h3 style="font-size:28px; font-weight:700; margin:0; color:#60a5fa;"><?php echo $wo['setting']['points']; ?></h3>
-					<p style="font-size:11px; color:#94a3b8; margin:8px 0 0;"><?php echo rtrim(rtrim(number_format(floatval($wo['config']['dollar_to_point_cost']), 2, '.', ','), '0'), '.') . ' BIT = 1 TRDC' . ((($wo['config']['bit_auto_rate'] ?? '0') == '1') ? ' (updates daily with the TRDC price)' : ''); ?></p>
-					<p style="font-size:11px; color:#94a3b8; margin:4px 0 0;">Earned BIT is added to your TRDC balance automatically.</p>
+				<!-- BIT Balance Card (BC 2026-12-23: earn in BIT, spend in TRDC) -->
+				<?php
+				$bcBitBal  = floatval($wo['user']['points'] ?? 0);
+				$bcBitRate = floatval($wo['config']['dollar_to_point_cost'] ?? 100);
+				$bcBitCfg  = function_exists('Bc_BitConvertConfig') ? Bc_BitConvertConfig() : array('enabled' => false, 'min_bit' => 100);
+				?>
+				<div id="bc-bit-card" style="flex:1 1 220px; min-width:0; background:linear-gradient(135deg, #0f172a 0%, #1e293b 100%); border-radius:12px; padding:24px; color:#fff;">
+					<p style="font-size:12px; color:#94a3b8; margin:0 0 6px;">Your BIT Balance</p>
+					<h3 style="font-size:28px; font-weight:700; margin:0; color:#60a5fa;"><span class="bc-bit-balance" data-bit="<?php echo $bcBitBal; ?>"><?php echo Bc_FormatBit($bcBitBal); ?></span> <small style="font-size:14px;color:#94a3b8;">BIT</small></h3>
+					<p style="font-size:12px;color:#94a3b8;margin:4px 0 0;">&asymp; <span id="bc-bit-trdc" style="color:#e2e8f0;"><?php echo $bcBitRate > 0 ? number_format($bcBitBal / $bcBitRate, 4) : '0'; ?></span> TRDC &nbsp;<span style="font-size:11px;"><?php echo Bc_FormatBit($bcBitRate) . ' BIT = 1 TRDC' . ((($wo['config']['bit_auto_rate'] ?? '0') == '1') ? ' (updates daily)' : ''); ?></span></p>
+					<p style="font-size:11px; color:#94a3b8; margin:8px 0 0;">You earn BIT for being active. Convert BIT to TRDC to spend, trade or withdraw.</p>
+					<?php if (!empty($bcBitCfg['enabled'])) { ?>
+					<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:12px;">
+						<input type="number" id="bc-bit-amount" min="0" step="1" placeholder="BIT amount" style="flex:1 1 110px;min-width:90px;border-radius:6px;border:1px solid #334155;background:#0b1220;color:#fff;padding:6px 10px;font-size:13px;">
+						<button type="button" id="bc-bit-all" style="border:1px solid #475569;background:transparent;color:#e2e8f0;border-radius:6px;padding:6px 10px;font-size:12px;">All</button>
+						<button type="button" id="bc-bit-convert" style="background:#fcd535;color:#1a1a2e;font-weight:700;border:none;border-radius:6px;padding:6px 14px;font-size:12px;">Convert to TRDC</button>
+					</div>
+					<p id="bc-bit-preview" style="font-size:12px;color:#86efac;margin:6px 0 0;min-height:16px;"></p>
+					<div id="bc-bit-msg" style="font-size:12px;margin-top:4px;"></div>
+					<script>
+					(function(){
+						var rate = <?php echo json_encode($bcBitRate); ?>, min = <?php echo json_encode(floatval($bcBitCfg['min_bit'])); ?>;
+						var url = '<?php echo $wo['config']['site_url']; ?>/requests.php?f=bit_convert', pageHash = '<?php echo Wo_CreateMainSession(); ?>';
+						function tok(){ return window.bcToken || $('.main_session').val() || pageHash; }
+						function bal(){ return parseFloat($('#bc-bit-card .bc-bit-balance').attr('data-bit')) || 0; }
+						function fmt(n, d){ return Number(n).toLocaleString('en-US', {maximumFractionDigits: d}); }
+						function esc(t){ return $('<div>').text(t).html(); }
+						function preview(){
+							var v = parseFloat($('#bc-bit-amount').val());
+							$('#bc-bit-preview').text(v > 0 && rate > 0 ? fmt(v, 2) + ' BIT = about ' + fmt(Math.floor(v / rate * 10000) / 10000, 4) + ' TRDC' : '');
+						}
+						$('#bc-bit-amount').on('input change', preview);
+						$('#bc-bit-all').on('click', function(){ $('#bc-bit-amount').val(Math.floor(bal() * 100) / 100); preview(); });
+						$('#bc-bit-convert').on('click', function(){
+							var btn = $(this), v = $('#bc-bit-amount').val();
+							$('#bc-bit-msg').html('');
+							if (!(parseFloat(v) > 0)) { v = 'all'; }
+							if (v !== 'all' && parseFloat(v) < min) { $('#bc-bit-msg').html('<span style="color:#fca5a5;">The smallest conversion is ' + fmt(min, 0) + ' BIT.</span>'); return; }
+							btn.prop('disabled', true);
+							$.post(url, {action: 'quote', amount: v, hash: tok()}, function(q){
+								if (!q || q.status !== 200) { btn.prop('disabled', false); $('#bc-bit-msg').html('<span style="color:#fca5a5;">' + esc(q && q.message ? q.message : 'Something went wrong.') + '</span>'); return; }
+								var x = q.quote;
+								if (!confirm('Convert ' + fmt(x.bit, 2) + ' BIT to ' + fmt(x.trdc, 4) + ' TRDC?\n\nRate: ' + fmt(x.rate, 2) + ' BIT = 1 TRDC.\nThis cannot be undone: TRDC cannot be turned back into BIT.')) { btn.prop('disabled', false); return; }
+								$.post(url, {action: 'convert', amount: x.bit, rate: x.rate, hash: tok()}, function(r){
+									btn.prop('disabled', false);
+									if (!r || r.status !== 200) { $('#bc-bit-msg').html('<span style="color:#fca5a5;">' + esc(r && r.message ? r.message : 'Something went wrong.') + '</span>'); return; }
+									$('#bc-bit-msg').html('<span style="color:#86efac;">' + esc(r.message) + '</span>');
+									var nb = parseFloat(r.balances.bit) || 0;
+									$('.bc-bit-balance[data-bit]').attr('data-bit', nb).text(fmt(nb, 2));
+									$('.bc-trdc-balance-num').text(fmt(parseFloat(r.balances.trdc) || 0, 4));
+									$('#bc-bit-trdc').text(fmt(rate > 0 ? nb / rate : 0, 4));
+									$('#bc-bit-amount').val(''); preview();
+									setTimeout(function(){ location.reload(); }, 1800);
+								}, 'json').fail(function(){ btn.prop('disabled', false); $('#bc-bit-msg').html('<span style="color:#fca5a5;">Network error. Please try again.</span>'); });
+							}, 'json').fail(function(){ btn.prop('disabled', false); $('#bc-bit-msg').html('<span style="color:#fca5a5;">Network error. Please try again.</span>'); });
+						});
+					})();
+					</script>
+					<?php } ?>
 				</div>
 			</div>
+
+			<?php
+			// One-time note for members whose BIT was already paid into TRDC before 2026-12-23
+			$bcOldBit = 0;
+			try {
+				$bcOb = mysqli_query($wo['sqlConnect'], "SELECT points FROM Wo_Users_points_bak_20261223 WHERE user_id = " . intval($wo['user']['user_id']) . " LIMIT 1");
+				if ($bcOb && ($bcObr = mysqli_fetch_assoc($bcOb))) { $bcOldBit = floatval($bcObr['points']); }
+			} catch (Throwable $e) { $bcOldBit = 0; }
+			if ($bcOldBit > 0 && time() < 1803340800) { // shown until 2027-02-23
+			?>
+			<div id="bc-bit-oldnote" style="display:none;background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:12px 16px;margin-bottom:16px;font-size:13px;color:#1e3a8a;position:relative;">
+				<button type="button" id="bc-bit-oldnote-x" aria-label="Close" style="position:absolute;top:6px;right:10px;background:none;border:none;font-size:18px;color:#64748b;">&times;</button>
+				<b>BIT and TRDC are now separate.</b> Your earlier <?php echo Bc_FormatBit($bcOldBit); ?> BIT was already added to your TRDC balance, so nothing was lost. From now on you earn BIT, and you turn it into TRDC with the <b>Convert to TRDC</b> button.
+			</div>
+			<script>
+			(function(){ try { if (!localStorage.getItem('bc_bit_note_seen')) { $('#bc-bit-oldnote').show(); } } catch (e) { $('#bc-bit-oldnote').show(); }
+			  $('#bc-bit-oldnote-x').on('click', function(){ $('#bc-bit-oldnote').hide(); try { localStorage.setItem('bc_bit_note_seen', '1'); } catch (e) {} }); })();
+			</script>
+			<?php } ?>
 
 			<!-- Earn Methods -->
 			<div style="background:#f8fafc; border-radius:10px; padding:18px 22px; margin-bottom:16px;">

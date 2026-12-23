@@ -3,7 +3,7 @@
 $_ref_cfg        = function_exists('Wo_GetRewardConfig') ? Wo_GetRewardConfig('referral_signup') : false;
 $_ref_signup     = ($_ref_cfg && !empty($_ref_cfg['enabled'])) ? floatval($_ref_cfg['reward_amount']) : 0;
 if (function_exists('Bc_ScaleReward')) { $_ref_signup = Bc_ScaleReward($_ref_signup); } // follows the auto BIT rate
-$_ref_signup_txt = rtrim(rtrim(number_format($_ref_signup, 2), '0'), '.');
+$_ref_signup_txt = Bc_FormatBit(Bc_RewardToBit($_ref_signup)); // BC 2026-12-23: paid in BIT
 $_ref_max_day    = $_ref_cfg ? intval($_ref_cfg['max_per_day']) : 0;
 ?>
 <h2 class="tag_page_title"><?php if ($wo['page'] == 'setting') { ?><button type="button" class="btn setting_navigation" onclick="$('.tag_sett_sidebar').fadeIn(50);$('#tag_sett_right_prt').fadeOut(50);"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24"><path d="M20,11V13H8L13.5,18.5L12.08,19.92L4.16,12L12.08,4.08L13.5,5.5L8,11H20Z" fill="currentColor"></path></svg></button> <?php } ?><?php echo $wo['lang']['my_affiliates']; ?></h2>
@@ -13,7 +13,7 @@ $_ref_max_day    = $_ref_cfg ? intval($_ref_cfg['max_per_day']) : 0;
 			<h1><?php echo $wo['lang']['invite_your_frineds_home'];?>.<br><?php echo $wo['lang']['get_credits'];?></h1>
 			<h4>
 			<?php if ($_ref_signup > 0) { ?>
-				Earn <?php echo $_ref_signup_txt; ?> TRDC for every friend who joins with your link.
+				Earn <?php echo $_ref_signup_txt; ?> BIT for every friend who joins with your link.
 			<?php } ?>
 			</h4>
 		</div>
@@ -26,14 +26,14 @@ $_ref_max_day    = $_ref_cfg ? intval($_ref_cfg['max_per_day']) : 0;
 	<?php
 	// Query actual referral earnings from TRDC rewards log
 	$_ref_total_earned = 0;
-	$_ref_earned_q = @mysqli_query($wo['sqlConnect'], "SELECT COALESCE(SUM(amount), 0) AS total FROM " . T_TRDC_REWARDS . " WHERE user_id = " . intval($wo['setting']['user_id']) . " AND milestone_type IN ('referral_fixed','referral_percent','referral_signup','referral_staking')");
+	$_ref_earned_q = @mysqli_query($wo['sqlConnect'], "SELECT COALESCE(" . Bc_EarnedBitSql() . ", 0) AS total FROM " . T_TRDC_REWARDS . " WHERE user_id = " . intval($wo['setting']['user_id']) . " AND milestone_type IN ('tradex24_referral','referral_fixed','referral_percent','referral_signup','referral_staking')");
 	if ($_ref_earned_q && ($_ref_row = mysqli_fetch_assoc($_ref_earned_q))) {
 		$_ref_total_earned = floatval($_ref_row['total']);
 	}
 	$_ref_is_percent = ($wo['config']['amount_percent_ref'] > 0);
 	// Query staking commission earned separately
 	$_ref_staking_earned = 0;
-	$_ref_staking_q = @mysqli_query($wo['sqlConnect'], "SELECT COALESCE(SUM(amount), 0) AS total FROM " . T_TRDC_REWARDS . " WHERE user_id = " . intval($wo['setting']['user_id']) . " AND milestone_type = 'referral_staking'");
+	$_ref_staking_q = @mysqli_query($wo['sqlConnect'], "SELECT COALESCE(" . Bc_EarnedBitSql() . ", 0) AS total FROM " . T_TRDC_REWARDS . " WHERE user_id = " . intval($wo['setting']['user_id']) . " AND milestone_type = 'referral_staking'");
 	if ($_ref_staking_q && ($_stk_row = mysqli_fetch_assoc($_ref_staking_q))) {
 		$_ref_staking_earned = floatval($_stk_row['total']);
 	}
@@ -48,15 +48,15 @@ $_ref_max_day    = $_ref_cfg ? intval($_ref_cfg['max_per_day']) : 0;
 				<?php echo $_ref_signup_txt; ?>
 			</div>
 			<div style="font-size:13px;color:var(--bc-text-secondary,#666);margin-top:4px;">
-				TRDC Per Invite
+				BIT Per Invite
 			</div>
 		</div>
 		<div style="flex:1;min-width:140px;background:var(--bc-card-bg,#f8f9fa);border-radius:12px;padding:18px;text-align:center;">
-			<div style="font-size:28px;font-weight:700;color:#f5a623;"><?php echo ($_ref_total_earned >= 1) ? number_format($_ref_total_earned, 2) : number_format($_ref_total_earned, 4); ?></div>
-			<div style="font-size:13px;color:var(--bc-text-secondary,#666);margin-top:4px;">Total TRDC Earned</div>
+			<div style="font-size:28px;font-weight:700;color:#f5a623;"><?php echo Bc_FormatBit($_ref_total_earned); ?></div>
+			<div style="font-size:13px;color:var(--bc-text-secondary,#666);margin-top:4px;">Total BIT Earned</div>
 		</div>
 		<div style="flex:1;min-width:140px;background:linear-gradient(135deg,#1a1a2e,#16213e);border-radius:12px;padding:18px;text-align:center;">
-			<div style="font-size:28px;font-weight:700;color:#fcd535;"><?php echo ($_ref_staking_earned >= 1) ? number_format($_ref_staking_earned, 2) : number_format($_ref_staking_earned, 4); ?></div>
+			<div style="font-size:28px;font-weight:700;color:#fcd535;"><?php echo Bc_FormatBit($_ref_staking_earned); ?></div>
 			<div style="font-size:13px;color:#94a3b8;margin-top:4px;">Staking Commission (10%)</div>
 		</div>
 	</div>
@@ -72,8 +72,8 @@ $_ref_max_day    = $_ref_cfg ? intval($_ref_cfg['max_per_day']) : 0;
 		<svg id="aff-hiw-arrow" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" style="transition:transform 0.3s;"><path fill="currentColor" d="M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z"/></svg>
 	</button>
 	<div id="aff-how-it-works-content" style="display:none;border:1px solid #e2e8f0;border-top:none;border-radius:0 0 10px 10px;padding:22px 26px;background:#fff;margin-top:-18px;margin-bottom:18px;">
-		<h4 style="margin-top:0;color:#1e293b;font-weight:600;">Earn TRDC by Inviting Friends to Bitchat</h4>
-		<p style="color:#64748b;line-height:1.7;">The Bitchat Affiliate Program rewards you for growing our community. Share your unique referral link and earn TRDC tokens when your invitees join and engage.</p>
+		<h4 style="margin-top:0;color:#1e293b;font-weight:600;">Earn BIT by Inviting Friends to Bitchat</h4>
+		<p style="color:#64748b;line-height:1.7;">The Bitchat Affiliate Program rewards you for growing our community. Share your unique referral link and earn BIT when your invitees join and engage. Convert BIT to TRDC on your wallet page.</p>
 		<div style="margin:15px 0;">
 			<h5 style="font-weight:600;color:#0073CE;">1. Share Your Link</h5>
 			<p style="color:#64748b;line-height:1.6;margin-left:10px;">Copy your personal referral link below and share it with friends via social media, messaging apps, or anywhere online. When someone clicks your link, a 30-day tracking cookie is set so you get credit even if they sign up later.</p>
@@ -85,7 +85,7 @@ $_ref_max_day    = $_ref_cfg ? intval($_ref_cfg['max_per_day']) : 0;
 		<div style="margin:15px 0;">
 			<h5 style="font-weight:600;color:#0073CE;">3. Earn Rewards</h5>
 			<p style="color:#64748b;line-height:1.6;margin-left:10px;">
-				You earn <strong><?php echo $_ref_signup_txt; ?> TRDC</strong> for each new user who signs up through your link<?php if ($_ref_max_day > 0) { ?>, for up to <?php echo $_ref_max_day; ?> friends a day<?php } ?>. Friends who sign up by email count once they confirm their email address. Rewards are added to your wallet automatically.
+				You earn <strong><?php echo $_ref_signup_txt; ?> BIT</strong> for each new user who signs up through your link<?php if ($_ref_max_day > 0) { ?>, for up to <?php echo $_ref_max_day; ?> friends a day<?php } ?>. Friends who sign up by email count once they confirm their email address. Rewards are added to your wallet automatically.
 				<?php if ($_ref_is_percent) { ?>
 					You also earn <strong><?php echo $wo['config']['amount_percent_ref']; ?>%</strong> when they buy a Pro package with their wallet.
 				<?php } ?>
@@ -93,7 +93,7 @@ $_ref_max_day    = $_ref_cfg ? intval($_ref_cfg['max_per_day']) : 0;
 		</div>
 		<div style="margin:15px 0;">
 			<h5 style="font-weight:600;color:#0073CE;">4. Staking Rewards (10% Commission)</h5>
-			<p style="color:#64748b;line-height:1.6;margin-left:10px;">Every time your referred users earn TRDC through activity rewards (posting, commenting, liking, daily login, etc.), you automatically receive <strong>10% of their reward</strong> as affiliate commission. For example, if your referral earns 50 TRDC for creating a post, you get 5 TRDC credited to your wallet instantly. This is passive income that grows as your referrals stay active!</p>
+			<p style="color:#64748b;line-height:1.6;margin-left:10px;">Every time your referred users earn BIT through activity rewards (posting, commenting, liking, daily login, etc.), you automatically receive <strong>10% of their reward</strong> as affiliate commission. For example, if your referral earns 2,400 BIT for creating a post, you get 240 BIT added to your BIT balance instantly. This is passive income that grows as your referrals stay active!</p>
 		</div>
 		<div style="margin:15px 0;">
 			<h5 style="font-weight:600;color:#0073CE;">5. Multi-Level Referrals</h5>

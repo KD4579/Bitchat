@@ -452,7 +452,7 @@
                                     echo !empty($rwUser['name']) ? htmlspecialchars($rwUser['name']) : 'User #' . $rw['user_id'];
                                     ?>
                                 </td>
-                                <td><strong><?php echo number_format($rw['amount'], 4); ?> TRDC</strong></td>
+                                <td><strong><?php echo Bc_RewardRowAmount($rw); ?></strong></td>
                                 <td><?php echo htmlspecialchars($rw['reason']); ?></td>
                                 <td><code><?php echo htmlspecialchars($rw['milestone_type']); ?></code></td>
                                 <td><?php echo $rw['post_id'] ? $rw['post_id'] : '—'; ?></td>
@@ -469,7 +469,7 @@
             $totalDistributed = 0;
             $totalRecipients = 0;
             if (isset($sqlConnect) && $sqlConnect) {
-                $statsQ = @mysqli_query($sqlConnect, "SELECT SUM(amount) as total_amount, COUNT(DISTINCT user_id) as total_users FROM {$rewardsTable}");
+                $statsQ = @mysqli_query($sqlConnect, "SELECT " . Bc_EarnedTrdcSql() . " as total_amount, COUNT(DISTINCT user_id) as total_users FROM {$rewardsTable}");
                 if ($statsQ) {
                     $statsRow = mysqli_fetch_assoc($statsQ);
                     $totalDistributed = floatval($statsRow['total_amount'] ?? 0);
@@ -482,7 +482,7 @@
                     <div class="panel panel-success">
                         <div class="panel-body text-center">
                             <h3><?php echo number_format($totalDistributed, 4); ?> TRDC</h3>
-                            <p>Total Distributed</p>
+                            <p>Total Distributed (TRDC value; paid as BIT since 23 Dec 2026)</p>
                         </div>
                     </div>
                 </div>

@@ -102,7 +102,7 @@ function Wo_BuildDigestForUser($userId, $sinceTime) {
 
     // TRDC earned this week
     if (defined('T_TRDC_REWARDS')) {
-        $q = mysqli_query($sqlConnect, "SELECT COALESCE(SUM(amount), 0) AS total FROM " . T_TRDC_REWARDS . " WHERE user_id = {$userId} AND created_at > {$sinceTime}");
+        $q = mysqli_query($sqlConnect, "SELECT COALESCE(" . Bc_EarnedBitSql() . ", 0) AS total FROM " . T_TRDC_REWARDS . " WHERE user_id = {$userId} AND created_at > {$sinceTime}");
         if ($q && ($r = mysqli_fetch_assoc($q))) {
             $digest['trdc_earned'] = floatval($r['total']);
         }
@@ -159,8 +159,8 @@ function Wo_BuildDigestEmailHtml($userName, $digest) {
         $stats .= '<div style="display:inline-block;text-align:center;padding:10px 20px;"><div style="font-size:24px;font-weight:700;color:#8b5cf6;">' . $digest['profile_views'] . '</div><div style="font-size:12px;color:#666;">Profile Views</div></div>';
     }
     if ($digest['trdc_earned'] > 0) {
-        $earned = ($digest['trdc_earned'] >= 1) ? number_format($digest['trdc_earned'], 2) : number_format($digest['trdc_earned'], 4);
-        $stats .= '<div style="display:inline-block;text-align:center;padding:10px 20px;"><div style="font-size:24px;font-weight:700;color:#ec4899;">' . $earned . '</div><div style="font-size:12px;color:#666;">TRDC Earned</div></div>';
+        $earned = Bc_FormatBit($digest['trdc_earned']);
+        $stats .= '<div style="display:inline-block;text-align:center;padding:10px 20px;"><div style="font-size:24px;font-weight:700;color:#ec4899;">' . $earned . '</div><div style="font-size:12px;color:#666;">BIT Earned</div></div>';
     }
 
     $trending = '';

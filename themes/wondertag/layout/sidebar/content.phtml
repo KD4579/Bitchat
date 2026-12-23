@@ -102,19 +102,20 @@ if (!empty($user_stories)) {
 	<?php
 	$_trdc_balance = 0;
 	if (!empty($wo['user']['user_id'])) {
-		// Sum all TRDC rewards earned by this user from the rewards log
-		$_trdc_q = @mysqli_query($wo['sqlConnect'], "SELECT COALESCE(SUM(amount), 0) AS total FROM " . T_TRDC_REWARDS . " WHERE user_id = " . intval($wo['user']['user_id']));
+		// Total earned from rewards, in BIT (BC 2026-12-23: old TRDC rows count at the reference rate)
+		$_trdc_q = @mysqli_query($wo['sqlConnect'], "SELECT COALESCE(" . Bc_EarnedBitSql() . ", 0) AS total FROM " . T_TRDC_REWARDS . " WHERE user_id = " . intval($wo['user']['user_id']));
 		if ($_trdc_q && ($_trdc_row = mysqli_fetch_assoc($_trdc_q))) {
 			$_trdc_balance = floatval($_trdc_row['total']);
 		}
 	}
 	?>
 	<div class="bc-trdc-sidebar-card mb-15">
-		<div class="bc-trdc-card-label">Your TRDC Earnings</div>
-		<div class="bc-trdc-card-amount"><?php echo ($_trdc_balance >= 1) ? number_format($_trdc_balance, 2) : number_format($_trdc_balance, 4); ?></div>
-		<div class="bc-trdc-card-unit">TRDC Tokens</div>
+		<?php $_bit_bal = floatval($wo['user']['points'] ?? 0); $_bit_rate = floatval($wo['config']['dollar_to_point_cost'] ?? 100); ?>
+		<div class="bc-trdc-card-label">Your BIT balance</div>
+		<div class="bc-trdc-card-amount"><span class="bc-bit-balance" data-bit="<?php echo $_bit_bal; ?>"><?php echo Bc_FormatBit($_bit_bal); ?></span></div>
+		<div class="bc-trdc-card-unit">BIT &asymp; <?php echo $_bit_rate > 0 ? number_format($_bit_bal / $_bit_rate, 2) : '0'; ?> TRDC &middot; earned in total: <?php echo Bc_FormatBit($_trdc_balance); ?> BIT</div>
 		<div style="display:flex; gap:8px; align-items:center; margin-top:8px;">
-			<a href="<?php echo Wo_SeoLink('index.php?link1=wallet'); ?>" class="bc-trdc-card-link" style="margin:0;">View Wallet &rarr;</a>
+			<a href="<?php echo Wo_SeoLink('index.php?link1=wallet'); ?>" class="bc-trdc-card-link" style="margin:0;">Convert to TRDC &rarr;</a>
 			<div class="dropdown" style="display:inline-block;">
 				<button class="btn btn-sm dropdown-toggle" type="button" data-toggle="dropdown" style="background:#fcd535; color:#1a1a2e; font-size:10px; font-weight:600; border:none; border-radius:5px; padding:4px 10px;">
 					Buy TRDC

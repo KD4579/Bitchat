@@ -41,8 +41,8 @@ if (function_exists('Wo_IsCreator') && Wo_IsCreator($wo['user'])) {
     if (function_exists('Wo_GetCreatorWeeklyEngagement')) {
         $wo['weekly_engagement'] = Wo_GetCreatorWeeklyEngagement($wo['user']['user_id']);
     }
-    // Total TRDC earned from rewards
-    $trdcSql = "SELECT COALESCE(SUM(amount), 0) AS total FROM " . T_TRDC_REWARDS . " WHERE user_id = " . intval($wo['user']['user_id']);
+    // Total earned from rewards, in BIT (old TRDC rows count at the reference rate)
+    $trdcSql = "SELECT COALESCE(" . Bc_EarnedBitSql() . ", 0) AS total FROM " . T_TRDC_REWARDS . " WHERE user_id = " . intval($wo['user']['user_id']);
     $trdcResult = mysqli_query($sqlConnect, $trdcSql);
     if ($trdcResult) {
         $trdcRow = mysqli_fetch_assoc($trdcResult);

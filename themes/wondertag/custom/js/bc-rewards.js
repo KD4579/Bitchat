@@ -129,7 +129,7 @@
             var toast = {
                 amount: amount,
                 type: type || 'general',
-                title: title || 'TRDC Earned',
+                title: title || 'BIT Earned',
                 punchline: punchline || '',
                 timestamp: Date.now()
             };
@@ -199,14 +199,13 @@
                 + '</svg>';
 
             // Format amount: show decimals only if needed
-            var amountStr = toast.amount % 1 === 0
-                ? toast.amount.toString()
-                : toast.amount.toFixed(2);
+            // BC 2026-12-23: rewards are paid in BIT (earn in BIT, spend in TRDC)
+            var amountStr = toast.amount.toLocaleString('en-US', { maximumFractionDigits: 2 });
 
             // Build toast HTML
             var html = '<div class="bc-reward-coin">' + coinSvg + '</div>'
                 + '<div class="bc-reward-body">'
-                + '<div class="bc-reward-amount">+' + amountStr + ' TRDC</div>';
+                + '<div class="bc-reward-amount">+' + amountStr + ' BIT</div>';
 
             if (toast.punchline) {
                 html += '<div class="bc-reward-punchline">' + this.escapeHtml(toast.punchline) + '</div>';
@@ -248,17 +247,19 @@
          * @param {number} amount - Amount to add
          */
         updateTRDCBalance: function(amount) {
-            var balanceEl = document.querySelector('.bc-trdc-balance');
-            if (balanceEl) {
-                var currentBalance = parseFloat(balanceEl.textContent) || 0;
+            // Every BIT figure on the page (<span class="bc-bit-balance" data-bit="2400">2,400</span>)
+            var els = document.querySelectorAll('.bc-bit-balance[data-bit]');
+            Array.prototype.forEach.call(els, function(balanceEl) {
+                var currentBalance = parseFloat(balanceEl.getAttribute('data-bit')) || 0;
                 var newBalance = currentBalance + amount;
-                balanceEl.textContent = newBalance.toFixed(2) + ' TRDC';
+                balanceEl.setAttribute('data-bit', newBalance);
+                balanceEl.textContent = newBalance.toLocaleString('en-US', { maximumFractionDigits: 2 });
 
                 balanceEl.classList.add('bc-balance-updated');
                 setTimeout(function() {
                     balanceEl.classList.remove('bc-balance-updated');
                 }, 600);
-            }
+            });
 
             document.dispatchEvent(new CustomEvent('bc:balance:updated', {
                 detail: { amount: amount }

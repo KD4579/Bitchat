@@ -29,7 +29,7 @@ if ($f == 'pay_using_wallet') {
             $safe_price  = sprintf('%.8F', $price);
             $safe_uid    = intval($wo['user']['user_id']);
             $points_dec  = '';
-            if ($wo['config']['point_level_system'] == 1 && $wo['config']['point_allow_withdrawal'] == 0) {
+            if (false /* BC 2026-12-23: BIT is its own balance now; spending TRDC never takes BIT */ && $wo['config']['point_level_system'] == 1 && $wo['config']['point_allow_withdrawal'] == 0) {
                 $points_dec = ', `points` = `points` - ' . floatval($price * $dollar_to_point_cost);
             }
             $query_one = mysqli_query($sqlConnect, "UPDATE " . T_USERS . " SET `wallet` = ROUND(CAST(`wallet` AS DECIMAL(30,8)) - {$safe_price}, 8){$points_dec} WHERE `user_id` = {$safe_uid} AND CAST(`wallet` AS DECIMAL(30,8)) >= {$safe_price}");
