@@ -686,7 +686,7 @@ function Bc_ContestWinnersImage($type, $period, $res, $names) {
         $row = $two ? $i % 5 : $i;
         $x = 70 + $col * 540;
         $y = 190 + $row * 78;
-        imagefilledrectangle($im, $x + 31, $y, $x + $colW - 31, $y + 62, $panel);
+        imagefilledrectangle($im, $x + 32, $y, $x + $colW - 32, $y + 62, $panel);
         imagefilledarc($im, $x + 31, $y + 31, 62, 63, 90, 270, $panel, IMG_ARC_PIE);
         imagefilledarc($im, $x + $colW - 31, $y + 31, 62, 63, 270, 90, $panel, IMG_ARC_PIE);
         $mc = isset($medal[$w['rank']]) ? $medal[$w['rank']] : array(255, 255, 255);
