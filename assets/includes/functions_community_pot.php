@@ -637,15 +637,15 @@ function Bc_ContestWinnersImage($type, $period, $res, $names) {
     }
     // Soft glows + gold confetti
     mt_srand(crc32($type . $period['key']));
-    for ($i = 0; $i < 7; $i++) {
-        $r = mt_rand(80, 260);
-        imagefilledellipse($im, mt_rand(-60, $W + 60), mt_rand(-60, $H + 60), $r * 2, $r * 2, imagecolorallocatealpha($im, 255, 255, 255, 116));
+    for ($i = 0; $i < 4; $i++) {
+        $r = mt_rand(80, 220);
+        imagefilledellipse($im, mt_rand(-60, $W + 60), mt_rand(-60, $H + 60), $r * 2, $r * 2, imagecolorallocatealpha($im, 255, 255, 255, 121));
     }
     $gold = array(array(255, 209, 102), array(255, 236, 160), array(255, 255, 255), array(255, 170, 60));
     for ($i = 0; $i < 60; $i++) {
         $x = mt_rand(0, $W);
         $y = mt_rand(0, $H);
-        if ($x > 60 && $x < 1140 && $y > 150 && $y < 600) {
+        if ($x > 40 && $x < 1160 && $y > 30 && $y < 610) {
             continue;
         }
         $c = $gold[mt_rand(0, 3)];
@@ -686,9 +686,9 @@ function Bc_ContestWinnersImage($type, $period, $res, $names) {
         $row = $two ? $i % 5 : $i;
         $x = 70 + $col * 540;
         $y = 190 + $row * 78;
-        imagefilledrectangle($im, $x + 30, $y, $x + $colW - 30, $y + 62, $panel);
-        imagefilledellipse($im, $x + 30, $y + 31, 62, 62, $panel);
-        imagefilledellipse($im, $x + $colW - 30, $y + 31, 62, 62, $panel);
+        imagefilledrectangle($im, $x + 31, $y, $x + $colW - 31, $y + 62, $panel);
+        imagefilledarc($im, $x + 31, $y + 31, 62, 63, 90, 270, $panel, IMG_ARC_PIE);
+        imagefilledarc($im, $x + $colW - 31, $y + 31, 62, 63, 270, 90, $panel, IMG_ARC_PIE);
         $mc = isset($medal[$w['rank']]) ? $medal[$w['rank']] : array(255, 255, 255);
         imagefilledellipse($im, $x + 31, $y + 31, 50, 50, imagecolorallocate($im, $mc[0], $mc[1], $mc[2]));
         $rk = (string) $w['rank'];
