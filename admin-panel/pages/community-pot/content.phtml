@@ -138,6 +138,7 @@ $uname = function ($id) { $u = Wo_UserData($id); return !empty($u['username']) ?
                     array('pot_prize_lock_days', 'Prize lock (days before withdraw/send)', ''),
                     array('pot_min_account_days', 'Winners: account at least (days)', ''),
                     array('pot_tips_percent', 'Share of each tip to the pot %', '0 = off'),
+                    array('pot_daily_topup', 'Automatic daily top-up (TRDC)', 'Added once a day from the treasury, split like any inflow. 0 = off'),
                     array('pot_exclude_user_ids', 'Never win (user ids, comma)', 'Admins never win anyway'),
                     array('pot_announce_posts', 'Announce winners in a post (1/0)', ''),
                     array('pot_announce_user_id', 'Post as user id', '1 = BITCHAT'),

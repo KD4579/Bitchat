@@ -6246,7 +6246,7 @@ if ($f == 'admin_setting' AND (Wo_IsAdmin() || Wo_IsModerator())) {
     // ---- Community Pot (BC 2026-12-24): settings and top-up. Full admins only. ----
     if ($s == 'save_community_pot' && Wo_CheckSession($hash_id) === true && Wo_IsAdmin()) {
         Bc_PotInstall();
-        $num = array('pot_split_daily', 'pot_split_weekly', 'pot_split_monthly', 'pot_prize_lock_days', 'pot_min_account_days', 'pot_tips_percent',
+        $num = array('pot_split_daily', 'pot_split_weekly', 'pot_split_monthly', 'pot_prize_lock_days', 'pot_min_account_days', 'pot_tips_percent', 'pot_daily_topup',
             'pot_announce_user_id', 'bit_budget_daily_trdc', 'bit_fee_min', 'bit_fee_max', 'bit_fee_full_at', 'bit_fee_streak_discount', 'bit_fee_streak_max',
             'bit_price_min_liquidity', 'bit_rate_min', 'bit_rate_max', 'dollar_to_point_cost', 'trdc_withdrawal_fee_percent');
         $flags = array('community_pot_enabled', 'bit_budget_enabled', 'pot_announce_posts');

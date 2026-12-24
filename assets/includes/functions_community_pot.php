@@ -25,6 +25,7 @@ function Bc_PotDefaults() {
         'pot_prize_lock_days'      => '30',
         'pot_min_account_days'     => '7',
         'pot_tips_percent'         => '0',
+        'pot_daily_topup'          => '0',
         'pot_exclude_user_ids'     => '1',
         'pot_announce_user_id'     => '1',
         'pot_announce_posts'       => '1',
@@ -598,6 +599,15 @@ function Bc_ContestCron() {
     Bc_PotInstall();
     $log = array();
     $log[] = 'fees +' . Bc_PotCollectWithdrawFees();
+    // Automatic daily top-up from the treasury (admin setting, 0 = off). Once per UTC day:
+    // the ledger key (auto_topup, day number) is unique, so cron running every 5 minutes adds it once.
+    $auto = floatval(Bc_PotCfg('pot_daily_topup'));
+    if ($auto > 0 && $auto <= 1000000) {
+        $day = intdiv(time(), 86400);
+        if (Bc_PotAdd('auto_topup', $auto, $day, 'Daily automatic top-up ' . gmdate('Y-m-d', $day * 86400))) {
+            $log[] = 'auto top-up +' . $auto;
+        }
+    }
     if (time() % 86400 < 300) {
         return implode(', ', $log) . ', waiting for 00:05 UTC';
     }
