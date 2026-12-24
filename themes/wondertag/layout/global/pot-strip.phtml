@@ -1,0 +1,63 @@
+<?php
+// Community Pot strip on the home feed for every logged-in member (BC 2026-12-24).
+if ($wo['loggedin'] !== true || !function_exists('Bc_PotPublicSummary')) return;
+$bcPs = Bc_PotPublicSummary();
+if (empty($bcPs)) return;
+$bcRank = 0;
+if (function_exists('Bc_ContestLive')) {
+    $bcLive = Bc_ContestLive('daily');
+    foreach ((array) $bcLive['ranked'] as $bcR) {
+        if (intval($bcR['user_id']) === intval($wo['user']['user_id'])) { $bcRank = intval($bcR['rank']); break; }
+    }
+}
+$bcLb = Wo_SeoLink('index.php?link1=leaderboard');
+$bcFmt = function ($n) { return $n >= 1000 ? number_format($n, 0) : rtrim(rtrim(number_format($n, 2), '0'), '.'); };
+?>
+<div class="bc-potstrip" id="bc-potstrip">
+	<div class="bc-potstrip-confetti" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+	<div class="bc-potstrip-head">
+		<span class="bc-potstrip-cup" aria-hidden="true">🏆</span>
+		<div class="bc-potstrip-ttl">
+			<b>Community Pot</b>
+			<span><?php echo $bcFmt($bcPs['total']); ?> TRDC to win &middot; daily top <?php echo intval($bcPs['daily_places']); ?>, weekly top <?php echo intval($bcPs['weekly_places']); ?>, monthly top <?php echo intval($bcPs['monthly_places']); ?></span>
+		</div>
+	</div>
+	<div class="bc-potstrip-pots">
+		<a href="<?php echo $bcLb; ?>" class="bc-potstrip-pot"><small>Today</small><b><?php echo $bcFmt($bcPs['daily']); ?></b><em class="bc-potstrip-count" data-end="<?php echo intval($bcPs['daily_end']); ?>">&nbsp;</em></a>
+		<a href="<?php echo $bcLb; ?>" class="bc-potstrip-pot"><small>This week</small><b><?php echo $bcFmt($bcPs['weekly']); ?></b><em>TRDC</em></a>
+		<a href="<?php echo $bcLb; ?>" class="bc-potstrip-pot"><small>This month</small><b><?php echo $bcFmt($bcPs['monthly']); ?></b><em>TRDC</em></a>
+	</div>
+	<div class="bc-potstrip-foot">
+		<span><?php if ($bcRank > 0 && $bcRank <= intval($bcPs['daily_places'])) { ?>You are <b>#<?php echo $bcRank; ?></b> today. Keep it up!<?php } elseif ($bcRank > 0) { ?>You are <b>#<?php echo $bcRank; ?></b> today. Top <?php echo intval($bcPs['daily_places']); ?> win.<?php } else { ?>Post something people love: real reactions, comments and shares raise your Score.<?php } ?></span>
+		<a href="<?php echo $bcLb; ?>" class="bc-potstrip-btn">See ranking</a>
+	</div>
+</div>
+<style>
+.bc-potstrip{position:relative;overflow:hidden;margin:0 0 14px;padding:14px 16px;border-radius:16px;color:#fff;background:linear-gradient(120deg,#1e1040 0%,#5b21b6 55%,#d63384 100%);box-shadow:0 6px 22px rgba(91,33,182,.28);}
+.bc-potstrip-confetti i{position:absolute;width:8px;height:8px;border-radius:50%;background:#ffd166;opacity:.55;animation:bcPotFloat 6s ease-in-out infinite;}
+.bc-potstrip-confetti i:nth-child(1){top:10%;left:62%;}
+.bc-potstrip-confetti i:nth-child(2){top:70%;left:92%;background:#fff;animation-delay:1s;}
+.bc-potstrip-confetti i:nth-child(3){top:18%;left:88%;width:5px;height:5px;animation-delay:2s;}
+.bc-potstrip-confetti i:nth-child(4){top:82%;left:48%;background:#ffecb3;animation-delay:.5s;}
+.bc-potstrip-confetti i:nth-child(5){top:40%;left:96%;width:6px;height:6px;animation-delay:3s;}
+.bc-potstrip-confetti i:nth-child(6){top:6%;left:36%;background:#fff;width:5px;height:5px;animation-delay:1.5s;}
+.bc-potstrip-confetti i:nth-child(7){top:88%;left:8%;animation-delay:2.5s;}
+.bc-potstrip-confetti i:nth-child(8){top:30%;left:75%;background:#ffaa3c;width:6px;height:6px;animation-delay:4s;}
+@keyframes bcPotFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+.bc-potstrip-head{display:flex;align-items:center;gap:12px;position:relative;}
+.bc-potstrip-cup{font-size:30px;line-height:1;filter:drop-shadow(0 2px 6px rgba(255,209,102,.6));}
+.bc-potstrip-ttl b{display:block;font-size:17px;letter-spacing:.2px;color:#ffd166;}
+.bc-potstrip-ttl span{font-size:12.5px;opacity:.9;}
+.bc-potstrip-pots{display:flex;gap:8px;margin:12px 0 10px;position:relative;}
+.bc-potstrip-pot{flex:1;min-width:0;text-align:center;padding:8px 4px;border-radius:12px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.18);color:#fff!important;text-decoration:none!important;}
+.bc-potstrip-pot small{display:block;font-size:11px;opacity:.85;text-transform:uppercase;letter-spacing:.4px;}
+.bc-potstrip-pot b{display:block;font-size:19px;color:#ffd166;line-height:1.3;}
+.bc-potstrip-pot em{display:block;font-style:normal;font-size:11px;opacity:.85;}
+.bc-potstrip-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12.5px;position:relative;}
+.bc-potstrip-foot b{color:#ffd166;}
+.bc-potstrip-btn{flex:0 0 auto;padding:7px 14px;border-radius:999px;background:#ffd166;color:#2a1650!important;font-weight:700;text-decoration:none!important;font-size:12.5px;}
+@media (max-width:480px){.bc-potstrip{border-radius:12px;margin:0 6px 12px;}.bc-potstrip-pot b{font-size:16px;}.bc-potstrip-foot{flex-direction:column;align-items:stretch;text-align:center;}}
+</style>
+<script>
+(function(){var els=document.querySelectorAll('#bc-potstrip .bc-potstrip-count');function t(){var n=Math.floor(Date.now()/1000);els.forEach(function(e){var s=Math.max(0,parseInt(e.getAttribute('data-end'),10)-n),h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;e.textContent=(h?h+'h ':'')+(m<10&&h?'0':'')+m+'m '+(x<10?'0':'')+x+'s';});}t();setInterval(t,1000);})();
+</script>

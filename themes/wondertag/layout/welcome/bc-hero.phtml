@@ -13,5 +13,21 @@
 			<li><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>Chat &amp; calls</li>
 			<li><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>Your community</li>
 		</ul>
+		<?php $bcPs = function_exists('Bc_PotPublicSummary') ? Bc_PotPublicSummary() : null; if (!empty($bcPs)) { $bcIsReg = (isset($wo['page']) && $wo['page'] === 'register'); ?>
+		<a class="bcx-pot" href="<?php echo $bcIsReg ? '#register' : Wo_SeoLink('index.php?link1=register'); ?>">
+			<span class="bcx-pot-cup" aria-hidden="true">🏆</span>
+			<span class="bcx-pot-txt">
+				<b>Community Pot: <?php echo number_format($bcPs['total'], 0); ?> TRDC up for grabs</b>
+				<span>Every day the top <?php echo intval($bcPs['daily_places']); ?> members win TRDC, every week the top <?php echo intval($bcPs['weekly_places']); ?>, every month the top <?php echo intval($bcPs['monthly_places']); ?>. Real people reacting to your posts is what counts. Grab the opportunity: join free and start today.</span>
+			</span>
+		</a>
+		<style>
+		.bcx-pot{display:flex;gap:12px;align-items:flex-start;margin:14px auto 0;max-width:560px;padding:11px 14px;border-radius:14px;text-align:left;color:#fff!important;text-decoration:none!important;background:linear-gradient(120deg,#1e1040,#5b21b6 60%,#d63384);box-shadow:0 4px 16px rgba(91,33,182,.3);border:1px solid rgba(255,209,102,.45);}
+		.bcx-pot-cup{font-size:26px;line-height:1.1;animation:bcxPotPulse 2.4s ease-in-out infinite;}
+		.bcx-pot-txt b{display:block;color:#ffd166;font-size:14.5px;margin-bottom:2px;}
+		.bcx-pot-txt span{display:block;font-size:12.5px;line-height:1.45;opacity:.93;}
+		@keyframes bcxPotPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}
+		</style>
+		<?php } ?>
 	</div>
 </section>

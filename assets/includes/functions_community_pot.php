@@ -581,13 +581,165 @@ function Bc_ContestAnnounce($type, $period, $res) {
         $name = !empty($u['username']) ? '@' . $u['username'] : ('member #' . $w['user_id']);
         $lines[] = '#' . $w['rank'] . ' ' . $name . ': ' . number_format($w['prize'], 2) . ' TRDC';
     }
+    $names = array();
+    foreach ($res['winners'] as $w) {
+        $u = function_exists('Wo_UserData') ? Wo_UserData($w['user_id']) : null;
+        $names[$w['user_id']] = !empty($u['username']) ? '@' . $u['username'] : ('member #' . $w['user_id']);
+    }
     $more = count($res['winners']) > 10 ? "\n…and " . (count($res['winners']) - 10) . ' more winners.' : '';
     $text = '🏆 Community Pot: ' . ucfirst($type) . ' winners, ' . $period['label'] . "\n\n"
         . implode("\n", $lines) . $more . "\n\n"
         . number_format($res['total'], 2) . ' TRDC shared by ' . count($res['winners']) . ' members. '
         . 'The pot is filled by withdrawal and conversion fees. Score comes from real people reacting, commenting and sharing, plus invites that stay. '
         . 'See the live ranking: ' . rtrim($GLOBALS['wo']['config']['site_url'] ?? '', '/') . '/leaderboard #CommunityPot';
-    return pb_insert_post($poster, $text, '');
+    $img = '';
+    try {
+        $img = Bc_ContestWinnersImage($type, $period, $res, $names);
+    } catch (Throwable $e) {
+        $img = '';
+    }
+    return pb_insert_post($poster, $text, $img ?: '');
+}
+
+/**
+ * 1200x675 JPEG "winners" card for the announcement post (GD, Poppins).
+ * Returns the relative upload path, or '' when GD/fonts are missing.
+ */
+function Bc_ContestWinnersImage($type, $period, $res, $names) {
+    if (!function_exists('imagettftext') || empty($res['winners'])) {
+        return '';
+    }
+    $root = dirname(__DIR__, 2);
+    $fB = $root . '/assets/fonts/poppins/Poppins-ExtraBold.ttf';
+    $fS = $root . '/assets/fonts/poppins/Poppins-SemiBold.ttf';
+    $fR = $root . '/assets/fonts/poppins/Poppins-Regular.ttf';
+    $fU = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf';
+    if (!is_file($fB) || !is_file($fS)) {
+        return '';
+    }
+    $W = 1200;
+    $H = 675;
+    $im = imagecreatetruecolor($W, $H);
+    imagealphablending($im, true);
+    imageantialias($im, true);
+    // Deep purple -> magenta diagonal gradient, per type a different accent end
+    $ends = array('daily' => array(214, 51, 132), 'weekly' => array(124, 58, 237), 'monthly' => array(234, 88, 12));
+    $a = array(30, 16, 64);
+    $b = isset($ends[$type]) ? $ends[$type] : $ends['daily'];
+    for ($y = 0; $y < $H; $y++) {
+        for ($x = 0; $x < $W; $x += 2) {
+            $t = min(1, max(0, ($x * 0.7 + $y * 0.9) / ($W * 0.7 + $H * 0.9)));
+            $t = $t * $t;
+            $c = ((int) ($a[0] + ($b[0] - $a[0]) * $t) << 16) | ((int) ($a[1] + ($b[1] - $a[1]) * $t) << 8) | (int) ($a[2] + ($b[2] - $a[2]) * $t);
+            imagesetpixel($im, $x, $y, $c);
+            imagesetpixel($im, $x + 1, $y, $c);
+        }
+    }
+    // Soft glows + gold confetti
+    mt_srand(crc32($type . $period['key']));
+    for ($i = 0; $i < 7; $i++) {
+        $r = mt_rand(80, 260);
+        imagefilledellipse($im, mt_rand(-60, $W + 60), mt_rand(-60, $H + 60), $r * 2, $r * 2, imagecolorallocatealpha($im, 255, 255, 255, 116));
+    }
+    $gold = array(array(255, 209, 102), array(255, 236, 160), array(255, 255, 255), array(255, 170, 60));
+    for ($i = 0; $i < 60; $i++) {
+        $x = mt_rand(0, $W);
+        $y = mt_rand(0, $H);
+        if ($x > 60 && $x < 1140 && $y > 150 && $y < 600) {
+            continue;
+        }
+        $c = $gold[mt_rand(0, 3)];
+        imagefilledellipse($im, $x, $y, mt_rand(6, 14), mt_rand(6, 14), imagecolorallocatealpha($im, $c[0], $c[1], $c[2], mt_rand(10, 50)));
+    }
+    $white = imagecolorallocate($im, 255, 255, 255);
+    $soft = imagecolorallocatealpha($im, 255, 255, 255, 30);
+    $goldC = imagecolorallocate($im, 255, 209, 102);
+    $dark = imagecolorallocate($im, 40, 22, 70);
+    $panel = imagecolorallocatealpha($im, 255, 255, 255, 105);
+    $tw = function ($s, $f, $t) { $bb = imagettfbbox($s, 0, $f, $t); return abs($bb[2] - $bb[0]); };
+    $fit = function ($s, $f, $t, $max) use ($tw) {
+        while ($s > 12 && $tw($s, $f, $t) > $max) { $s -= 2; }
+        return $s;
+    };
+    $titles = array('daily' => "Today's winners", 'weekly' => "This week's winners", 'monthly' => "This month's winners");
+    imagettftext($im, 20, 0, 70, 78, $goldC, $fS, 'BITCHAT  COMMUNITY POT');
+    $t = isset($titles[$type]) ? $titles[$type] : 'Winners';
+    imagettftext($im, $fit(44, $fB, $t, 700), 0, 68, 140, $white, $fB, $t);
+    $lab = $period['label'];
+    imagettftext($im, 20, 0, $W - 70 - $tw(20, $fS, $lab), 78, $soft, $fS, $lab);
+    // Total badge (top right)
+    $tot = number_format($res['total'], 2) . ' TRDC';
+    $ts = $fit(30, $fB, $tot, 330);
+    $bw = $tw($ts, $fB, $tot) + 56;
+    $bx = $W - 70 - $bw;
+    imagefilledrectangle($im, $bx + 24, 98, $bx + $bw - 24, 158, $goldC);
+    imagefilledellipse($im, $bx + 24, 128, 60, 60, $goldC);
+    imagefilledellipse($im, $bx + $bw - 24, 128, 60, 60, $goldC);
+    imagettftext($im, $ts, 0, $bx + 28, 128 + (int) ($ts * 0.5), $dark, $fB, $tot);
+    // Winner rows: up to 5 (two columns when more than 5: up to 10)
+    $list = array_slice($res['winners'], 0, 10);
+    $two = count($list) > 5;
+    $colW = $two ? 520 : 1060;
+    $medal = array(1 => array(255, 209, 102), 2 => array(220, 226, 235), 3 => array(230, 160, 100));
+    foreach ($list as $i => $w) {
+        $col = $two ? intdiv($i, 5) : 0;
+        $row = $two ? $i % 5 : $i;
+        $x = 70 + $col * 540;
+        $y = 190 + $row * 78;
+        imagefilledrectangle($im, $x + 30, $y, $x + $colW - 30, $y + 62, $panel);
+        imagefilledellipse($im, $x + 30, $y + 31, 62, 62, $panel);
+        imagefilledellipse($im, $x + $colW - 30, $y + 31, 62, 62, $panel);
+        $mc = isset($medal[$w['rank']]) ? $medal[$w['rank']] : array(255, 255, 255);
+        imagefilledellipse($im, $x + 31, $y + 31, 50, 50, imagecolorallocate($im, $mc[0], $mc[1], $mc[2]));
+        $rk = (string) $w['rank'];
+        imagettftext($im, 18, 0, $x + 31 - (int) ($tw(18, $fB, $rk) / 2), $y + 41, $dark, $fB, $rk);
+        $nm = isset($names[$w['user_id']]) ? $names[$w['user_id']] : ('member #' . $w['user_id']);
+        $nf = preg_match('/[^\x20-\x7E]/', $nm) && is_file($fU) ? $fU : $fS;
+        $pz = number_format($w['prize'], 2) . ' TRDC';
+        $pw = $tw(20, $fB, $pz);
+        $ns = $fit(22, $nf, $nm, $colW - 140 - $pw);
+        imagettftext($im, $ns, 0, $x + 72, $y + 41, $white, $nf, $nm);
+        imagettftext($im, 20, 0, $x + $colW - 24 - $pw, $y + 41, $goldC, $fB, $pz);
+    }
+    $foot = count($res['winners']) . ' members shared the pot  ·  Score = real people reacting, commenting & sharing  ·  bitchat.social/leaderboard';
+    imagettftext($im, $fit(17, $fR, $foot, 1060), 0, 70, $H - 38, $soft, is_file($fR) ? $fR : $fS, $foot);
+    $dir = 'upload/photos/' . gmdate('Y/m');
+    if (!is_dir($root . '/' . $dir)) {
+        @mkdir($root . '/' . $dir, 0755, true);
+    }
+    $rel = $dir . '/pot_' . $type . '_' . preg_replace('/[^0-9A-Za-z-]/', '', $period['key']) . '_' . bin2hex(random_bytes(4)) . '.jpg';
+    $ok = imagejpeg($im, $root . '/' . $rel, 90);
+    imagedestroy($im);
+    return $ok ? $rel : '';
+}
+
+/**
+ * Small public summary for the home strip and the login/sign-up card (cached 2 minutes).
+ * null when the pot is switched off.
+ */
+function Bc_PotPublicSummary() {
+    if (!Bc_PotEnabled() || !Bc_PotTablesReady()) {
+        return null;
+    }
+    $key = 'bc_pot_public';
+    if (class_exists('BitchatCache') && BitchatCache::isEnabled()) {
+        $c = BitchatCache::get($key);
+        if (is_string($c)) { $c = json_decode($c, true); }
+        if (is_array($c) && isset($c['total'])) { return $c; }
+    }
+    $bal = Bc_PotBalances();
+    $out = array('total' => 0, 'lock_days' => intval(Bc_PotCfg('pot_prize_lock_days')));
+    foreach (array('daily', 'weekly', 'monthly') as $t) {
+        $p = Bc_ContestPeriod($t, 'current');
+        $out[$t] = max(0, floor($bal[$t] * 100) / 100);
+        $out[$t . '_end'] = intval($p['end']);
+        $out[$t . '_places'] = count(Bc_ContestTable($t));
+        $out['total'] += $out[$t];
+    }
+    if (class_exists('BitchatCache') && BitchatCache::isEnabled()) {
+        BitchatCache::set($key, json_encode($out), 120);
+    }
+    return $out;
 }
 
 /** Cron: pay finished periods (daily after 00:05 UTC, weekly on Monday, monthly on the 1st). */

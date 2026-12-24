@@ -17,6 +17,9 @@
 		<!-- UI-1: Hero Market Banner -->
 		<?php $bc_hero_file = dirname(__FILE__) . '/../global/hero-banner.phtml'; if (file_exists($bc_hero_file)) echo Wo_LoadPage('global/hero-banner'); ?>
 
+		<!-- Community Pot strip (all logged-in members) -->
+		<?php if (file_exists(dirname(__FILE__) . '/../global/pot-strip.phtml')) echo Wo_LoadPage('global/pot-strip'); ?>
+
 		<!-- UI-3: Creator Spotlight Strip -->
 		<?php $bc_strip_file = dirname(__FILE__) . '/../global/creator-strip.phtml'; if (file_exists($bc_strip_file)) echo Wo_LoadPage('global/creator-strip'); ?>
 
