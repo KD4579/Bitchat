@@ -1,6 +1,6 @@
 <?php
 $bc_invite = (!empty($wo['config']['affiliate_type']))
-	? Wo_SeoLink('index.php?link1=setting&page=affiliates')
+	? rtrim($wo['config']['site_url'], '/') . '/refer'
 	: rtrim($wo['config']['site_url'], '/') . '/register?ref=' . $wo['user']['username'];
 ?>
 <div class="empty_state bc-nearby-empty" style="padding:30px 16px;text-align:center;">

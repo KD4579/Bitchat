@@ -471,6 +471,7 @@ if ((!$wo['loggedin'] || ($wo['loggedin'] && $wo['user']['banned'] != 1))) {
                     case 'leaderboard':
                         include('sources/leaderboard.php');
                         break;
+                    case 'refer':
                     case 'affiliates':
                         include('sources/affiliates.php');
                         break;
@@ -504,6 +505,7 @@ if ((!$wo['loggedin'] || ($wo['loggedin'] && $wo['user']['banned'] != 1))) {
                     case 'leaderboard':
                         include('sources/leaderboard.php');
                         break;
+                    case 'refer':
                     case 'affiliates':
                         include('sources/affiliates.php');
                         break;
@@ -1070,6 +1072,7 @@ if ((!$wo['loggedin'] || ($wo['loggedin'] && $wo['user']['banned'] != 1))) {
             case 'leaderboard':
                 include('sources/leaderboard.php');
                 break;
+            case 'refer':
             case 'affiliates':
                 include('sources/affiliates.php');
                 break;

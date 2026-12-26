@@ -8,19 +8,7 @@ $_ref_max_day    = $_ref_cfg ? intval($_ref_cfg['max_per_day']) : 0;
 ?>
 <h2 class="tag_page_title"><?php if ($wo['page'] == 'setting') { ?><button type="button" class="btn setting_navigation" onclick="$('.tag_sett_sidebar').fadeIn(50);$('#tag_sett_right_prt').fadeOut(50);"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24"><path d="M20,11V13H8L13.5,18.5L12.08,19.92L4.16,12L12.08,4.08L13.5,5.5L8,11H20Z" fill="currentColor"></path></svg></button> <?php } ?><?php echo $wo['lang']['my_affiliates']; ?></h2>
 <div class="wow_sett_content wow_content p20 bc-fixdark">
-	<div class="tag_aff_usr_head">
-		<div>
-			<h1><?php echo $wo['lang']['invite_your_frineds_home'];?>.<br><?php echo $wo['lang']['get_credits'];?></h1>
-			<h4>
-			<?php if ($_ref_signup > 0) { ?>
-				Earn <?php echo $_ref_signup_txt; ?> BIT for every friend who joins with your link.
-			<?php } ?>
-			</h4>
-		</div>
-		<img src="<?php echo $wo['config']['theme_url'];?>/img/affs.svg" alt="<?php echo $wo['lang']['my_affiliates']?>">
-	</div>
 	<?php
-		$link = $wo['config']['site_url'] . '/register?ref=' . $wo['setting']['username'];
 		$ref_count = Wo_CountRefs($wo['setting']['user_id']);
 	?>
 	<?php
@@ -30,7 +18,6 @@ $_ref_max_day    = $_ref_cfg ? intval($_ref_cfg['max_per_day']) : 0;
 	if ($_ref_earned_q && ($_ref_row = mysqli_fetch_assoc($_ref_earned_q))) {
 		$_ref_total_earned = floatval($_ref_row['total']);
 	}
-	$_ref_is_percent = ($wo['config']['amount_percent_ref'] > 0);
 	// Query staking commission earned separately
 	$_ref_staking_earned = 0;
 	$_ref_staking_q = @mysqli_query($wo['sqlConnect'], "SELECT COALESCE(" . Bc_EarnedBitSql() . ", 0) AS total FROM " . T_TRDC_REWARDS . " WHERE user_id = " . intval($wo['setting']['user_id']) . " AND milestone_type = 'referral_staking'");
@@ -57,94 +44,10 @@ $_ref_max_day    = $_ref_cfg ? intval($_ref_cfg['max_per_day']) : 0;
 		</div>
 		<div style="flex:1;min-width:140px;background:linear-gradient(135deg,#1a1a2e,#16213e);border-radius:12px;padding:18px;text-align:center;">
 			<div style="font-size:28px;font-weight:700;color:#fcd535;"><?php echo Bc_FormatBit($_ref_staking_earned); ?></div>
-			<div style="font-size:13px;color:#94a3b8;margin-top:4px;">Staking Commission (10%)</div>
+			<div style="font-size:13px;color:#94a3b8;margin-top:4px;">From your share of friends' rewards</div>
 		</div>
 	</div>
-	<?php if ($_ref_is_percent) { ?>
-	<div style="background:var(--bc-card-bg,#f0f7ff);border-radius:8px;padding:10px 14px;margin-bottom:15px;font-size:13px;color:var(--bc-text-secondary,#555);">
-		You earn <strong><?php echo $wo['config']['amount_percent_ref']; ?>%</strong> of the price when someone you invited buys a Pro package with their wallet.
-	</div>
-	<?php } ?>
-
-	<!-- How it Works Toggle -->
-	<button type="button" id="aff-how-it-works-toggle" style="width:100%;border:1px solid #e2e8f0;border-radius:10px;padding:14px 20px;font-size:14px;font-weight:600;color:#334155;background:#fff;text-align:left;display:flex;align-items:center;justify-content:space-between;cursor:pointer;transition:background 0.2s;margin-bottom:18px;">
-		<span>How the Affiliate Program Works</span>
-		<svg id="aff-hiw-arrow" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" style="transition:transform 0.3s;"><path fill="currentColor" d="M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z"/></svg>
-	</button>
-	<div id="aff-how-it-works-content" style="display:none;border:1px solid #e2e8f0;border-top:none;border-radius:0 0 10px 10px;padding:22px 26px;background:#fff;margin-top:-18px;margin-bottom:18px;">
-		<h4 style="margin-top:0;color:#1e293b;font-weight:600;">Earn BIT by Inviting Friends to Bitchat</h4>
-		<p style="color:#64748b;line-height:1.7;">The Bitchat Affiliate Program rewards you for growing our community. Share your unique referral link and earn BIT when your invitees join and engage. Convert BIT to TRDC on your wallet page.</p>
-		<div style="margin:15px 0;">
-			<h5 style="font-weight:600;color:#0073CE;">1. Share Your Link</h5>
-			<p style="color:#64748b;line-height:1.6;margin-left:10px;">Copy your personal referral link below and share it with friends via social media, messaging apps, or anywhere online. When someone clicks your link, a 30-day tracking cookie is set so you get credit even if they sign up later.</p>
-		</div>
-		<div style="margin:15px 0;">
-			<h5 style="font-weight:600;color:#0073CE;">2. They Sign Up</h5>
-			<p style="color:#64748b;line-height:1.6;margin-left:10px;">When someone registers on Bitchat through your referral link, they are permanently linked to your account in the referral tree. You can see all your invited users in the tree view at the bottom of this page.</p>
-		</div>
-		<div style="margin:15px 0;">
-			<h5 style="font-weight:600;color:#0073CE;">3. Earn Rewards</h5>
-			<p style="color:#64748b;line-height:1.6;margin-left:10px;">
-				You earn <strong><?php echo $_ref_signup_txt; ?> BIT</strong> for each new user who signs up through your link<?php if ($_ref_max_day > 0) { ?>, for up to <?php echo $_ref_max_day; ?> friends a day<?php } ?>. Friends who sign up by email count once they confirm their email address. Rewards are added to your wallet automatically.
-				<?php if ($_ref_is_percent) { ?>
-					You also earn <strong><?php echo $wo['config']['amount_percent_ref']; ?>%</strong> when they buy a Pro package with their wallet.
-				<?php } ?>
-			</p>
-		</div>
-		<div style="margin:15px 0;">
-			<h5 style="font-weight:600;color:#0073CE;">4. Staking Rewards (10% Commission)</h5>
-			<p style="color:#64748b;line-height:1.6;margin-left:10px;">Every time your referred users earn BIT through activity rewards (posting, commenting, liking, daily login, etc.), you automatically receive <strong>10% of their reward</strong> as affiliate commission. For example, if your referral earns 2,400 BIT for creating a post, you get 240 BIT added to your BIT balance instantly. This is passive income that grows as your referrals stay active!</p>
-		</div>
-		<div style="margin:15px 0;">
-			<h5 style="font-weight:600;color:#0073CE;">5. Multi-Level Referrals</h5>
-			<p style="color:#64748b;line-height:1.6;margin-left:10px;">Bitchat supports a multi-level referral tree. When your invitees invite others, you can see the full chain in your referral tree below. This helps you track how your network is growing across multiple levels.</p>
-		</div>
-		<div style="background:#f0f7ff;border-radius:8px;padding:14px 18px;margin-top:10px;">
-			<p style="margin:0;font-size:13px;color:#334155;"><strong>Anti-Fraud Protection:</strong> Referral rewards are protected by automated fraud detection. Duplicate accounts, self-referrals, and suspicious patterns are automatically flagged and won't earn rewards.</p>
-		</div>
-	</div>
-
-	<p class="bold"><?php echo $wo['lang']['your_ref_link'];?></p>
-	<div style="display:flex;gap:8px;align-items:center;">
-		<input type="text" readonly value="<?php echo $link;?>" onclick="this.select();" class="tag_aff_usr_link" id="ref-link-input" style="flex:1;">
-		<button type="button" onclick="document.getElementById('ref-link-input').select();document.execCommand('copy');this.textContent='Copied!';setTimeout(()=>this.textContent='Copy',2000);" style="padding:8px 16px;border-radius:8px;border:none;background:var(--bc-primary,#5F98FD);color:#fff;cursor:pointer;font-weight:600;white-space:nowrap;">Copy</button>
-	</div>
-	<p class="bold"><?php echo $wo['lang']['share_to'];?></p>
-	<div class="valign share_modal_social_icos tag_aff_usr_share">
-		<div>
-			<a href="https://twitter.com/intent/tweet?text=<?php echo rawurlencode($link);?>" target="_blank">
-				<div class="social-btn" style="color: #55acee;"><svg xmlns="http://www.w3.org/2000/svg" width="30" height="30" viewBox="0 0 24 24"><path fill="currentColor" d="M22.162 5.656a8.384 8.384 0 0 1-2.402.658A4.196 4.196 0 0 0 21.6 4c-.82.488-1.719.83-2.656 1.015a4.182 4.182 0 0 0-7.126 3.814 11.874 11.874 0 0 1-8.62-4.37 4.168 4.168 0 0 0-.566 2.103c0 1.45.738 2.731 1.86 3.481a4.168 4.168 0 0 1-1.894-.523v.052a4.185 4.185 0 0 0 3.355 4.101 4.21 4.21 0 0 1-1.89.072A4.185 4.185 0 0 0 7.97 16.65a8.394 8.394 0 0 1-6.191 1.732 11.83 11.83 0 0 0 6.41 1.88c7.693 0 11.9-6.373 11.9-11.9 0-.18-.005-.362-.013-.54a8.496 8.496 0 0 0 2.087-2.165z" /></svg></div>
-			</a>
-		</div>
-		<div>
-			<a rel="publisher" href="https://www.facebook.com/sharer/sharer.php?u=<?php echo rawurlencode($link);?>" target="_blank">
-				<div class="social-btn" style="color: #337ab7;"><svg xmlns="http://www.w3.org/2000/svg" width="30" height="30" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2C6.477 2 2 6.477 2 12c0 4.991 3.657 9.128 8.438 9.879V14.89h-2.54V12h2.54V9.797c0-2.506 1.492-3.89 3.777-3.89 1.094 0 2.238.195 2.238.195v2.46h-1.26c-1.243 0-1.63.771-1.63 1.562V12h2.773l-.443 2.89h-2.33v6.989C18.343 21.129 22 16.99 22 12c0-5.523-4.477-10-10-10z" /></svg></div>
-			</a>
-		</div>
-		<div>
-			<a href="https://api.whatsapp.com/send?text=<?php echo rawurlencode($link);?>" data-action="share/whatsapp/share" target="_blank">
-				<div class="social-btn" style="color: #04aa24;"><svg xmlns="http://www.w3.org/2000/svg" width="30" height="30" viewBox="0 0 24 24"><path fill="currentColor" d="M7.253 18.494l.724.423A7.953 7.953 0 0 0 12 20a8 8 0 1 0-8-8c0 1.436.377 2.813 1.084 4.024l.422.724-.653 2.401 2.4-.655zM2.004 22l1.352-4.968A9.954 9.954 0 0 1 2 12C2 6.477 6.477 2 12 2s10 4.477 10 10-4.477 10-10 10a9.954 9.954 0 0 1-5.03-1.355L2.004 22zM8.391 7.308c.134-.01.269-.01.403-.004.054.004.108.01.162.016.159.018.334.115.393.249.298.676.588 1.357.868 2.04.062.152.025.347-.093.537a4.38 4.38 0 0 1-.263.372c-.113.145-.356.411-.356.411s-.099.118-.061.265c.014.056.06.137.102.205l.059.095c.256.427.6.86 1.02 1.268.12.116.237.235.363.346.468.413.998.75 1.57 1l.005.002c.085.037.128.057.252.11.062.026.126.049.191.066a.35.35 0 0 0 .367-.13c.724-.877.79-.934.796-.934v.002a.482.482 0 0 1 .378-.127c.06.004.121.015.177.04.531.243 1.4.622 1.4.622l.582.261c.098.047.187.158.19.265.004.067.01.175-.013.373-.032.259-.11.57-.188.733a1.155 1.155 0 0 1-.21.302 2.378 2.378 0 0 1-.33.288 3.71 3.71 0 0 1-.125.09 5.024 5.024 0 0 1-.383.22 1.99 1.99 0 0 1-.833.23c-.185.01-.37.024-.556.014-.008 0-.568-.087-.568-.087a9.448 9.448 0 0 1-3.84-2.046c-.226-.199-.435-.413-.649-.626-.89-.885-1.562-1.84-1.97-2.742A3.47 3.47 0 0 1 6.9 9.62a2.729 2.729 0 0 1 .564-1.68c.073-.094.142-.192.261-.305.127-.12.207-.184.294-.228a.961.961 0 0 1 .371-.1z" /></svg></div>
-			</a>
-		</div>
-		<div>
-			<a href="https://pinterest.com/pin/create/button/?url=<?php echo rawurlencode($link);?>" target="_blank">
-				<div class="social-btn" style="color: #cb2027;"><svg xmlns="http://www.w3.org/2000/svg" width="30" height="30" viewBox="0 0 24 24"><path fill="currentColor" d="M13.37 2.094A10.003 10.003 0 0 0 8.002 21.17a7.757 7.757 0 0 1 .163-2.293c.185-.839 1.296-5.463 1.296-5.463a3.739 3.739 0 0 1-.324-1.577c0-1.485.857-2.593 1.923-2.593a1.334 1.334 0 0 1 1.342 1.508c0 .9-.578 2.262-.88 3.54a1.544 1.544 0 0 0 1.575 1.923c1.898 0 3.17-2.431 3.17-5.301 0-2.2-1.457-3.848-4.143-3.848a4.746 4.746 0 0 0-4.93 4.794 2.96 2.96 0 0 0 .648 1.97.48.48 0 0 1 .162.554c-.046.184-.162.623-.208.784a.354.354 0 0 1-.51.254c-1.384-.554-2.036-2.077-2.036-3.816 0-2.847 2.384-6.255 7.154-6.255 3.796 0 6.32 2.777 6.32 5.747 0 3.909-2.177 6.848-5.394 6.848a2.861 2.861 0 0 1-2.454-1.246s-.578 2.316-.692 2.754a8.026 8.026 0 0 1-1.019 2.131c.923.28 1.882.42 2.846.416a9.988 9.988 0 0 0 9.996-10.003 10.002 10.002 0 0 0-8.635-9.903z" /></svg></div>
-			</a>
-		</div>
-		<div>
-			<a href="https://www.linkedin.com/shareArticle?mini=true&amp;url=<?php echo rawurlencode($link);?>" target="_blank">
-				<div class="social-btn" style="color: #007bb6;"><svg xmlns="http://www.w3.org/2000/svg" width="30" height="30" viewBox="0 0 24 24"><path fill="currentColor" d="M6.94 5a2 2 0 1 1-4-.002 2 2 0 0 1 4 .002zM7 8.48H3V21h4V8.48zm6.32 0H9.34V21h3.94v-6.57c0-3.66 4.77-4 4.77 0V21H22v-7.93c0-6.17-7.06-5.94-8.72-2.91l.04-1.68z" /></svg></div>
-			</a>
-		</div>
-		<div>
-			<a href="https://telegram.me/share/url?url=<?php echo rawurlencode($link);?>" target="_blank">
-				<div class="social-btn" style="color: #239bcd;"><svg xmlns="http://www.w3.org/2000/svg" width="30" height="30" viewBox="0 0 24 24"><path fill="currentColor" d="M12 22C6.477 22 2 17.523 2 12S6.477 2 12 2s10 4.477 10 10-4.477 10-10 10zm-3.11-8.83l.013-.007.87 2.87c.112.311.266.367.453.341.188-.025.287-.126.41-.244l1.188-1.148 2.55 1.888c.466.257.801.124.917-.432l1.657-7.822c.183-.728-.137-1.02-.702-.788l-9.733 3.76c-.664.266-.66.638-.12.803l2.497.78z" /></svg></div>
-			</a>
-		</div>
-	</div>
-	<br><br>
-	<hr class="style-two">
-	<br>
+	<p style="margin:0 0 20px;"><a href="<?php echo $wo['config']['site_url']; ?>/refer" data-ajax="?link1=refer" class="btn btn-main btn-mat">Get my invite link</a></p>
 	<div class="referres wo_referres">
 		<?php if (!empty($wo['setting']['ref_level'])) {
 			$ref_level = json_decode($wo['setting']['ref_level'],true);
@@ -176,13 +79,6 @@ $_ref_max_day    = $_ref_cfg ? intval($_ref_cfg['max_per_day']) : 0;
 </div>
 
 <script>
-	$('#aff-how-it-works-toggle').on('click', function(){
-		$('#aff-how-it-works-content').slideToggle(300);
-		$('#aff-hiw-arrow').toggleClass('rotated');
-	});
-	// Arrow rotation style
-	$('<style>#aff-hiw-arrow.rotated{transform:rotate(180deg)}</style>').appendTo('head');
-
 	function GetNextUsers(self){
 		next_users = $(self).attr('users_data');
 		$.post( Wo_Ajax_Requests_File() + '?f=next_users', {user_id:"<?php echo $wo['setting']['user_id']; ?>",next_users:next_users}, function(data, textStatus, xhr) {

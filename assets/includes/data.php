@@ -12,6 +12,7 @@ $wo["site_pages"]         = array(
     "create-group",
     "group-setting",
     "create-page",
+    "refer",
     "setting",
     "page-setting",
     "messages",

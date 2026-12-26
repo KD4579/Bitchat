@@ -26,7 +26,37 @@
 						<svg id="wallet-refresh-icon" xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24"><path fill="currentColor" d="M17.65 6.35A7.958 7.958 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
 					</button>
 				</h5>
-					<p style="font-size:12px;color:#64748b;margin-top:4px;">Use TRDC to boost posts, promote content &amp; grow faster</p>
+										<p style="font-size:12px;color:#94a3b8;margin:4px 0 0;">≈ <span id="trdc-wallet-usd" style="">—</span> USD &nbsp;<span id="trdc-wallet-price" style="font-size:11px;"></span> <span id="trdc-wallet-change" style="font-size:11px;"></span></p>
+					<script>
+					(function(){
+						var bal = <?php echo floatval($wo['setting']['balance']); ?>;
+						$.get('<?php echo rtrim($wo['config']['site_url'],'/'); ?>/requests.php?f=trdc_price', function(d){
+							if(!d||!d.price) return;
+							$('#trdc-wallet-price').text('$'+d.price.toFixed(6));
+							$('#trdc-wallet-usd').text('$'+(bal*d.price).toFixed(4));
+							if(d.change24h!==0){
+								var s=(d.change24h>0?'+':'')+d.change24h.toFixed(2)+'%';
+								var col=d.change24h>=0?'#10b981':'#ef4444';
+								$('#trdc-wallet-change').html('<span style="color:'+col+'">'+s+'</span>');
+							}
+						});
+					})();
+					</script>
+					<div class="bc-wallet-buy"><div class="dropdown" style="display:inline-block;">
+							<button class="btn btn-sm dropdown-toggle" type="button" data-toggle="dropdown" style="background:#fcd535; color:#1a1a2e; font-size:11px; font-weight:600; border:none; border-radius:6px; padding:6px 14px;">
+								Buy TRDC Now
+							</button>
+							<div class="dropdown-menu">
+								<a class="dropdown-item" href="https://tradex24.exchange/trade/TRDC_USDT" target="_blank" style="font-weight:600;color:#0073CE;">&#9733; Tradex24 (Recommended)</a>
+								<div class="dropdown-divider"></div>
+								<a class="dropdown-item" href="https://pancakeswap.finance/swap?outputCurrency=0x39006641dB2d9C3618523a1778974c0D7e98e39d&chain=bsc&inputCurrency=0x55d398326f99059fF775485246999027B3197955" target="_blank">PancakeSwap</a>
+								<a class="dropdown-item" href="https://app.uniswap.org/swap?chain=bnb&inputCurrency=0x55d398326f99059fF775485246999027B3197955&outputCurrency=0x39006641dB2d9C3618523a1778974c0D7e98e39d" target="_blank">Uniswap</a>
+								<a class="dropdown-item" href="https://tokpie.com/view_exchange/trdc-usdt/" target="_blank">Tokpie</a>
+								<a class="dropdown-item" href="https://kyberswap.com/swap/bnb/usdt-to-0x39006641dB2d9C3618523a1778974c0D7e98e39d" target="_blank">KyberSwap</a>
+								<a class="dropdown-item" href="https://app.1inch.io/#/56/simple/swap/USDT/0x39006641db2d9c3618523a1778974c0d7e98e39d" target="_blank">1inch Exchange</a>
+							</div>
+						</div>
+					</div>
 				</div>
 				<div class="wow_mini_wallets_btns">
 					<button class="btn btn-mat" onclick="$('.wow_add_money_hid_form').slideToggle();">
@@ -73,44 +103,6 @@
 			</div>
 
 			<div style="display:flex; flex-wrap:wrap; gap:16px; margin-bottom:20px;">
-				<!-- TRDC Balance Card -->
-				<div style="flex:1 1 220px; min-width:0; background:linear-gradient(135deg, #1a1a2e 0%, #16213e 100%); border-radius:12px; padding:24px; color:#fff;">
-					<p style="font-size:12px; color:#94a3b8; margin:0 0 6px;">Your TRDC Balance</p>
-					<h3 style="font-size:28px; font-weight:700; margin:0; color:#fcd535;"><span class="bc-trdc-balance-num"><?php echo number_format($wo['setting']['balance'], 4); ?></span></h3>
-					<p style="font-size:12px;color:#94a3b8;margin:4px 0 0;">≈ <span id="trdc-wallet-usd" style="color:#e2e8f0;">—</span> USD &nbsp;<span id="trdc-wallet-price" style="color:#fcd535;font-size:11px;"></span> <span id="trdc-wallet-change" style="font-size:11px;"></span></p>
-					<script>
-					(function(){
-						var bal = <?php echo floatval($wo['setting']['balance']); ?>;
-						$.get('<?php echo rtrim($wo['config']['site_url'],'/'); ?>/requests.php?f=trdc_price', function(d){
-							if(!d||!d.price) return;
-							$('#trdc-wallet-price').text('$'+d.price.toFixed(6));
-							$('#trdc-wallet-usd').text('$'+(bal*d.price).toFixed(4));
-							if(d.change24h!==0){
-								var s=(d.change24h>0?'+':'')+d.change24h.toFixed(2)+'%';
-								var col=d.change24h>=0?'#10b981':'#ef4444';
-								$('#trdc-wallet-change').html('<span style="color:'+col+'">'+s+'</span>');
-							}
-						});
-					})();
-					</script>
-					<div style="margin-top:14px;">
-						<div class="dropdown" style="display:inline-block;">
-							<button class="btn btn-sm dropdown-toggle" type="button" data-toggle="dropdown" style="background:#fcd535; color:#1a1a2e; font-size:11px; font-weight:600; border:none; border-radius:6px; padding:6px 14px;">
-								Buy TRDC Now
-							</button>
-							<div class="dropdown-menu">
-								<a class="dropdown-item" href="https://tradex24.exchange/trade/TRDC_USDT" target="_blank" style="font-weight:600;color:#0073CE;">&#9733; Tradex24 (Recommended)</a>
-								<div class="dropdown-divider"></div>
-								<a class="dropdown-item" href="https://pancakeswap.finance/swap?outputCurrency=0x39006641dB2d9C3618523a1778974c0D7e98e39d&chain=bsc&inputCurrency=0x55d398326f99059fF775485246999027B3197955" target="_blank">PancakeSwap</a>
-								<a class="dropdown-item" href="https://app.uniswap.org/swap?chain=bnb&inputCurrency=0x55d398326f99059fF775485246999027B3197955&outputCurrency=0x39006641dB2d9C3618523a1778974c0D7e98e39d" target="_blank">Uniswap</a>
-								<a class="dropdown-item" href="https://tokpie.com/view_exchange/trdc-usdt/" target="_blank">Tokpie</a>
-								<a class="dropdown-item" href="https://kyberswap.com/swap/bnb/usdt-to-0x39006641dB2d9C3618523a1778974c0D7e98e39d" target="_blank">KyberSwap</a>
-								<a class="dropdown-item" href="https://app.1inch.io/#/56/simple/swap/USDT/0x39006641db2d9c3618523a1778974c0d7e98e39d" target="_blank">1inch Exchange</a>
-							</div>
-						</div>
-					</div>
-				</div>
-
 				<!-- BIT Balance Card (BC 2026-12-23: earn in BIT, spend in TRDC) -->
 				<?php
 				$bcBitBal  = floatval($wo['user']['points'] ?? 0);
@@ -174,7 +166,7 @@
 									$('#bc-bit-msg').html('<span style="color:#86efac;">' + esc(r.message) + '</span>');
 									var nb = parseFloat(r.balances.bit) || 0;
 									$('.bc-bit-balance[data-bit]').attr('data-bit', nb).text(fmt(nb, 2));
-									$('.bc-trdc-balance-num').text(fmt(parseFloat(r.balances.trdc) || 0, 4));
+									$('#wallet-balance-amount').text((parseFloat(r.balances.trdc) || 0).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}));
 									$('#bc-bit-trdc').text(fmt(rate > 0 ? nb / rate : 0, 4));
 									$('#bc-bit-amount').val(''); preview();
 									setTimeout(function(){ location.reload(); }, 1800);
@@ -249,38 +241,7 @@
 				</div>
 			</div>
 
-			<!-- How it Works Toggle -->
-			<button type="button" id="how-it-works-toggle" style="width:100%;border:1px solid #e2e8f0;border-radius:10px;padding:14px 20px;font-size:14px;font-weight:600;color:#334155;background:#fff;text-align:left;display:flex;align-items:center;justify-content:space-between;cursor:pointer;transition:background 0.2s;">
-				<span>How the TRDC Staking Program Works</span>
-				<svg id="hiw-arrow" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" style="transition:transform 0.3s;"><path fill="currentColor" d="M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z"/></svg>
-			</button>
-			<div id="how-it-works-content" style="display:none;border:1px solid #e2e8f0;border-top:none;border-radius:0 0 10px 10px;padding:22px 26px;background:#fff;">
-				<h4 style="margin-top:0;color:#1e293b;font-weight:600;">Earn TRDC Tokens by Being Active on Bitchat</h4>
-				<p style="color:#64748b;line-height:1.7;">TRDC is the native utility token of Bitchat. You earn TRDC by creating content, engaging with posts, and contributing to the community. Here's how:</p>
-				<div style="margin:15px 0;">
-					<h5 style="font-weight:600;color:#0073CE;">1. Activity Rewards</h5>
-					<p style="color:#64748b;line-height:1.6;margin-left:10px;">Every time you create a post, like, comment, react, or write a blog article, you earn TRDC tokens automatically. The amount depends on the activity type (shown above). These rewards are credited instantly to your TRDC balance.</p>
-				</div>
-				<div style="margin:15px 0;">
-					<h5 style="font-weight:600;color:#0073CE;">2. Creator Milestones</h5>
-					<p style="color:#64748b;line-height:1.6;margin-left:10px;">Hit engagement milestones (100, 500, or 1000 reactions on your posts) and earn bonus TRDC. The more popular your content, the bigger the reward. First video post also earns a special bonus.</p>
-				</div>
-				<div style="margin:15px 0;">
-					<h5 style="font-weight:600;color:#0073CE;">3. TRDC Token Value</h5>
-					<p style="color:#64748b;line-height:1.6;margin-left:10px;">TRDC is a real BEP-20 token on BNB Smart Chain. It is traded on PancakeSwap and other decentralized exchanges. The value of TRDC is determined by market demand. You can hold, trade, or use your TRDC within the Bitchat ecosystem.</p>
-				</div>
-				<div style="margin:15px 0;">
-					<h5 style="font-weight:600;color:#0073CE;">4. How to Use Your TRDC</h5>
-					<ul style="color:#64748b;line-height:1.8;padding-left:30px;">
-						<li><strong>Hold</strong> &mdash; Keep your TRDC and watch your balance grow as you stay active</li>
-						<li><strong>Trade</strong> &mdash; Swap TRDC for USDT or BNB on PancakeSwap using the "Buy TRDC Now" button above</li>
-						<li><strong>Spend</strong> &mdash; Use TRDC for premium features, gifts, and services on Bitchat</li>
-					</ul>
-				</div>
-				<div style="margin:15px 0;padding:12px 16px;background:#f0f7ff;border-radius:6px;border-left:3px solid #0073CE;">
-					<p style="color:#475569;margin:0;line-height:1.6;"><strong>Daily Caps & Cooldowns:</strong> To keep the reward system fair, each activity type has a daily earning limit and cooldown period. Keep engaging consistently to maximize your earnings over time.</p>
-				</div>
-			</div>
+			<a href="<?php echo $wo['config']['site_url']; ?>/refer#earn" class="bc-wallet-more">See every way to earn, and how BIT and TRDC work &rarr;</a>
 		</div>
 
 		<!-- TRDC On-Chain Withdrawal Section -->
@@ -310,12 +271,12 @@
 			?>
 
 			<?php if (!$hasVerifiedWallet) { ?>
-				<div style="background:linear-gradient(135deg, #fef3c7 0%, #fde68a 100%); border-radius:10px; padding:20px 24px; text-align:center;">
+				<div class="bc-connect-box" style="border-radius:10px; padding:20px 24px; text-align:center;">
 					<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 24 24" style="margin-bottom:10px;">
 						<path fill="#d97706" d="M21,18V19A2,2 0 0,1 19,21H5C3.89,21 3,20.1 3,19V5A2,2 0 0,1 5,3H19A2,2 0 0,1 21,5V6H12A2,2 0 0,0 10,8V16A2,2 0 0,0 12,18M12,16H22V8H12M16,13.5A1.5,1.5 0 0,1 14.5,12A1.5,1.5 0 0,1 16,10.5A1.5,1.5 0 0,1 17.5,12A1.5,1.5 0 0,1 16,13.5Z"/>
 					</svg>
-					<h4 style="color:#92400e; margin:0 0 8px;">Connect Your Web3 Wallet First</h4>
-					<p style="color:#78350f; font-size:13px; margin:0 0 14px;">To withdraw TRDC tokens, you need to connect and verify your BSC wallet by logging in with your wallet.</p>
+					<h4 style="margin:0 0 8px;">Connect Your Web3 Wallet First</h4>
+					<p style="font-size:13px; margin:0 0 14px;">To withdraw TRDC tokens, you need to connect and verify your BSC wallet by logging in with your wallet.</p>
 					<a href="<?php echo $wo['config']['site_url']; ?>/welcome" class="btn btn-mat" style="background:#d97706; color:#fff; border:none; font-size:13px; padding:8px 24px;">
 						Connect Wallet
 					</a>
@@ -578,12 +539,8 @@
 
 			<!-- Multi-Token Balances -->
 			<div style="margin-bottom:18px;">
-				<p class="bold" style="margin:0 0 10px;">Your Balances</p>
-				<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;">
-					<div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:12px;text-align:center;">
-						<p style="font-size:11px;color:#16a34a;margin:0;">TRDC</p>
-						<p id="bal-trdc" class="bold" style="font-size:18px;margin:4px 0 0;color:#15803d;">--</p>
-					</div>
+				<p class="bold" style="margin:0 0 10px;">Deposited, not converted yet</p>
+				<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px;">
 					<div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:12px;text-align:center;">
 						<p style="font-size:11px;color:#2563eb;margin:0;">USDT</p>
 						<p id="bal-usdt" class="bold" style="font-size:18px;margin:4px 0 0;color:#1d4ed8;">--</p>
@@ -651,7 +608,7 @@
 							$('#bc-conv-msg').html('<span style="color:#15803d;">' + $('<div>').text(r.message).html() + '</span>');
 							$('#bc-conv-amount').val(''); preview();
 							if (r.balances) {
-								$('#bal-trdc').text(fmt(r.balances.trdc, 4)); $('#bal-usdt').text(fmt(r.balances.usdt, 4)); $('#bal-bnb').text(fmt(r.balances.bnb, 8));
+								$('#bal-usdt').text(fmt(r.balances.usdt, 4)); $('#bal-bnb').text(fmt(r.balances.bnb, 8));
 								$('#wallet-balance-amount').text(Number(r.balances.trdc).toFixed(2));
 							}
 						}, 'json').fail(function(){ btn.prop('disabled', false); $('#bc-conv-msg').html('<span style="color:#dc2626;">Network error. Please try again.</span>'); });
@@ -746,7 +703,6 @@
 				}, function(resp) {
 					if (resp.status === 200 && resp.balances) {
 						var bcTrim = function(v) { v = String(v || '0'); return v.indexOf('.') < 0 ? v : v.replace(/0+$/, '').replace(/\.$/, ''); };
-						document.getElementById('bal-trdc').textContent = bcTrim(resp.balances.trdc);
 						document.getElementById('bal-usdt').textContent = bcTrim(resp.balances.usdt);
 						document.getElementById('bal-bnb').textContent = bcTrim(resp.balances.bnb);
 					}
@@ -1034,16 +990,6 @@
 
 <script>
 // How it Works toggle
-$('#how-it-works-toggle').on('click', function() {
-    var content = $('#how-it-works-content');
-    var arrow = $('#hiw-arrow');
-    content.slideToggle(300);
-    if (content.is(':visible')) {
-        arrow.css('transform', 'rotate(180deg)');
-    } else {
-        arrow.css('transform', 'rotate(0deg)');
-    }
-});
 
 $.fn.textWidth = function(text, font) {
     

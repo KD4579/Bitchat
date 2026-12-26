@@ -14,9 +14,6 @@
 		<?php } ?>
 
 
-		<!-- UI-1: Hero Market Banner -->
-		<?php $bc_hero_file = dirname(__FILE__) . '/../global/hero-banner.phtml'; if (file_exists($bc_hero_file)) echo Wo_LoadPage('global/hero-banner'); ?>
-
 		<!-- Community Pot strip (all logged-in members) -->
 		<?php if (file_exists(dirname(__FILE__) . '/../global/pot-strip.phtml')) echo Wo_LoadPage('global/pot-strip'); ?>
 
@@ -111,28 +108,6 @@
 				</div>
 			</div>
 			<hr class="style-two">
-
-			<?php
-			// --- Story creation prompt ---
-			if (!empty($wo['config']['can_use_story']) && !empty($wo['loggedin'])) {
-				$hasActiveStory = false;
-				$storyCheckSql = "SELECT COUNT(*) AS cnt FROM " . T_USER_STORY . " WHERE user_id = " . intval($wo['user']['user_id']) . " AND expire > " . time();
-				$storyCheckResult = mysqli_query($wo['sqlConnect'], $storyCheckSql);
-				if ($storyCheckResult) {
-					$storyRow = mysqli_fetch_assoc($storyCheckResult);
-					$hasActiveStory = (intval($storyRow['cnt']) > 0);
-				}
-				if (!$hasActiveStory && empty($_COOKIE['story_prompt_dismissed'])) { ?>
-					<div class="bc-story-prompt" id="bc-story-prompt">
-						<div class="bc-story-prompt-inner">
-							<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
-							<span>Share your moment &mdash; stories appear at the top for all users</span>
-							<a href="<?php echo Wo_SeoLink('index.php?link1=create-status'); ?>" class="bc-story-prompt-btn">Create Story</a>
-							<button type="button" class="bc-story-prompt-close" onclick="this.parentElement.parentElement.style.display='none'; document.cookie='story_prompt_dismissed=1;path=/;max-age=86400';">&times;</button>
-						</div>
-					</div>
-			<?php }
-			} ?>
 
 		<?php } } ?>
 

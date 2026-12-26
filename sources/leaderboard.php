@@ -147,8 +147,4 @@ if (function_exists('Bc_PotEnabled') && Bc_PotTablesReady()
     }
 }
 
-// Tradex24 referral link for logged-in user
-$wo['tradex24_referral_url'] = 'https://tradex24.exchange/register?ref=bitchat&uid=' . intval($wo['user']['user_id'])
-    . '&utm_source=bitchat&utm_medium=leaderboard&utm_campaign=ecosystem_referral';
-
 $wo['content'] = Wo_LoadPage('leaderboard/content');

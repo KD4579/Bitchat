@@ -97,7 +97,7 @@ reset($_plans);
 
 				<?php if ($_sc['offchain_enabled']) { ?>
 				<!-- Offchain Staking Card -->
-				<div id="card-offchain" style="flex:1 1 260px;min-width:0;border:2px solid #e2e8f0;border-radius:14px;padding:20px;background:#fff;cursor:pointer;transition:all 0.3s;" onclick="selectStakingMethod('offchain')">
+				<div id="card-offchain" style="flex:1 1 260px;min-width:0;border:2px solid #e2e8f0;border-radius:14px;padding:20px;background:#fff;<?php echo empty($_plans) ? '' : 'cursor:pointer;'; ?>transition:all 0.3s;"<?php if (!empty($_plans)) { ?> onclick="selectStakingMethod('offchain')"<?php } ?>>
 					<div style="display:flex;align-items:center;gap:14px;margin-bottom:16px;">
 						<div style="width:52px;height:52px;border-radius:12px;background:linear-gradient(135deg,#3b82f6,#2563eb);display:flex;align-items:center;justify-content:center;">
 							<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" fill="#fff" viewBox="0 0 24 24"><path d="M21 18v1c0 1.1-.9 2-2 2H5c-1.11 0-2-.9-2-2V5c0-1.1.89-2 2-2h14c1.1 0 2 .9 2 2v1h-9c-1.11 0-2 .9-2 2v8c0 1.1.89 2 2 2h9zm-9-2h10V8H12v8zm4-2.5c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5z"/></svg>
@@ -114,7 +114,7 @@ reset($_plans);
 						<li style="display:flex;align-items:center;gap:8px;"><svg width="16" height="16" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="#3b82f6" stroke-width="2"/><path d="M8 12l3 3 5-5" stroke="#3b82f6" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg> Vesting schedule with rewards</li>
 					</ul>
 					<div style="margin-top:18px;text-align:center;">
-						<span style="display:inline-block;padding:10px 28px;border-radius:8px;background:linear-gradient(135deg,#3b82f6,#2563eb);color:#fff;font-weight:600;font-size:14px;">Stake from Balance</span>
+						<span style="display:inline-block;padding:10px 28px;border-radius:8px;background:linear-gradient(135deg,#3b82f6,#2563eb);color:#fff;font-weight:600;font-size:14px;<?php if (empty($_plans)) { ?>opacity:.6;<?php } ?>"><?php echo empty($_plans) ? 'No plans open right now' : 'Stake from Balance'; ?></span>
 					</div>
 				</div>
 				<?php } ?>

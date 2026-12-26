@@ -1,0 +1,377 @@
+<?php
+$rf  = $wo['refer'];
+$rw  = $rf['rewards'];
+$bit = function ($n) { return Bc_FormatBit($n); };
+$num = function ($n) { return rtrim(rtrim(number_format($n, 2), '0'), '.'); };
+$signup    = $rw['referral_signup']['bit'] ?? 0;
+$signupMax = $rw['referral_signup']['max'] ?? 0;
+$enc = rawurlencode($rf['link']);
+$msg = rawurlencode('Join me on Bitchat: post, chat and earn BIT rewards. ' . $rf['link']);
+$ico = function ($p, $s = 22) { return '<svg xmlns="http://www.w3.org/2000/svg" width="' . $s . '" height="' . $s . '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . $p . '</svg>'; };
+
+// Everyday rewards, in the order people meet them
+$daily = array(
+    'daily_login'    => array('Log in', 'once a day'),
+    'post_create'    => array('Publish a post', ''),
+    'comment_create' => array('Write a real comment', ''),
+    'post_share'     => array('Share a post', ''),
+    'like_received'  => array('Someone reacts to your post', ''),
+);
+$firsts = array('first_post' => 'First post', 'first_album' => 'First album', 'first_article' => 'First article', 'first_event' => 'First event',
+    'first_group' => 'First group', 'first_page' => 'First page', 'first_funding' => 'First funding request');
+$marks = array('milestone_100' => '100 reactions', 'milestone_500' => '500 reactions', 'milestone_1000' => '1,000 reactions');
+?>
+<div class="bcr">
+
+	<section class="bcr-hero">
+		<div class="bcr-hero-txt">
+			<h1>Invite friends. Earn every time they do.</h1>
+			<p><?php if ($signup > 0) { ?>Get <b><?php echo $bit($signup); ?> BIT</b> for each friend who joins<?php } else { ?>Bring your friends to Bitchat<?php } ?><?php if ($rf['share_percent'] > 0) { ?>, then <b><?php echo $num($rf['share_percent']); ?>%</b> on top of the rewards they earn, with no end date<?php } ?>. Your friends keep all of theirs.</p>
+		</div>
+		<div class="bcr-link">
+			<label for="bcr-link">Your personal invite link</label>
+			<div class="bcr-link-row">
+				<input type="text" id="bcr-link" readonly value="<?php echo htmlspecialchars($rf['link']); ?>" onclick="this.select();">
+				<button type="button" class="bcr-copy" data-copy="<?php echo htmlspecialchars($rf['link']); ?>">Copy link</button>
+			</div>
+			<div class="bcr-share">
+				<a href="https://api.whatsapp.com/send?text=<?php echo $msg; ?>" target="_blank" rel="noopener">WhatsApp</a>
+				<a href="https://telegram.me/share/url?url=<?php echo $enc; ?>&amp;text=<?php echo rawurlencode('Join me on Bitchat: post, chat and earn BIT rewards.'); ?>" target="_blank" rel="noopener">Telegram</a>
+				<a href="https://twitter.com/intent/tweet?text=<?php echo $msg; ?>" target="_blank" rel="noopener">X</a>
+				<a href="https://www.facebook.com/sharer/sharer.php?u=<?php echo $enc; ?>" target="_blank" rel="noopener">Facebook</a>
+				<button type="button" id="bcr-native" hidden>More</button>
+			</div>
+		</div>
+	</section>
+
+	<section class="bcr-stats">
+		<div><b><?php echo number_format($rf['invited']); ?></b><span>Friends joined</span></div>
+		<div><b><?php echo $bit($rf['earned']); ?></b><span>BIT earned from invites</span></div>
+		<div><b><?php echo $bit($rf['share']); ?></b><span>of it from your <?php echo $num($rf['share_percent']); ?>% share</span></div>
+		<a href="<?php echo Wo_SeoLink('index.php?link1=setting&page=affiliates'); ?>">See who joined &rarr;</a>
+	</section>
+
+	<section>
+		<h2>What one friend brings you</h2>
+		<div class="bcr-grid bcr-3">
+			<?php if ($signup > 0) { ?>
+			<div class="bcr-card">
+				<i><?php echo $ico('<path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M20 8v6M23 11h-6"/>'); ?></i>
+				<h3>When they join</h3>
+				<strong><?php echo $bit($signup); ?> BIT</strong>
+				<p>Paid once per friend<?php if ($signupMax > 0) { ?>, for up to <?php echo $signupMax; ?> friends a day<?php } ?>. If they sign up by email, it is paid after they confirm the address.</p>
+			</div>
+			<?php } ?>
+			<?php if ($rf['share_percent'] > 0) { ?>
+			<div class="bcr-card bcr-card-hi">
+				<i><?php echo $ico('<path d="M12 12c-2-2.7-4-4-6-4a4 4 0 0 0 0 8c2 0 4-1.3 6-4zm0 0c2 2.7 4 4 6 4a4 4 0 0 0 0-8c-2 0-4 1.3-6 4z"/>'); ?></i>
+				<h3>For as long as they are active</h3>
+				<strong><?php echo $num($rf['share_percent']); ?>% of their rewards</strong>
+				<p>Each time your friend is rewarded for a post, comment, share, login or milestone, you get <?php echo $num($rf['share_percent']); ?>% extra. There is no time limit. It comes from Bitchat, not from your friend.</p>
+			</div>
+			<?php } ?>
+			<?php if (!empty($rf['pro_levels'])) { ?>
+			<div class="bcr-card">
+				<i><?php echo $ico('<path d="M3 7l4.5 4L12 4l4.5 7L21 7l-2 12H5z"/>'); ?></i>
+				<h3>When they go Pro</h3>
+				<strong><?php echo $rf['pro_levels'][1]; ?>% of the price</strong>
+				<p>Paid in BIT on every Pro package they buy with their Bitchat wallet<?php if (count($rf['pro_levels']) > 1) { ?>. You also earn when people further down your invite chain go Pro: <?php $x = $rf['pro_levels']; unset($x[1]); $p = array(); foreach ($x as $l => $v) { $p[] = 'level ' . $l . ' pays ' . $v . '%'; } echo implode(', ', $p); } ?>.</p>
+			</div>
+			<?php } ?>
+		</div>
+
+		<?php if ($rf['share_percent'] > 0 && !empty($rw['post_create']) && !empty($rw['comment_create'])) { ?>
+		<div class="bcr-calc" id="bcr-calc" data-signup="<?php echo $signup; ?>" data-share="<?php echo $rf['share_percent'] / 100; ?>" data-post="<?php echo $rw['post_create']['bit']; ?>" data-comment="<?php echo $rw['comment_create']['bit']; ?>" data-login="<?php echo $rw['daily_login']['bit'] ?? 0; ?>" data-rate="<?php echo $rf['bit_rate']; ?>">
+			<div class="bcr-calc-in">
+				<h3>Try your own numbers</h3>
+				<label>Active friends <output id="bcr-o1">10</output><input type="range" id="bcr-r1" min="1" max="100" value="10"></label>
+				<label>Posts each, per day <output id="bcr-o2">1</output><input type="range" id="bcr-r2" min="0" max="<?php echo max(1, $rw['post_create']['max'] ?: 10); ?>" value="1"></label>
+				<label>Comments each, per day <output id="bcr-o3">3</output><input type="range" id="bcr-r3" min="0" max="<?php echo max(1, $rw['comment_create']['max'] ?: 10); ?>" value="3"></label>
+			</div>
+			<div class="bcr-calc-out">
+				<span>Your share, per 30 days</span>
+				<b id="bcr-month">0 BIT</b>
+				<em id="bcr-month-t"></em>
+				<span>One-time, when they join</span>
+				<b id="bcr-once">0 BIT</b>
+				<small>An example at today's rewards and BIT rate, before the conversion fee. It is not a promise: rewards and rates change, and only real activity counts.</small>
+			</div>
+		</div>
+		<?php } ?>
+	</section>
+
+	<section>
+		<h2>How it works</h2>
+		<ol class="bcr-steps">
+			<li><b>Share your link</b><span>Anyone who opens it is remembered as your guest for 30 days.</span></li>
+			<li><b>Your friend joins</b><span>From then on they stay linked to you.</span></li>
+			<li><b>You both collect BIT</b><span>It lands in your BIT balance by itself.</span></li>
+			<li><b>Turn BIT into TRDC</b><span>Spend it on Bitchat<?php if ($rf['wd_on']) { ?>, or withdraw it to your own crypto wallet<?php } ?>.</span></li>
+		</ol>
+	</section>
+
+	<section id="earn">
+		<h2>Every way to earn on Bitchat</h2>
+		<div class="bcr-grid bcr-2">
+			<div class="bcr-card">
+				<h3>Every day</h3>
+				<ul class="bcr-list">
+					<?php foreach ($daily as $k => $d) { if (empty($rw[$k])) continue; ?>
+					<li><span><?php echo $d[0]; ?><small><?php echo $d[1] ?: ($rw[$k]['max'] > 0 ? 'up to ' . $rw[$k]['max'] . ' a day' : ''); ?></small></span><b><?php echo $bit($rw[$k]['bit']); ?> BIT</b></li>
+					<?php } ?>
+				</ul>
+				<p>Copied or empty text is not rewarded, and some rewards start a few days after you join.</p>
+			</div>
+			<div class="bcr-card">
+				<h3>One-time bonuses</h3>
+				<ul class="bcr-list">
+					<?php foreach ($firsts as $k => $t) { if (empty($rw[$k])) continue; ?>
+					<li><span><?php echo $t; ?></span><b><?php echo $bit($rw[$k]['bit']); ?> BIT</b></li>
+					<?php } ?>
+				</ul>
+			</div>
+			<div class="bcr-card">
+				<h3>Popular posts</h3>
+				<ul class="bcr-list">
+					<?php foreach ($marks as $k => $t) { if (empty($rw[$k])) continue; ?>
+					<li><span>A post reaches <?php echo $t; ?></span><b><?php echo $bit($rw[$k]['bit']); ?> BIT</b></li>
+					<?php } ?>
+				</ul>
+				<?php if (!empty($rf['pot'])) { ?>
+				<h3 class="bcr-gap">Community Pot</h3>
+				<p>The most appreciated members share a TRDC prize pot: the daily top <?php echo intval($rf['pot']['daily_places']); ?>, weekly top <?php echo intval($rf['pot']['weekly_places']); ?> and monthly top <?php echo intval($rf['pot']['monthly_places']); ?>. A friend who is still active a week after joining adds 10 points to your score. Prizes can be spent at once and withdrawn after <?php echo intval($rf['pot']['lock_days']); ?> days.</p>
+				<a class="bcr-a" href="<?php echo Wo_SeoLink('index.php?link1=leaderboard'); ?>">See the pot and ranking &rarr;</a>
+				<?php } ?>
+			</div>
+			<div class="bcr-card">
+				<h3>From other members</h3>
+				<ul class="bcr-list bcr-list-txt">
+					<?php if ($rf['tips_on']) { ?><li><span>Tips on your posts<small>Paid in TRDC. You receive <?php echo $num(100 - $rf['tip_cut']); ?>%<?php if ($rf['tip_cut'] > 0) { ?>, the rest goes to the Community Pot<?php } ?>.</small></span></li><?php } ?>
+					<?php if ($wo['config']['classified'] == 1) { ?><li><span>Sell in the Market<small>List your own products<?php if (!empty($wo['config']['store_commission'])) { ?>. The site keeps <?php echo $num(floatval($wo['config']['store_commission'])); ?>% of a sale<?php } ?>.</small></span></li><?php } ?>
+					<?php if ($wo['config']['funding_system'] == 1) { ?><li><span>Raise funds<small>Start a funding request and collect donations.</small></span></li><?php } ?>
+					<?php if (($wo['config']['creator_mode_enabled'] ?? '0') == '1') { ?><li><span>Grow as a creator<small>Switch on Creator Mode for a badge and your own statistics.</small></span></li><?php } ?>
+				</ul>
+			</div>
+		</div>
+	</section>
+
+	<section>
+		<h2>BIT and TRDC: earn one, spend the other</h2>
+		<div class="bcr-grid bcr-2">
+			<div class="bcr-card">
+				<div class="bcr-coin"><span class="bcr-bit">BIT</span><div><h3>BIT</h3><small>Your reward points inside Bitchat</small></div></div>
+				<ul class="bcr-facts">
+					<li>All rewards on this page are paid in BIT, except tips and pot prizes, which are TRDC.</li>
+					<li>Today <b><?php echo $num($rf['bit_rate']); ?> BIT = 1 TRDC</b>. The rate is updated daily.</li>
+					<li>Convert in your wallet at any time.<?php if ($rf['bit_fee_max'] > 0) { ?> The fee is <?php echo $num($rf['bit_fee_min']); ?>% on a normal day and rises on busy days, to <?php echo $num($rf['bit_fee_max']); ?>% at most. You see it before you confirm.<?php } ?></li>
+					<li>BIT is not a crypto coin. It cannot be sent, traded or withdrawn.</li>
+				</ul>
+				<a class="bcr-a" href="<?php echo Wo_SeoLink('index.php?link1=wallet'); ?>">Open my wallet &rarr;</a>
+			</div>
+			<div class="bcr-card">
+				<div class="bcr-coin"><img src="<?php echo $wo['config']['theme_url']; ?>/img/trdc.png" alt="TRDC logo" width="44" height="44"><div><h3>TRDC (Trade Coin)</h3><small>The currency of the whole ecosystem</small></div></div>
+				<ul class="bcr-facts">
+					<li>A real BEP-20 token on BNB Smart Chain, total supply about 2.4 billion.</li>
+					<li>Market price now: <b id="bcr-price">loading</b></li>
+					<li>Use it on Bitchat for Pro packages, post boosts, adverts, tips and sending to friends.</li>
+					<?php if ($rf['wd_on']) { ?><li>Withdraw to your own wallet from <?php echo number_format($rf['wd_min']); ?> TRDC. The fee is <?php echo $num($rf['wd_fee']); ?>%, and our team checks each request before it is sent.</li><?php } ?>
+				</ul>
+				<div class="bcr-contract"><span>Contract</span><code><?php echo $rf['contract']; ?></code><button type="button" class="bcr-copy" data-copy="<?php echo $rf['contract']; ?>">Copy</button></div>
+				<p class="bcr-links"><a class="bcr-a" href="https://bscscan.com/token/<?php echo $rf['contract']; ?>" target="_blank" rel="noopener">View on BscScan</a><a class="bcr-a" href="<?php echo $rf['pancake']; ?>" target="_blank" rel="noopener">Trade on PancakeSwap</a></p>
+			</div>
+		</div>
+	</section>
+
+	<section class="bcr-tx">
+		<div class="bcr-tx-head">
+			<img src="<?php echo $wo['config']['theme_url']; ?>/img/tradex24-logo.webp" alt="Tradex24" width="200">
+			<div class="bcr-tx-btns">
+				<a class="bcr-btn" href="<?php echo $rf['tx_url']; ?>" target="_blank" rel="noopener">Open Tradex24</a>
+				<a class="bcr-btn bcr-btn-line" href="<?php echo $rf['tx_trdc']; ?>" target="_blank" rel="noopener"><?php echo $rf['tx_open'] ? 'Buy or sell TRDC' : 'TRDC market page'; ?></a>
+			</div>
+		</div>
+		<h2>Tradex24, the exchange of our ecosystem</h2>
+		<?php if ($rf['tx_open']) { ?>
+		<p>Tradex24 is our own crypto exchange. Buy TRDC with USDT, or sell the TRDC you earned on Bitchat.</p>
+		<?php } else { ?>
+		<p>Tradex24 is our own crypto exchange, and the place where TRDC gets its home market.</p>
+		<p class="bcr-soon"><b>Opening in steps.</b> You can create an account and follow live prices and charts today. Buying and selling TRDC there, and withdrawals, are not open yet, so please do not deposit funds until Tradex24 announces it. To trade TRDC now, use PancakeSwap.</p>
+		<?php } ?>
+		<ul class="bcr-tx-list">
+			<li><b>Spot markets</b><span>Bitcoin, Ethereum, BNB, Solana, XRP and more, next to TRDC/USDT and TRDC/BNB.</span></li>
+			<li><b>Live prices and charts</b><span>Follow each market in real time, on a computer or phone.</span></li>
+			<li><b>Low, simple fee</b><span>0.1% per trade for makers and takers.</span></li>
+			<li><b>Made for Bitchat members</b><span>You can sign in with your Bitchat account.</span></li>
+		</ul>
+	</section>
+
+	<section>
+		<h2>How the ecosystem fits together</h2>
+		<div class="bcr-flow">
+			<div><b>Bitchat</b><span>Post, chat and invite friends</span></div>
+			<div><b>BIT</b><span>Rewards for real activity</span></div>
+			<div><b>TRDC</b><span>Spend, tip, boost or hold</span></div>
+			<div><b><?php echo $rf['tx_open'] ? 'Tradex24' : 'Your own wallet'; ?></b><span><?php echo $rf['tx_open'] ? 'Buy and sell TRDC' : 'Keep TRDC or trade it. Tradex24 comes next'; ?></span></div>
+		</div>
+		<?php if (!empty($rf['pot'])) { ?><p>Conversion and withdrawal fees<?php if ($rf['tip_cut'] > 0) { ?>, and a share of tips,<?php } ?> go into the Community Pot and come back to members as prizes.</p><?php } ?>
+	</section>
+
+	<section>
+		<h2>Good to know</h2>
+		<details class="bcr-q"><summary>How much is this worth in real money?</summary><p>That depends on the TRDC price, which is set by the market. The live price is shown above, and rewards are usually worth very little in dollars. The price can go up or down, and trading volume is still low. Treat rewards as a bonus for being active, not as an income or an investment.</p></details>
+		<details class="bcr-q"><summary>Does inviting cost anything?</summary><p>No. Joining and inviting are free, and you never need to buy TRDC or Pro to earn.</p></details>
+		<details class="bcr-q"><summary>Why did an invite not count?</summary><p>The friend must open your link before signing up<?php if ($signupMax > 0) { ?>, the bonus is paid for up to <?php echo $signupMax; ?> friends a day<?php } ?>, and email sign-ups must confirm their address. Second accounts and sign-ups from your own internet connection are not paid.</p></details>
+		<details class="bcr-q"><summary>Can the rewards change?</summary><p>Yes. This page always shows the amounts that apply right now.</p></details>
+	</section>
+</div>
+
+<style>
+.bcr{max-width:1040px;margin:18px auto 40px;padding:0 4px;color:var(--bcx-text,#0f172a);font-size:15px;line-height:1.55;}
+.bcr section{margin:0 0 36px;}
+.bcr h1,.bcr h2,.bcr h3,.bcr p,.bcr ul,.bcr ol{margin:0;padding:0;}
+.bcr h2{font-size:23px;font-weight:700;letter-spacing:-.3px;margin-bottom:14px;color:inherit;text-wrap:balance;}
+.bcr h3{font-size:16px;font-weight:700;color:inherit;}
+.bcr p{color:var(--bcx-text-2,#475569);}
+.bcr ul,.bcr ol{list-style:none;}
+.bcr small{display:block;font-size:12.5px;color:var(--bcx-text-2,#64748b);font-weight:400;}
+.bcr b,.bcr strong{letter-spacing:0;margin:0;padding:0;}
+.bcr .bcr-hero{display:grid;grid-template-columns:1.1fr 1fr;gap:32px;align-items:center;padding:36px;margin-bottom:14px;border-radius:24px;background:linear-gradient(135deg,#d9541a 0%,#cf2560 50%,#7a33c4 100%);color:#fff;}
+.bcr .bcr-hero h1{font-size:36px;line-height:1.12;font-weight:800;letter-spacing:-.8px;color:#fff;margin-bottom:12px;text-wrap:balance;}
+.bcr .bcr-hero p{color:#fff;font-size:16px;}
+.bcr-link{background:rgba(20,8,34,.34);border-radius:18px;padding:18px;}
+.bcr-link label{display:block;font-size:13px;font-weight:600;color:#fff;margin:0 0 8px;}
+.bcr-link-row{display:flex;gap:8px;}
+.bcr .bcr-link-row input{flex:1;min-width:0;height:46px;border:0;border-radius:12px;padding:0 14px;background:#fff!important;color:#1a1025!important;font-size:14px;}
+.bcr .bcr-link-row .bcr-copy{height:46px;padding:0 18px;border:0;border-radius:12px;background:#ffd166;color:#2a1650;font-weight:700;white-space:nowrap;cursor:pointer;}
+.bcr-share{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;}
+.bcr .bcr-share a,.bcr .bcr-share button{padding:9px 14px;border-radius:999px;border:0;background:rgba(255,255,255,.18);color:#fff!important;font-size:13px;font-weight:600;text-decoration:none;line-height:1.4;cursor:pointer;}
+.bcr .bcr-share a:hover,.bcr .bcr-share button:hover{background:rgba(255,255,255,.3);}
+.bcr :is(a,button,input,summary):focus-visible{outline:3px solid #ffd166;outline-offset:2px;}
+.bcr .bcr-stats{display:flex;flex-wrap:wrap;align-items:center;gap:14px 40px;padding:18px 24px;border-radius:18px;background:var(--bcx-card,#fff);border:1px solid var(--bcx-line,#e5e7eb);}
+.bcr-stats b{display:block;font-size:22px;font-weight:700;line-height:1.2;font-variant-numeric:tabular-nums;}
+.bcr-stats span{font-size:13px;color:var(--bcx-text-2,#64748b);}
+.bcr .bcr-stats a{margin-left:auto;}
+.bcr .bcr-stats a,.bcr .bcr-a{color:var(--bcr-link)!important;font-weight:600;text-decoration:none;}
+.bcr{--bcr-link:#c21857;}
+html.bc-dark-mode .bcr{--bcr-link:#ff7fa8;}
+.bcr-stats a:hover,.bcr-a:hover{text-decoration:underline!important;}
+.bcr-grid{display:grid;gap:14px;}
+.bcr-3{grid-template-columns:repeat(3,1fr);}
+.bcr-2{grid-template-columns:repeat(2,1fr);}
+.bcr-card{padding:22px;border-radius:18px;background:var(--bcx-card,#fff);border:1px solid var(--bcx-line,#e5e7eb);min-width:0;}
+.bcr-card i{display:block;color:var(--bcr-link);margin-bottom:10px;font-style:normal;}
+.bcr-card strong{display:block;font-size:21px;font-weight:700;margin:4px 0 8px;}
+.bcr-card p{font-size:14px;}
+.bcr-card .bcr-a{display:inline-block;margin-top:10px;font-size:14px;}
+.bcr-card-hi{border:2px solid #e8336e;}
+.bcr .bcr-gap{margin-top:20px;margin-bottom:4px;}
+.bcr-calc{display:grid;grid-template-columns:1fr 1fr;margin-top:14px;border-radius:18px;overflow:hidden;border:1px solid var(--bcx-line,#e5e7eb);background:var(--bcx-card,#fff);}
+.bcr-calc>div{padding:24px;}
+.bcr-calc label{display:block;margin:16px 0 0;font-weight:500;font-size:14px;color:inherit;}
+.bcr-calc output{float:right;display:inline;padding:0;font-weight:700;font-size:15px;color:inherit;}
+.bcr .bcr-calc input[type=range]{display:block;width:100%;height:28px;margin-top:4px;accent-color:#e8336e;background:transparent;}
+.bcr-calc-out{background:#231038;color:#fff;}
+.bcr-calc-out span{display:block;font-size:13px;color:#d9cbe8;}
+.bcr-calc-out b{display:block;font-size:28px;font-weight:700;line-height:1.25;color:#ffd166;font-variant-numeric:tabular-nums;}
+.bcr-calc-out em{display:block;font-style:normal;font-size:14px;margin-bottom:14px;}
+.bcr .bcr-calc-out small{color:#d9cbe8;margin-top:14px;}
+.bcr-steps{counter-reset:s;display:grid;grid-template-columns:repeat(4,1fr);gap:22px;}
+.bcr-steps li{counter-increment:s;border-top:3px solid #e8336e;padding-top:12px;}
+.bcr-steps li::before{content:counter(s);font-size:22px;font-weight:800;color:var(--bcr-link);}
+.bcr-steps b,.bcr-tx-list b,.bcr-flow b{display:block;font-weight:700;}
+.bcr-steps span,.bcr-tx-list span,.bcr-flow span{font-size:14px;color:var(--bcx-text-2,#475569);}
+.bcr-list{margin:8px 0!important;}
+.bcr-list li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px 0;border-bottom:1px solid var(--bcx-line,#e5e7eb);}
+.bcr-list li:last-child{border-bottom:0;}
+.bcr-list li>b{white-space:nowrap;font-weight:700;font-variant-numeric:tabular-nums;}
+.bcr-list-txt li>span{font-weight:600;}
+.bcr-coin{display:flex;align-items:center;gap:12px;margin-bottom:12px;}
+.bcr-coin img,.bcr-bit{flex:0 0 44px;width:44px!important;height:44px!important;border-radius:50%;}
+.bcr-bit{display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#d9541a,#cf2560 52%,#7a33c4);color:#fff;font-weight:800;font-size:14px;}
+.bcr-facts li{position:relative;padding:5px 0 5px 18px!important;font-size:14px;color:var(--bcx-text-2,#475569);}
+.bcr-facts li::before{content:"";position:absolute;left:2px;top:13px;width:6px;height:6px;border-radius:50%;background:#e8336e;}
+.bcr-facts b{color:var(--bcx-text,#0f172a);}
+.bcr-contract{display:flex;align-items:center;gap:10px;margin-top:12px;padding:8px 8px 8px 12px;border-radius:12px;background:var(--bcx-sunken,rgba(127,127,127,.12));font-size:13px;}
+.bcr .bcr-contract code{flex:1;min-width:0;overflow-wrap:anywhere;background:none;color:inherit;padding:0;font-size:12px;}
+.bcr .bcr-contract .bcr-copy{border:0;border-radius:8px;padding:8px 12px;background:#c21857;color:#fff;font-weight:600;cursor:pointer;}
+.bcr-links{display:flex;flex-wrap:wrap;gap:0 20px;}
+.bcr .bcr-tx{padding:30px;border-radius:24px;background:#0c1424;color:#fff;border:1px solid #22304d;}
+.bcr-tx-head{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:18px;}
+.bcr .bcr-tx-head img{width:200px!important;height:auto!important;}
+.bcr-tx-btns{display:flex;gap:10px;flex-wrap:wrap;}
+.bcr .bcr-btn{display:inline-block;padding:12px 20px;border-radius:12px;background:#ffd166;color:#1b1430!important;font-weight:700;text-decoration:none!important;}
+.bcr .bcr-btn-line{background:transparent;color:#fff!important;box-shadow:inset 0 0 0 1.5px #64759b;}
+.bcr .bcr-tx h2{color:#fff;margin-bottom:6px;}
+.bcr .bcr-tx p,.bcr .bcr-tx span{color:#c3cde0;}
+.bcr .bcr-tx .bcr-soon{margin-top:14px;padding:14px 16px;border-radius:12px;background:#2b2412;color:#f6e6bd;}
+.bcr-soon b{color:#ffd166;}
+.bcr-tx-list{display:grid;grid-template-columns:1fr 1fr;gap:16px 28px;margin-top:20px!important;}
+.bcr-flow{display:grid;grid-template-columns:repeat(4,1fr);gap:26px;margin-bottom:14px;}
+.bcr-flow>div{position:relative;padding:16px;border-radius:14px;background:var(--bcx-card,#fff);border:1px solid var(--bcx-line,#e5e7eb);}
+.bcr-flow>div:not(:last-child)::after{content:"\2192";position:absolute;right:-21px;top:50%;transform:translateY(-50%);font-size:18px;color:var(--bcr-link);}
+.bcr-q{border-bottom:1px solid var(--bcx-line-strong,#e5e7eb);}
+.bcr-q summary{display:list-item;padding:14px 0;font-weight:600;cursor:pointer;}
+.bcr-q p{padding:0 0 16px;max-width:75ch;}
+@media (max-width:991px){.bcr .bcr-hero{grid-template-columns:1fr;}.bcr-3{grid-template-columns:1fr;}.bcr-steps,.bcr-flow{grid-template-columns:1fr 1fr;}.bcr-flow>div:nth-child(2)::after{display:none;}}
+@media (max-width:640px){
+.bcr{margin-top:8px;padding:0 10px;}
+.bcr .bcr-hero{padding:24px 18px;gap:20px;border-radius:20px;}
+.bcr .bcr-hero h1{font-size:28px;}
+.bcr-link{padding:14px;}
+.bcr-link-row{flex-direction:column;}
+.bcr .bcr-link-row input{flex:none;width:100%;}
+.bcr-2,.bcr-calc,.bcr-tx-list,.bcr-steps,.bcr-flow{grid-template-columns:1fr;}
+.bcr .bcr-stats{gap:14px 26px;padding:16px 18px;}
+.bcr .bcr-stats a{margin-left:0;}
+.bcr .bcr-tx{padding:22px 18px;}
+.bcr .bcr-btn{flex:1 1 auto;text-align:center;}
+.bcr-flow{gap:30px;}
+.bcr-flow>div:not(:last-child)::after,.bcr-flow>div:nth-child(2)::after{display:block;content:"\2193";right:auto;left:50%;top:auto;bottom:-29px;transform:translateX(-50%);}
+}
+</style>
+<script>
+(function () {
+	var root = document.querySelector('.bcr'), link = document.getElementById('bcr-link');
+	function done(b) {
+		var t = b.getAttribute('data-label') || b.textContent;
+		b.setAttribute('data-label', t); b.textContent = 'Copied';
+		clearTimeout(b._t); b._t = setTimeout(function () { b.textContent = t; }, 2000);
+	}
+	function fallback(text, b) {
+		var a = document.createElement('textarea'); a.value = text; a.style.position = 'fixed'; a.style.opacity = '0';
+		document.body.appendChild(a); a.select();
+		var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
+		a.remove(); if (ok) { done(b); } else { link.focus(); link.select(); }
+	}
+	root.querySelectorAll('.bcr-copy').forEach(function (b) {
+		b.addEventListener('click', function () {
+			var text = b.getAttribute('data-copy');
+			if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(text).then(function () { done(b); }, function () { fallback(text, b); }); }
+			else { fallback(text, b); }
+		});
+	});
+	var n = document.getElementById('bcr-native');
+	if (navigator.share) {
+		n.hidden = false;
+		n.addEventListener('click', function () { navigator.share({ title: 'Bitchat', text: 'Join me on Bitchat: post, chat and earn BIT rewards.', url: link.value }).catch(function () {}); });
+	}
+	var c = document.getElementById('bcr-calc');
+	if (c) {
+		var g = function (k) { return parseFloat(c.getAttribute('data-' + k)) || 0; }, el = function (i) { return document.getElementById(i); };
+		var f = function (x) { return Math.round(x).toLocaleString('en-US'); };
+		var run = function () {
+			var a = +el('bcr-r1').value, p = +el('bcr-r2').value, m = +el('bcr-r3').value;
+			el('bcr-o1').textContent = a; el('bcr-o2').textContent = p; el('bcr-o3').textContent = m;
+			var month = a * (g('login') + p * g('post') + m * g('comment')) * g('share') * 30;
+			el('bcr-month').textContent = f(month) + ' BIT';
+			el('bcr-month-t').textContent = g('rate') > 0 ? 'about ' + f(month / g('rate')) + ' TRDC' : '';
+			el('bcr-once').textContent = f(a * g('signup')) + ' BIT';
+		};
+		['bcr-r1', 'bcr-r2', 'bcr-r3'].forEach(function (i) { el(i).addEventListener('input', run); }); run();
+	}
+	$.get(Wo_Ajax_Requests_File() + '?f=trdc_price', function (d) {
+		var p = d && parseFloat(d.price);
+		document.getElementById('bcr-price').textContent = p > 0 ? '$' + p.toFixed(p < 0.001 ? 7 : 5) : 'not available right now';
+	}).fail(function () { document.getElementById('bcr-price').textContent = 'not available right now'; });
+})();
+</script>
