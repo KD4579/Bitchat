@@ -59,6 +59,7 @@ if (function_exists('Bc_BitBudgetEnabled') && Bc_BitBudgetEnabled()) {
 $rf['wd_on']   = ($cfg['trdc_withdrawal_enabled'] ?? '0') == '1';
 $rf['wd_min']  = floatval($cfg['trdc_withdrawal_min'] ?? 0);
 $rf['wd_fee']  = floatval($cfg['trdc_withdrawal_fee_percent'] ?? 0);
+$rf['wd_note'] = $rf['wd_on'] ? Bc_WithdrawalGasNotice() : '';
 $rf['tips_on'] = ($cfg['trdc_tip_enabled'] ?? '0') == '1';
 $rf['tip_cut'] = function_exists('Bc_PotTipPercent') ? floatval(Bc_PotTipPercent()) : 0;
 $rf['pot']     = function_exists('Bc_PotPublicSummary') ? Bc_PotPublicSummary() : null;

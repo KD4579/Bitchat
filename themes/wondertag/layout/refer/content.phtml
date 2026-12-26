@@ -174,7 +174,7 @@ $marks = array('milestone_100' => '100 reactions', 'milestone_500' => '500 react
 					<li>A real BEP-20 token on BNB Smart Chain, total supply about 2.4 billion.</li>
 					<li>Market price now: <b id="bcr-price">loading</b></li>
 					<li>Use it on Bitchat for Pro packages, post boosts, adverts, tips and sending to friends.</li>
-					<?php if ($rf['wd_on']) { ?><li>Withdraw to your own wallet from <?php echo number_format($rf['wd_min']); ?> TRDC. The fee is <?php echo $num($rf['wd_fee']); ?>%, and our team checks each request before it is sent.</li><?php } ?>
+					<?php if ($rf['wd_on']) { ?><li>Withdraw to your own wallet from <?php echo number_format($rf['wd_min']); ?> TRDC. The fee is <?php echo $num($rf['wd_fee']); ?>%, and our team checks each request before it is sent.<?php if ($rf['wd_note'] !== '') { ?> <b><?php echo htmlspecialchars($rf['wd_note']); ?></b><?php } ?></li><?php } ?>
 				</ul>
 				<div class="bcr-contract"><span>Contract</span><code><?php echo $rf['contract']; ?></code><button type="button" class="bcr-copy" data-copy="<?php echo $rf['contract']; ?>">Copy</button></div>
 				<p class="bcr-links"><a class="bcr-a" href="https://bscscan.com/token/<?php echo $rf['contract']; ?>" target="_blank" rel="noopener">View on BscScan</a><a class="bcr-a" href="<?php echo $rf['pancake']; ?>" target="_blank" rel="noopener">Trade on PancakeSwap</a></p>
@@ -186,8 +186,8 @@ $marks = array('milestone_100' => '100 reactions', 'milestone_500' => '500 react
 		<div class="bcr-tx-head">
 			<img src="<?php echo $wo['config']['theme_url']; ?>/img/tradex24-logo.webp" alt="Tradex24" width="200">
 			<div class="bcr-tx-btns">
-				<a class="bcr-btn" href="<?php echo $rf['tx_url']; ?>" target="_blank" rel="noopener">Open Tradex24</a>
-				<a class="bcr-btn bcr-btn-line" href="<?php echo $rf['tx_trdc']; ?>" target="_blank" rel="noopener"><?php echo $rf['tx_open'] ? 'Buy or sell TRDC' : 'TRDC market page'; ?></a>
+				<a class="bcr-btn" href="<?php echo $rf['tx_trdc']; ?>" target="_blank" rel="noopener">TRDC on Tradex24</a>
+				<a class="bcr-btn bcr-btn-line" href="<?php echo $rf['tx_url']; ?>" target="_blank" rel="noopener">Tradex24 home</a>
 			</div>
 		</div>
 		<h2>Tradex24, the exchange of our ecosystem</h2>
@@ -195,7 +195,7 @@ $marks = array('milestone_100' => '100 reactions', 'milestone_500' => '500 react
 		<p>Tradex24 is our own crypto exchange. Buy TRDC with USDT, or sell the TRDC you earned on Bitchat.</p>
 		<?php } else { ?>
 		<p>Tradex24 is our own crypto exchange, and the place where TRDC gets its home market.</p>
-		<p class="bcr-soon"><b>Opening in steps.</b> You can create an account and follow live prices and charts today. Buying and selling TRDC there, and withdrawals, are not open yet, so please do not deposit funds until Tradex24 announces it. To trade TRDC now, use PancakeSwap.</p>
+		<p class="bcr-soon"><b>Opening in steps.</b> You can create an account and follow live prices and charts today. Buying and selling TRDC there is not open yet, so please do not deposit funds until Tradex24 announces it. To trade TRDC now, use PancakeSwap.</p>
 		<?php } ?>
 		<ul class="bcr-tx-list">
 			<li><b>Spot markets</b><span>Bitcoin, Ethereum, BNB, Solana, XRP and more, next to TRDC/USDT and TRDC/BNB.</span></li>

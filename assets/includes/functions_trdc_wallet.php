@@ -83,6 +83,46 @@ function Bc_GetTokenUsdPrices() {
     return array('BNB' => 0, 'USDT' => 0, 'source' => 'none', 'time' => $now);
 }
 
+/**
+ * Can the withdrawal wallet pay the network fee? (BC 2026-12-26) Returns the message for members when its BNB
+ * is below what the sender program needs (nodejs/withdrawal-processor stops under 0.005), else ''.
+ * Public balance, cached 5 minutes; if it cannot be read we do not claim that it is empty.
+ */
+function Bc_WithdrawalGasNotice() {
+    static $notice = null;
+    if ($notice !== null) { return $notice; }
+    $sender = '0xD757858caBeF0FB38E21630b2971171F15E660F3';
+    $file   = __DIR__ . '/../../cache/bc_withdraw_bnb.json';
+    $saved  = is_file($file) ? json_decode((string) @file_get_contents($file), true) : null;
+    if (!is_array($saved) || time() - intval($saved['time'] ?? 0) >= 300) {
+        $bnb = null;
+        foreach (array('https://bsc-dataseed1.binance.org', 'https://bsc-dataseed1.defibit.io') as $rpc) {
+            $ch = curl_init($rpc);
+            curl_setopt_array($ch, array(
+                CURLOPT_POST           => true,
+                CURLOPT_POSTFIELDS     => json_encode(array('jsonrpc' => '2.0', 'id' => 1, 'method' => 'eth_getBalance', 'params' => array($sender, 'latest'))),
+                CURLOPT_HTTPHEADER     => array('Content-Type: application/json'),
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_CONNECTTIMEOUT => 2,
+                CURLOPT_TIMEOUT        => 3,
+            ));
+            $r = json_decode((string) curl_exec($ch), true);
+            curl_close($ch);
+            if (is_string($r['result'] ?? null) && preg_match('/^0x[0-9a-f]+$/i', $r['result'])) {
+                $bnb = hexdec($r['result']) / 1e18;
+                break;
+            }
+        }
+        // Not readable: remember that too, so that pages do not wait on every view
+        $saved = array('bnb' => $bnb, 'time' => time());
+        @file_put_contents($file, json_encode($saved), LOCK_EX);
+    }
+    $low = isset($saved['bnb']) && is_numeric($saved['bnb']) && $saved['bnb'] < 0.005;
+    return $notice = $low
+        ? 'Insufficient BNB balance: withdrawals are paused because our sending wallet does not have enough BNB to pay the network fee. Your TRDC stays safe in your Bitchat wallet. Please try again later.'
+        : '';
+}
+
 function Bc_ConvertConfig() {
     global $wo;
     return array(

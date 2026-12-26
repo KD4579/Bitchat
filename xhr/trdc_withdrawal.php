@@ -23,6 +23,15 @@ if ($f == 'trdc_withdrawal') {
 
     // ---- CLAIM (REQUEST) WITHDRAWAL ----
     if ($action === 'request') {
+        // No BNB for the network fee: say so and leave the balance alone (BC 2026-12-26)
+        $gasNotice = Bc_WithdrawalGasNotice();
+        if ($gasNotice !== '') {
+            $data['message'] = $gasNotice;
+            header("Content-type: application/json");
+            echo json_encode($data);
+            exit();
+        }
+
         $amount = isset($_POST['amount']) ? floatval($_POST['amount']) : 0;
 
         // Validate user has a verified Web3 wallet

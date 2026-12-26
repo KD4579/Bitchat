@@ -2232,6 +2232,10 @@ if (mysqli_query($wo['sqlConnect'], "DESCRIBE `wondertage_settings`" )) {
 		}, function(data) {
 			if (data.status == 200) {
 				$('#bc-tip-modal').modal('hide');
+				<?php if ($wo['config']['node_socket_flow'] == 1) { ?>
+				// the creator's bell rings now, not at the next refresh
+				if (typeof socket !== 'undefined' && data.recipient_id) { socket.emit("user_notification", { to_id: data.recipient_id, user_id: _getCookie("user_id"), type: "added" }); }
+				<?php } ?>
 				$('#bc-tip-balance').text(parseFloat(data.new_balance).toFixed(2));
 				if (typeof Wo_Delay === 'function') {
 					$('body').snackbar({ message: data.message });

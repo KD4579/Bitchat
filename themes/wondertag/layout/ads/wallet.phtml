@@ -262,6 +262,9 @@
 					<p style="font-size:12px;color:#64748b;margin:2px 0 0;">Withdrawals are paid in TRDC only. Have USDT or BNB? Convert it to TRDC below first. Claims are reviewed before sending to your BSC wallet.</p>
 				</div>
 			</div>
+			<?php $bcGas = Bc_WithdrawalGasNotice(); if ($bcGas !== '') { ?>
+			<div class="bc-gas-note" role="status"><?php echo htmlspecialchars($bcGas); ?></div>
+			<?php } ?>
 
 			<?php
 				global $sqlConnect;   // templates run inside Wo_LoadPage(): the connection is not in scope by itself

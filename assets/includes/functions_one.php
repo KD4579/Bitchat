@@ -3187,7 +3187,7 @@ function Wo_RegisterNotification($data = array()) {
     $query_one     = " SELECT `id` FROM " . T_NOTIFICATION . " WHERE `recipient_id` = " . $recipient['user_id'] . " AND `post_id` = " . $data['post_id'] . " AND `type` = '" . $data['type'] . "'";
     $sql_query_one = mysqli_query($sqlConnect, $query_one);
     if (mysqli_num_rows($sql_query_one) > 0) {
-        if ($data['type'] != "following") {
+        if ($data['type'] != "following" && $data['type'] != "sent_u_money") { // each tip or transfer keeps its own line
             if ($data['type'] != "reaction" && empty($data['story_id'])) {
                 $query_two     = " DELETE FROM " . T_NOTIFICATION . " WHERE `recipient_id` = " . $recipient['user_id'] . " AND `post_id` = " . $data['post_id'] . " AND `type` = '" . $data['type'] . "'";
                 $sql_query_two = mysqli_query($sqlConnect, $query_two);

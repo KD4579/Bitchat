@@ -1757,3 +1757,6 @@ html.bcx:not(#_bcx1):not(#_bcx2).bc-dark-mode .bc-wallet-more { color: #ff7fa8 !
 html.bcx:not(#_bcx1):not(#_bcx2) .bc-connect-box { background: var(--bcx-sunken); border: 1px solid var(--bcx-line-strong); }
 html.bcx:not(#_bcx1):not(#_bcx2) .bc-connect-box h4 { color: var(--bcx-text) !important; }
 html.bcx:not(#_bcx1):not(#_bcx2) .bc-connect-box p { color: var(--bcx-text-2) !important; }
+
+/* Wallet: withdrawals paused, not enough BNB for the network fee */
+.bc-gas-note { margin: 0 0 16px; padding: 12px 14px; border-radius: 10px; background: #fff4d6; color: #6b4700; font-size: 13px; line-height: 1.5; }

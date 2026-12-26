@@ -2687,6 +2687,83 @@ function Bc_SendAdminBoostEmail($ownerId, $postUrl, $lengthLabel) {
 }
 
 /**
+ * Email a creator the moment someone tips their post (BC 2026-12-26). Sent directly: the normal
+ * notification queue only goes out when the *sender* browses again. Respects "email notifications off"
+ * and the unsubscribed/bounced list. Returns 'sent', 'skipped (...)' or 'failed'.
+ */
+function Bc_SendTipEmail($recipientId, $tipper, $postId, $amount, $received) {
+    global $wo, $sqlConnect;
+    if (empty($wo['config']['emailNotification']) || $wo['config']['emailNotification'] != 1) {
+        return 'skipped (site emails are off)';
+    }
+    $u = Wo_UserData(intval($recipientId));
+    if (empty($u) || empty($u['email']) || !filter_var($u['email'], FILTER_VALIDATE_EMAIL)) {
+        return 'skipped (no valid email)';
+    }
+    if (isset($u['emailNotification']) && $u['emailNotification'] != 1) {
+        return 'skipped (member switched emails off)';
+    }
+    if (Wo_IsBlocked($u['user_id'])) {
+        return 'skipped (blocked)';
+    }
+    $email = mysqli_real_escape_string($sqlConnect, $u['email']);
+    $sup = @mysqli_query($sqlConnect, "SELECT 1 FROM Wo_Mail_Suppression WHERE email = '{$email}' LIMIT 1");
+    if ($sup && mysqli_num_rows($sup) > 0) {
+        return 'skipped (address unsubscribed or bounced)';
+    }
+    // Names are stored HTML-encoded: decode once, then encode for HTML. No line breaks in the subject.
+    $plain = function ($v) { return trim(preg_replace('/\s+/u', ' ', html_entity_decode((string) $v, ENT_QUOTES, 'UTF-8'))); };
+    $h     = function ($v) { return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8'); };
+    $num   = function ($n) { return rtrim(rtrim(number_format((float) $n, 4, '.', ','), '0'), '.'); };
+    $first = $plain(isset($u['first_name']) ? $u['first_name'] : '');
+    $name  = $first !== '' ? $first : $plain($u['username']);
+    $from  = $plain(!empty($tipper['name']) ? $tipper['name'] : $tipper['username']);
+    $amt   = $num($amount);
+    $got   = $num($received);
+    $cut   = $num($amount - $received);
+    $post  = Wo_SeoLink('index.php?link1=post&id=' . intval($postId));
+    $wal   = Wo_SeoLink('index.php?link1=wallet');
+    $set   = Wo_SeoLink('index.php?link1=setting&page=email-setting');
+    $logo  = $wo['config']['theme_url'] . '/img/email-logo.png';
+    $share = ($amount - $received) > 0.00005;
+    $p = 'margin:0 0 16px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.6;color:#2b2540;';
+    $html = '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"></head>'
+        . '<body style="margin:0;padding:0;background:#f1ecfa;">'
+        . '<div style="display:none;max-height:0;overflow:hidden;opacity:0;">' . $h($got) . ' TRDC is already in your Bitchat wallet.</div>'
+        . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f1ecfa;padding:24px 12px;"><tr><td align="center">'
+        . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:16px;overflow:hidden;">'
+        . '<tr><td style="background:linear-gradient(135deg,#ff7a2f,#e8336e,#8b3fd9);background-color:#e8336e;padding:28px 24px;text-align:center;">'
+        . '<img src="' . $h($logo) . '" alt="Bitchat" height="44" style="display:inline-block;height:44px;border:0;background:#fff;border-radius:22px;padding:6px 14px;">'
+        . '<div style="margin-top:14px;font-family:Arial,Helvetica,sans-serif;font-size:24px;font-weight:bold;color:#ffffff;">You earned ' . $h($got) . ' TRDC</div></td></tr>'
+        . '<tr><td style="padding:28px 28px 8px;">'
+        . '<p style="' . $p . '">Hi ' . $h($name) . ',</p>'
+        . '<p style="' . $p . '"><b>' . $h($from) . '</b> liked your post enough to tip it <b>' . $h($amt) . ' TRDC</b>. '
+        . ($share ? 'You received <b>' . $h($got) . ' TRDC</b>; ' . $h($cut) . ' TRDC went to the Community Pot, which pays prizes to active members.' : 'All of it is yours.')
+        . '</p><p style="' . $p . '">It is already in your Bitchat wallet.</p>'
+        . '<p style="margin:24px 0;text-align:center;"><a href="' . $h($post) . '" style="display:inline-block;background:#e8336e;color:#ffffff;text-decoration:none;font-family:Arial,Helvetica,sans-serif;font-size:16px;font-weight:bold;padding:14px 28px;border-radius:999px;">See your post</a></p>'
+        . '<p style="' . $p . 'text-align:center;"><a href="' . $h($wal) . '" style="color:#c2185b;">Open my wallet</a></p>'
+        . '</td></tr>'
+        . '<tr><td style="padding:16px 28px 24px;border-top:1px solid #eee8f7;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.5;color:#6b6585;text-align:center;">'
+        . 'You received this because someone tipped your post on Bitchat. <a href="' . $h($set) . '" style="color:#6b6585;">Email settings</a>'
+        . '</td></tr></table></td></tr></table></body></html>';
+    $text = "Hi {$name},\n\n{$from} tipped your post {$amt} TRDC. "
+        . ($share ? "You received {$got} TRDC; {$cut} TRDC went to the Community Pot, which pays prizes to active members." : 'All of it is yours.')
+        . "\nIt is already in your Bitchat wallet.\n\nSee your post: {$post}\nOpen my wallet: {$wal}\n\nEmail settings: {$set}";
+    $ok = Wo_SendMessage(array(
+        'from_email'   => $wo['config']['siteEmail'],
+        'from_name'    => 'Bitchat',
+        'to_email'     => $u['email'],
+        'to_name'      => $name,
+        'subject'      => 'You earned ' . $got . ' TRDC: ' . mb_substr($from, 0, 40, 'UTF-8') . ' tipped your post',
+        'charSet'      => 'utf-8',
+        'message_body' => $html,
+        'alt_body'     => $text,
+        'is_html'      => true,
+    ));
+    return $ok ? 'sent' : 'failed';
+}
+
+/**
  * Country of an IP address, for the unusual-login check. ip-api.com refuses HTTPS on its free
  * plan, which left the check silently off; GeoJS is used instead. Returns the keys the old code
  * stored (status, countryCode, timezone, city, regionName) or array('status' => 'fail').

@@ -153,24 +153,43 @@ if ($f == 'trdc_tip_post') {
     cache($senderId, 'users', 'delete');
     cache($recipientId, 'users', 'delete');
 
-    // Send notification to recipient
-    $notification_data_array = array(
+    // Tell the creator at once, on the site and by email (BC 2026-12-26).
+    // No post_id in the notification: for a Page post that would also tell every page admin, who earns nothing.
+    $fmt = function ($n) { return rtrim(rtrim(number_format($n, 4, '.', ','), '0'), '.'); };
+    $tipText = 'tipped your post ' . $fmt($safeTipAmount) . ' TRDC'
+        . ($bcPotCut > 0 ? ' - you received ' . $fmt($bcRecvAmount) . ' TRDC' : '');
+    Wo_RegisterNotification(array(
         'recipient_id' => $recipientId,
-        'type' => 'liked', // reuse liked type for notification
-        'post_id' => $postId,
-        'text' => 'tipped you ' . $safeTipAmount . ' TRDC on',
+        'type' => 'sent_u_money', // the "you received money" type: known to the site and the apps
+        'text' => $tipText,
         'url' => 'index.php?link1=post&id=' . $postId
-    );
-    Wo_RegisterNotification($notification_data_array);
+    ));
 
     $newBalance = floatval($userData['wallet']) - $safeTipAmount;
     $data = array(
         'status' => 200,
         'message' => 'Tipped ' . $safeTipAmount . ' TRDC!',
-        'new_balance' => $newBalance
+        'new_balance' => $newBalance,
+        'recipient_id' => empty($post['page_id']) ? $recipientId : 0 // a Page's owner stays private
     );
 
+    // Answer the tipper first; the email then goes out in the same request, so a slow mail server delays nobody
+    // (Wo_RunInBackground() sends nothing when PHP output buffering is off, so not used here).
+    $reply = json_encode($data);
+    ignore_user_abort(true);
+    while (ob_get_level() > 0 && @ob_end_clean()) {}
     header("Content-type: application/json");
-    echo json_encode($data);
+    if (!is_callable('fastcgi_finish_request')) {
+        header('Connection: close');
+        header('Content-Length: ' . strlen($reply));
+    }
+    echo $reply;
+    session_write_close();
+    if (is_callable('fastcgi_finish_request')) { fastcgi_finish_request(); } else { flush(); }
+    try {
+        Bc_SendTipEmail($recipientId, $wo['user'], $postId, $safeTipAmount, $bcRecvAmount);
+    } catch (Throwable $e) {
+        error_log('[tip email] post ' . $postId . ': ' . $e->getMessage());
+    }
     exit();
 }
